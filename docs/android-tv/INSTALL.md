@@ -6,7 +6,37 @@
 For personal use only. The APK holds code translated from **your own** SSX Tricky (USA) Xbox disc.
 Never share it or the game files, and never upload them anywhere.
 
-## Build
+## Install a release
+
+You need:
+- a **Chromecast with Google TV** (the release APK is the 32-bit build it needs; it also runs on 64-bit
+  Android TV devices), Android 10 or later;
+- a disc image (`.iso` or `.xiso`) of your own *SSX Tricky* Xbox disc, USA release; no game files come
+  with the app;
+- a computer on the same network with **adb** (Android's
+  [platform-tools](https://developer.android.com/tools/releases/platform-tools)) and **Python 3**;
+- a **Bluetooth controller** (Xbox or DualSense) for races; the remote works in menus.
+
+1. Download `OpenTricky-Android-<version>-tv.apk` from
+   [Releases](https://github.com/heatmzr/OpenTricky-Android/releases), and the source code of the same
+   release (it has the `trim_game.py` used in step 4).
+2. Turn on wireless debugging and connect adb: section 1 below.
+3. Install it: `adb -s <tv-address>:<port> install -r OpenTricky-Android-<version>-tv.apk`. Start it once
+   from the apps row (it says the disc is missing), then press Home.
+4. Make the game folder and copy it to the TV: sections 2 and 3 below (skip the `adb install` there). The
+   Chromecast has too little room for the 3 GB disc image itself; the trimmed folder is about 1.1 GB. On an
+   Android TV device with room to spare, copying the `.iso` into
+   `/sdcard/Android/data/com.opentricky.tv/files/` works too.
+5. Pair the controller (section 4), keep the TV awake, and start **SSX Tricky**.
+
+Saves are kept when you install a newer release over the old one. An APK signed with a different key (for
+example one you built yourself) does not install over it: uninstalling first deletes the saves.
+
+Expect about 9-12 frames per second in races on a Chromecast with Google TV: playable, not smooth. Problems:
+open an issue on [GitHub](https://github.com/heatmzr/OpenTricky-Android/issues) with your device model;
+please don't attach game files or builds.
+
+## Build it yourself
 
 ### What you need
 

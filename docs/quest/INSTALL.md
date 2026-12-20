@@ -1,0 +1,66 @@
+# Installing OpenTricky on Meta Quest
+
+**Alpha.** 3D screen and chase views; first-person in progress. You need your own copy of
+*SSX Tricky* (USA, original Xbox). No game files come with the app.
+
+Tested on Quest 3.
+
+## 1. Install the APK
+
+Turn on developer mode for your headset (Meta Horizon app on your phone → Devices → Developer Mode),
+then connect the headset to a PC with a USB cable and allow USB debugging inside the headset.
+
+- **SideQuest:** drag `OpenTricky-Quest.apk` onto SideQuest's window, or use "Install APK from folder".
+- **adb:** `adb install -r OpenTricky-Quest.apk`
+
+The app shows up in the headset under **Library → Unknown sources**.
+
+## 2. Copy your disc image
+
+Start the app once, then quit it. That creates its folder on the headset:
+
+```
+Android/data/com.opentricky.quest/files/
+```
+
+Copy your disc image (`.iso`) into that folder. With the headset plugged in, the PC shows it as a USB
+drive (accept "Allow access to data" in the headset first). Or use adb:
+
+```
+adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.quest/files/
+```
+
+An extracted disc also works: put its files in a folder called `game` (with `default.xbe` inside).
+
+## 3. Play
+
+Start the app from **Unknown sources**. The first start unpacks a few files and takes a little longer.
+
+- **Controllers:** Touch controllers, or a Bluetooth pad paired with the headset.
+- **Views:** hold **Menu** (left controller) for the view picker, or hold **both sticks** in for one
+  second to go to the next view. The game starts in **chase** view (behind the rider, in 3D). The
+  big **3D screen** in front of you is the calmest view if you are new to VR.
+- **Recentre:** hold the Meta button on the right controller.
+- **First person (POV)** is in progress and may not feel right yet. If you feel any discomfort, take
+  the headset off, and use chase or the screen view.
+
+Play standing or seated in a clear space. Don't jump or lean with the rider.
+
+## Files and settings
+
+Everything is in the app's folder:
+
+| File | What it is |
+|---|---|
+| `*.iso` or `game/` | your disc |
+| `settings.ini` | the same settings file as on PC (written on the first start) |
+| `SSX Tricky env.txt` | advanced settings, read at start |
+| `Saves/` | your saved games |
+| `SSX Tricky.log` | what the game reports; include it when you report a problem |
+
+Uninstalling the app deletes this folder, saves included. Copy `Saves/` somewhere first.
+
+## More
+
+- [Controls and how the Quest version maps them](CONTROLS.md)
+- [Building it yourself](BUILDING.md)
