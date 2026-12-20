@@ -6,14 +6,22 @@
 </p>
 
 > [!WARNING]
-> **Preview.** This is early, work-in-progress code shared so that people can try it and help. Expect
+> **Alpha.** This is early, work-in-progress code shared so that people can try it and help. Expect
 > bugs. Tidy-ups and the latest OpenTricky changes are still to come.
 
 > [!IMPORTANT]
-> **You need your own game.** No disc image, game code, music, video or ready-made APK of the game is
-> distributed here, and none will be. You build it yourself from a disc image (`.iso` or `.xiso`) of
-> ***SSX Tricky* for the original Xbox, USA release**. The build contains code translated from your copy
-> of the game, so keep it to yourself.
+> **You need your own game.** No disc image, music or video from the game is distributed: you need a
+> disc image (`.iso` or `.xiso`) of ***SSX Tricky* for the original Xbox, USA release**.
+
+## Get it
+
+- **Download:** the phone and tablet APK is on [Releases](https://github.com/heatmzr/OpenTricky-Android/releases)
+  (Android TV and Meta Quest APKs will follow). Each release lists its checksum and the commit it was
+  built from. Then follow [docs/android/INSTALL.md](docs/android/INSTALL.md) to put
+  your game files on the device.
+- **Or build it yourself** from the source here (guides below).
+
+Please don't share your own builds: point people to the Releases page instead.
 
 ## Devices
 
