@@ -21,13 +21,24 @@ void sub_0010DFD0(void);    /* a position in view i's space (thiscall, ret 12: o
 int  hud_anchor_image_wide(void);  /* hud_anchor.c */
 void d3d8_SetPointZoom(float zoom);     /* d3d8_xbox.h */
 
+#include "vr_stereo.h"
 int g_aspect_hook_on;
 int g_aspect_fov = ASPECT_FOV_NOSTRETCH;
 int g_aspect_camera = 1;
 int g_aspect_menus43 = ASPECT_MENUS_DEFAULT == ASPECT_MENUS_43;   /* aspect_set_menus */
+int g_aspect_menus_wide;            /* aspect_set_menus */
+int g_aspect_staged_wide;           /* aspect_set_staged */
+int g_aspect_cinema_zoom;           /* aspect_set_cinema */
+int g_aspect_loading_bars;          /* aspect_set_loading_bars */
+float g_aspect_menu_zoomout = 1.0f; /* aspect_set_menu_zoomout */
+float g_aspect_menu_2d = 1.0f;      /* aspect_set_menu_2d */
+static volatile float s_view_hfov;  /* aspect_view_hfov_rad */
+static unsigned long s_cinema_n;    /* letterbox blocks set to the full screen */
+static float s_cinema_f = 1.0f;     /* the 3D's zoom for it: tangent x f (1 = none) */
 static uint32_t s_xscale_bits;      /* (4/3) / A as a float */
 static uint32_t s_renderer;         /* Renderer_SetScreenMode's this, in mode 2 */
 static int      s_boxed;            /* this frame is framed: ASPECT_FRAME_MENUS or _169 (aspect_frame) */
+static int      s_horplus;          /* this frame is ASPECT_FRAME_HORPLUS (aspect_frame) */
 static float    s_cam_zoom = 1.0f;  /* A / (16/9) in NoStretch, else 1 */
 static float    s_view_fov = 1.0f;  /* the race camera's FOV and distance (aspect_set_camera) */
 static float    s_view_dist = 1.0f;
@@ -89,7 +100,7 @@ int aspect_fov_parse(const char *s, int fallback)
     return fallback;
 }
 
-static const char *const k_menus_name[ASPECT_MENUS_COUNT] = { "16:9", "4:3" };
+static const char *const k_menus_name[ASPECT_MENUS_COUNT] = { "16:9", "4:3", "Wide" };
 
 const char *aspect_menus_name(int mode)
 {
@@ -101,6 +112,7 @@ int aspect_menus_parse(const char *s, int fallback)
     if (!s || !s[0]) return fallback;
     if (!strcmp(s, "43") || !strcmp(s, "4:3") || !_stricmp(s, "original")) return ASPECT_MENUS_43;
     if (!strcmp(s, "169") || !strcmp(s, "16:9") || !_stricmp(s, "xbox")) return ASPECT_MENUS_169;
+    if (!_stricmp(s, "wide")) return ASPECT_MENUS_WIDE;
     if (!strcmp(s, "0")) return ASPECT_MENUS_169;       /* no frame (hud_anchor.c): as before */
     return fallback;
 }
@@ -109,6 +121,70 @@ void aspect_set_menus(int chosen)
 {
     int m = aspect_menus_parse(getenv("XBOX_WIDE_MENUS"), chosen);
     g_aspect_menus43 = m == ASPECT_MENUS_43;
+    g_aspect_menus_wide = m == ASPECT_MENUS_WIDE;
+}
+
+void aspect_set_loading_bars(int wide)
+{
+    const char *e = getenv("XBOX_LOADING_BARS");
+    g_aspect_loading_bars = e && e[0] ? (e[0] == '1' || e[0] == 'w' || e[0] == 'W') : wide != 0;
+}
+
+void aspect_set_cinema(int zoom)
+{
+    const char *e = getenv("XBOX_CINEMA_ZOOM");
+    g_aspect_cinema_zoom = e && e[0] ? (e[0] == '1' || e[0] == 'z' || e[0] == 'Z') : zoom != 0;
+}
+
+/* CinemaBars=zoom: the screen block's letterbox (+0x534 offset, +0x538
+ * height, fractions of the screen) back to the full screen whenever the
+ * title sets one. RenderFrame clears the bars and SceneView_ApplyCamera
+ * sizes the viewport and the projection's aspect (viewport w/h) from them:
+ * both then draw the full screen, the vertical angle unchanged. The title
+ * slides the bars by writing whole blocks (SetScreenParams) tick by tick,
+ * so each step lands here. */
+static void cinema_full(uint32_t self)
+{
+    float off, h;
+    if (!g_aspect_cinema_zoom || self < 0x1000u) return;
+    off = MEMF(self + 0x534u);
+    h = MEMF(self + 0x538u);
+    /* What the bars left visible: the band (the viewport, height h, the
+     * whole vertical angle) less the bars' overlap: they are H*off/h tall
+     * (docs/re/notes/letterbox.md), so the visible part is 1 - 2*off/h of
+     * the screen, (1 - 2*off/h) / h of the band's angle. That part over the
+     * whole screen: the tangent times it, 0.889 at the full letterbox
+     * (x1.125), 1 when it has slid away. Each step of the slide comes here
+     * (SetScreenParams, every tick), so the zoom follows it. */
+    s_cinema_f = 1.0f;
+    if (h > 0.2f && h < 0.999f && off >= 0.0f && off < 0.45f) {
+        float f = (1.0f - 2.0f * off / h) / h;
+        if (f > 0.5f && f < 1.0f) s_cinema_f = f;
+        MEM32(self + 0x534u) = 0u;
+        MEM32(self + 0x538u) = 0x3F800000u;
+        if (s_cinema_n++ == 0) fprintf(stderr, "[ASPECT] CinemaBars=zoom: race letterbox drawn full screen\n");
+    }
+}
+
+void aspect_set_menu_zoomout(float k)
+{
+    const char *e = getenv("XBOX_MENU_ZOOMOUT");
+    if (e && e[0]) k = (float)atof(e);
+    g_aspect_menu_zoomout = k >= 1.0f && k <= 3.0f ? k : 1.0f;
+}
+
+void aspect_set_menu_2d(float s)
+{
+    const char *e = getenv("XBOX_MENU_2D_SIZE");
+    if (e && e[0]) s = (float)atof(e);
+    if (s > 1.5f) s /= 100.0f;          /* a percentage */
+    g_aspect_menu_2d = s >= 0.5f && s < 1.0f ? s : 1.0f;
+}
+
+void aspect_set_staged(int wide)
+{
+    const char *e = getenv("XBOX_WIDE_STAGED");
+    g_aspect_staged_wide = e && e[0] ? e[0] == '1' : wide != 0;
 }
 
 void aspect_set_fov(int chosen)
@@ -123,7 +199,8 @@ int aspect_init(double a)
     float k;
     s_cam_log = e && e[0] == '1';
     if (!(a > 4.0 / 3.0 + 0.005)) return 0;             /* 4:3 */
-    if (fabs(a - 16.0 / 9.0) < 0.005 && !g_aspect_menus43) return 1;   /* 16:9: the title's own 0.75 */
+    /* 16:9: the title's own 0.75 (the 4:3 frame of the 4:3 or wide menus needs the hook) */
+    if (fabs(a - 16.0 / 9.0) < 0.005 && !g_aspect_menus43 && !g_aspect_menus_wide) return 1;
     k = fabs(a - 16.0 / 9.0) < 0.005 ? 0.75f : (float)((4.0 / 3.0) / a);
     memcpy(&s_xscale_bits, &k, 4);
     g_aspect_hook_on = 1;
@@ -159,7 +236,7 @@ double aspect_from_env(unsigned render_w, unsigned render_h)
  * in the frame of the menus at 4:3 (aspect_set_menus). */
 static uint32_t boxed_bits(void)
 {
-    return g_aspect_menus43 && s_boxed != ASPECT_FRAME_169 ? 0x3F800000u : 0x3F400000u;
+    return (g_aspect_menus43 || g_aspect_menus_wide) && s_boxed != ASPECT_FRAME_169 ? 0x3F800000u : 0x3F400000u;
 }
 
 /* Renderer_SetScreenMode(mode): mode 2 (widescreen) gets the wider x-scale.
@@ -168,6 +245,7 @@ void hook_aspect_000F9EA0(void)
 {
     uint32_t self = g_ecx, mode = MEM32(g_esp + 4u);
     sub_000F9EA0();
+    cinema_full(self);
     if (mode == 2u && g_aspect_hook_on) {
         s_renderer = self;
         MEM32(self + 0x53Cu) = s_boxed ? boxed_bits() : s_xscale_bits;    /* 0.75f: 16:9 */
@@ -199,6 +277,7 @@ void hook_aspect_00103D40(void)
 {
     uint32_t self = g_ecx;
     sub_00103D40();
+    cinema_full(self);
     if (fix_screen_params() && g_aspect_hook_on && self == s_renderer && MEM32(self + 0x530u) == 2u)
         MEM32(self + 0x53Cu) = s_boxed ? boxed_bits() : s_xscale_bits;
 }
@@ -210,6 +289,8 @@ void hook_aspect_00103D40(void)
  * each RenderFrame (hud_anchor.c). */
 void aspect_frame(int mode)
 {
+    s_horplus = mode == ASPECT_FRAME_HORPLUS;
+    if (s_horplus) mode = ASPECT_FRAME_WIDE;    /* the wide x-scale */
     s_boxed = mode;
     if (g_aspect_hook_on && s_renderer >= 0x1000u)
         MEM32(s_renderer + 0x53Cu) = mode ? boxed_bits() : s_xscale_bits;
@@ -303,10 +384,36 @@ void hook_fov_0017770D(void)
      * nothing changes while it is off or at rest. */
     int cam = speedfx_camera(&k) && fov > 0.0f && fov < 3.0f;
     /* the race camera's own angle (aspect_set_camera; races only) */
-    float kv = s_view_fov != 1.0f && fov > 0.0f && fov < 3.0f && !(g_aspect_hook_on && s_boxed) &&
+    float kv = s_view_fov != 1.0f && fov > 0.0f && fov < 3.0f && !(g_aspect_hook_on && (s_boxed || s_horplus)) &&
                speedfx_in_race() ? s_view_fov : 1.0f;
     if (kv != 1.0f) { k = cam ? k * kv : kv; cam = 1; }
-    if (g_aspect_hook_on && g_aspect_fov != ASPECT_FOV_FULL &&
+    if (g_aspect_hook_on && s_horplus) {
+        zoom = 1.0f;                        /* Hor+ out of the race: the title's angle, its sizes */
+        cam = 0;
+        /* MenuZoomOut (Menus=Wide only; for a curved screen, the Quest's
+         * 180-degree one): the menus' 3D with a wider angle, both ways, so
+         * the carousels' riders and screens sit at their own angles instead
+         * of magnified. The tangent times k; the horizontal one kept under
+         * tan 70 degrees (a flat projection's sane limit). Screen-shaped
+         * views only (aspect > 1.2): not the square render targets. The
+         * title's own angle is printed once, to pick k. */
+        if (fov > 0.0f && fov < 3.0f && a > 1.2f) {
+            static float logged;
+            double t = tan(0.5 * (double)fov), k = g_aspect_menu_zoomout;
+            if (fabsf(fov - logged) > 0.01f) {
+                logged = fov;
+                fprintf(stderr, "[ASPECT] menu 3D: vertical %.1f deg, horizontal %.1f deg (aspect %.3f), zoom-out x%.2f\n",
+                        fov * 57.29578f, 2.0 * atan(t * a) * 57.29578, a, k);
+            }
+            if (k > 1.0) {
+                if (t * k * a > 2.747) k = 2.747 / (t * a);
+                if (k > 1.0) {
+                    MEMF(g_esp + 8u) = (float)(2.0 * atan(t * k));
+                    zoom = (float)(1.0 / k);
+                }
+            }
+        }
+    } else if (g_aspect_hook_on && g_aspect_fov != ASPECT_FOV_FULL &&
         a > 16.0f / 9.0f + 0.01f && fov > 0.0f && fov < 3.1f) {
         double t = tan(0.5 * (double)fov), t2;
         if (g_aspect_fov == ASPECT_FOV_NOSTRETCH) {
@@ -329,6 +436,12 @@ void hook_fov_0017770D(void)
         MEMF(g_esp + 8u) = (float)(2.0 * atan(t0 * k));
         zoom = (zoom > 0.0f ? zoom : 1.0f) / k;     /* particles shrink with the scene */
     }
+    if (g_aspect_cinema_zoom && s_cinema_f < 0.999f && MEMF(g_esp + 8u) > 0.0f && MEMF(g_esp + 8u) < 3.1f) {
+        /* CinemaBars=zoom: what the race intro's bars left visible, over the whole screen (cinema_full) */
+        double t0 = tan(0.5 * (double)MEMF(g_esp + 8u));
+        MEMF(g_esp + 8u) = (float)(2.0 * atan(t0 * s_cinema_f));
+        zoom = (zoom > 0.0f ? zoom : 1.0f) / s_cinema_f;
+    }
     if (zoom > 0.0f) d3d8_SetPointZoom(zoom);
     {
         float f = MEMF(g_esp + 8u), aa = MEMF(g_esp + 12u);
@@ -337,6 +450,9 @@ void hook_fov_0017770D(void)
             s_proj_aspect = aa;
             s_proj_near = MEMF(g_esp + 16u);
             s_proj_far = MEMF(g_esp + 20u);
+            /* a screen-shaped view (not a square render target): its
+             * horizontal angle, as built (aspect_view_hfov_rad) */
+            if (aa > 1.2f) s_view_hfov = (float)(2.0 * atan((double)s_proj_tan * aa));
         }
     }
     /* The arguments the matrix is built from (the fov as narrowed above), for what is drawn over the 3D at
@@ -344,7 +460,18 @@ void hook_fov_0017770D(void)
     s_last_proj[0] = MEMF(g_esp + 8u); s_last_proj[1] = MEMF(g_esp + 12u);
     s_last_proj[2] = MEMF(g_esp + 16u); s_last_proj[3] = MEMF(g_esp + 20u);
     s_last_proj_n++;
-    sub_0017770D();
+    {
+        uint32_t out = MEM32(g_esp + 4u);
+        float aa = MEMF(g_esp + 12u);
+        sub_0017770D();
+        vrs_projection(out, aa);        /* the headset's eye, in 3D (vr_stereo.c) */
+    }
+}
+
+float aspect_view_hfov_rad(void)
+{
+    float h = s_view_hfov;
+    return h > 0.0f && h < 3.1f ? h : 0.0f;
 }
 
 int aspect_last_perspective(float out[4])
@@ -650,10 +777,12 @@ void hook_snd_0010DFD0(void)
 void (*aspect_lookup(unsigned int xbox_va))(void)
 {
     view_read();                        /* XBOX_CAMERA_FOV / _DISTANCE, whatever the shape */
-    if (!g_aspect_hook_on) {            /* 16:9 / 4:3: the camera hooks only (aspect_cam_hooks) */
+    if (!g_aspect_hook_on && !g_aspect_cinema_zoom) {   /* 16:9 / 4:3: the camera hooks only (aspect_cam_hooks) */
         if (!aspect_cam_hooks()) return 0;
         if (xbox_va == 0x000F9EA0u || xbox_va == 0x00103D40u) return 0;
     }
+    if (!g_aspect_hook_on && !aspect_cam_hooks() &&     /* CinemaBars alone */
+        xbox_va != 0x000F9EA0u && xbox_va != 0x00103D40u) return 0;
     if (xbox_va == 0x000F9EA0u) return hook_aspect_000F9EA0;
     if (xbox_va == 0x00103D40u) return hook_aspect_00103D40;
     if (xbox_va == 0x0017770Du) return hook_fov_0017770D;

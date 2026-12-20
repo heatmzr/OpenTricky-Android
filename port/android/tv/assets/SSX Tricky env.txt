@@ -1,0 +1,38 @@
+# SSX Tricky env.txt -- settings for the Android TV build, read when the game starts.
+#
+# This file is in the game's folder on the TV device:
+#   Android/data/com.opentricky.tv/files/SSX Tricky env.txt
+# One KEY=VALUE per line; a line that starts with # is ignored. A line here
+# wins over the same setting in settings.ini. The game writes what it read at
+# the top of SSX Tricky.log (also in logcat, tag OpenTricky).
+# Edit it with: adb pull, change, adb push (docs/android-tv/INSTALL.md).
+
+# ── Screen ──────────────────────────────────────────────────────────
+# The display rate the TV is asked for: 60 (the game makes 60 pictures a second).
+OT_PHONE_REFRESH=60
+
+# ── Controls ────────────────────────────────────────────────────────
+# A Bluetooth controller (Xbox or DualSense) plays. The remote works the
+# menus: D-pad, OK = Cross/A (hold OK = Start), Back = Circle/B.
+# No touch controls on a TV.
+OT_TOUCH=off
+# Spins and flips from the left stick as well as the D-pad.
+#XBOX_CTL_STICK_TRICKS=1
+# 1: logs every change of what player 1's pad sends ([PAD] lines).
+#OT_PAD_TRACE=1
+
+# ── Speed (docs/android-tv/FEASIBILITY.md) ─────────────────────────
+# 1: the frame rate in the top-left corner of the picture.
+XBOX_SHOW_FPS=0
+# 1: a timing summary in the log every 2 seconds (the game thread's ms
+# per step: under 16.7 ms is full speed).
+#XBOX_PERF=1
+#XBOX_FPS_CAP=60
+#XBOX_DRAW_DISTANCE=original
+
+# ── Sound ───────────────────────────────────────────────────────────
+#XBOX_AUDIO_QUEUE=8
+
+# ── HD textures ─────────────────────────────────────────────────────
+# None by default: a 2 GB device has no memory for a pack.
+XBOX_HD_TEXTURES=0

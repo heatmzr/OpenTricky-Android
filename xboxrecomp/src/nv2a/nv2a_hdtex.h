@@ -91,6 +91,13 @@ void hdtex_set_frame_gate(int on);
 void hdtex_frame_gate(unsigned bits);
 int  hdtex_gate_now(int kind);
 
+/* Wide menus (Menus=Wide, docs/WIDE-MENUS.md): read the index's "menuwide:<aspect>"
+ * lines, full-screen menu pictures redrawn at that shape. Set before the first
+ * frame; off, those lines are skipped. */
+void hdtex_set_menuwide(int on);
+/* The shape of a job's picture when it is such a one, else 0 (before hdtex_collect). */
+float hdtex_job_wide(const HdJob *job);
+
 /* 0 = not ready yet. 1 = finished and the job is gone: *tex is the HD texture
  * (the caller's reference, NULL if it could not be loaded) and *gpu_bytes its
  * size in GPU memory. */

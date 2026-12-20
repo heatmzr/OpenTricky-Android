@@ -29,9 +29,12 @@ typedef void *(*xbox_file_hook_rewrite_fn)(const char *xbox_path,
                                            const void *data, uint32_t size,
                                            uint32_t *out_size);
 
-/* Up to four hooks; the first whose match claims a path serves it. */
+/* Up to eight hooks; the first whose match claims a path serves it. */
 void xbox_file_add_hook(xbox_file_hook_match_fn match,
                         xbox_file_hook_rewrite_fn rewrite);
+/* As xbox_file_add_hook, for files up to 64 MB instead of 1 MB (AltTracks). */
+void xbox_file_add_hook_large(xbox_file_hook_match_fn match,
+                              xbox_file_hook_rewrite_fn rewrite);
 /* The same as xbox_file_add_hook (kept for the callers of one hook). */
 void xbox_file_set_hook(xbox_file_hook_match_fn match,
                         xbox_file_hook_rewrite_fn rewrite);

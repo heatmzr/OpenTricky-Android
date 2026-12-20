@@ -36,6 +36,11 @@ BOOL xbox_path_split_game_disc(const char* xbox_path, const char** remainder);
 #include <dirent.h>
 #include <fnmatch.h>
 #endif
+#if !defined(_WIN32) && defined(OT_PACKED_FILES)
+/* Files packed by port/tools/otpack.py (the TV build's audio) are read
+ * through port/src/ot_pack_fd.c: unpacked as the game reads them. */
+#include "ot_pack_fd.h"
+#endif
 
 /* Get the ANSI path from OBJECT_ATTRIBUTES (platform-independent). */
 static const char* get_xbox_path(PXBOX_OBJECT_ATTRIBUTES ObjectAttributes)
@@ -47,9 +52,7 @@ static const char* get_xbox_path(PXBOX_OBJECT_ATTRIBUTES ObjectAttributes)
 }
 
 /* ======================================================================== */
-#if defined(_WIN32)
-/* ====================  Win32 backend  =================================== */
-/* ======================================================================== */
+/* Both backends */
 
 /* ---- Game disc served from an XDVDFS image ------------------------------
  *
@@ -69,8 +72,21 @@ static const char* get_xbox_path(PXBOX_OBJECT_ATTRIBUTES ObjectAttributes)
  * HANDLE, which is a kernel-object-table index and always small and
  * 4-byte-aligned.
  */
-#define ISO_HANDLE_TAG   ((UINT_PTR)0x1500D15C00000000ull)
 #define ISO_HANDLE_MAX   256
+#if UINTPTR_MAX > 0xFFFFFFFFu
+#define ISO_HANDLE_TAG   ((UINT_PTR)0x1500D15C00000000ull)
+#define ISO_HANDLE_MAKE(i)  ((HANDLE)(ISO_HANDLE_TAG | (UINT_PTR)(i)))
+#define ISO_HANDLE_INDEX(v) ((UINT_PTR)(v) & 0xFFFFFFFFull)
+#define ISO_HANDLE_TAGGED(v) (((UINT_PTR)(v) & 0xFFFFFFFF00000000ull) == ISO_HANDLE_TAG)
+#else
+/* 32-bit hosts (the Chromecast GTV): the 64-bit tag would truncate to 0, so
+ * slot 0 became NULL. Here the handle is odd with a fixed top half, which no
+ * real handle (small, 4-aligned) or heap pointer (aligned) can be. */
+#define ISO_HANDLE_TAG   ((UINT_PTR)0x15D00001u)
+#define ISO_HANDLE_MAKE(i)  ((HANDLE)(ISO_HANDLE_TAG | ((UINT_PTR)(i) << 1)))
+#define ISO_HANDLE_INDEX(v) (((UINT_PTR)(v) >> 1) & 0x7FFFu)
+#define ISO_HANDLE_TAGGED(v) (((UINT_PTR)(v) & 0xFFFF0001u) == ISO_HANDLE_TAG)
+#endif
 
 typedef struct {
     BOOL     in_use;
@@ -96,15 +112,14 @@ static void iso_handles_init(void)
 static BOOL is_iso_handle(HANDLE h)
 {
     UINT_PTR v = (UINT_PTR)h;
-    return (v & 0xFFFFFFFF00000000ull) == ISO_HANDLE_TAG &&
-           (v & 0xFFFFFFFFull) < ISO_HANDLE_MAX;
+    return ISO_HANDLE_TAGGED(v) && ISO_HANDLE_INDEX(v) < ISO_HANDLE_MAX;
 }
 
 static iso_handle *iso_handle_get(HANDLE h)
 {
     if (!is_iso_handle(h)) return NULL;
     {
-        iso_handle *s = &s_iso_handles[(UINT_PTR)h & 0xFFFFFFFFull];
+        iso_handle *s = &s_iso_handles[ISO_HANDLE_INDEX(h)];
         return s->in_use ? s : NULL;
     }
 }
@@ -125,7 +140,7 @@ static HANDLE iso_handle_alloc(uint32_t sector, uint32_t size, BOOL is_dir)
             s_iso_handles[i].mem        = NULL;
             s_iso_in_use++;
             LeaveCriticalSection(&s_iso_cs);
-            return (HANDLE)(ISO_HANDLE_TAG | (UINT_PTR)i);
+            return ISO_HANDLE_MAKE(i);
         }
     }
     LeaveCriticalSection(&s_iso_cs);
@@ -173,6 +188,197 @@ static BOOL iso_try_open(PXBOX_OBJECT_ATTRIBUTES oa, PHANDLE out, NTSTATUS *stat
                                              : STATUS_SUCCESS;
     return TRUE;
 }
+
+
+/* The Nt*File calls on a virtual ISO handle (both backends route here). */
+
+/* An explicit ByteOffset is a positioned read and must not disturb the
+ * handle's own position; otherwise read sequentially and advance it. */
+static NTSTATUS iso_read(iso_handle *ih, HANDLE Event, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
+                         PVOID Buffer, ULONG Length, PLARGE_INTEGER ByteOffset)
+{
+    uint32_t off = (ByteOffset && ByteOffset->QuadPart >= 0)
+                 ? (uint32_t)ByteOffset->QuadPart : ih->pos;
+    uint32_t got;
+    if (ih->mem) {
+        got = off < ih->size ? ih->size - off : 0;
+        if (got > Length) got = Length;
+        if (got) memcpy(Buffer, ih->mem + off, got);
+    } else {
+        got = xdvdfs_read(ih->sector, ih->size, off, Buffer, Length);
+    }
+    if (!(ByteOffset && ByteOffset->QuadPart >= 0))
+        ih->pos = off + got;
+    IoStatusBlock->Information = got;
+    if (got == 0 && Length > 0) {
+        IoStatusBlock->Status = STATUS_END_OF_FILE;
+        return STATUS_END_OF_FILE;
+    }
+    IoStatusBlock->Status = STATUS_SUCCESS;
+    if (Event) SetEvent(Event);
+    return STATUS_SUCCESS;
+}
+
+/* The classes a title actually needs (size and position), answered from the
+ * virtual handle: it is not an OS handle. */
+static NTSTATUS iso_query_information(iso_handle *ih, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
+                                      PVOID FileInformation,
+                                      XBOX_FILE_INFORMATION_CLASS FileInformationClass)
+{
+    switch (FileInformationClass) {
+        case XboxFileStandardInformation: {
+            PXBOX_FILE_STANDARD_INFORMATION info =
+                (PXBOX_FILE_STANDARD_INFORMATION)FileInformation;
+            memset(info, 0, sizeof(*info));
+            info->EndOfFile.QuadPart = ih->size;
+            /* Disc data is laid out in 2048-byte sectors. */
+            info->AllocationSize.QuadPart = (ih->size + 2047) & ~2047LL;
+            info->NumberOfLinks = 1;
+            info->Directory = ih->is_dir ? TRUE : FALSE;
+            IoStatusBlock->Status = STATUS_SUCCESS;
+            IoStatusBlock->Information = sizeof(*info);
+            return STATUS_SUCCESS;
+        }
+        case XboxFilePositionInformation: {
+            PXBOX_FILE_POSITION_INFORMATION info =
+                (PXBOX_FILE_POSITION_INFORMATION)FileInformation;
+            info->CurrentByteOffset.QuadPart = ih->pos;
+            IoStatusBlock->Status = STATUS_SUCCESS;
+            IoStatusBlock->Information = sizeof(*info);
+            return STATUS_SUCCESS;
+        }
+        case XboxFileBasicInformation: {
+            PXBOX_FILE_BASIC_INFORMATION info =
+                (PXBOX_FILE_BASIC_INFORMATION)FileInformation;
+            memset(info, 0, sizeof(*info));
+            info->FileAttributes = FILE_ATTRIBUTE_READONLY |
+                (ih->is_dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL);
+            IoStatusBlock->Status = STATUS_SUCCESS;
+            IoStatusBlock->Information = sizeof(*info);
+            return STATUS_SUCCESS;
+        }
+        case XboxFileNetworkOpenInformation: {
+            /* The size+attributes-in-one-call class. SSX Tricky's
+             * FILE_size path uses exactly this to size a file before
+             * reading it, and every .loc/archive it opens lives on the
+             * mounted ISO -- so returning STATUS_NOT_IMPLEMENTED here
+             * (as the old default: did) left the title's length
+             * variable untouched. It then called NtReadFile with
+             * Length = 0xFFFFFFFF, which read the whole file over a
+             * 23-byte filename buffer and destroyed the CRT pool's
+             * free-block headers a few bytes past it. The non-ISO
+             * branch below has always answered this class; the ISO
+             * branch simply never did.
+             *
+             * Disc files are read-only and carry no timestamps in the
+             * XDVDFS entry we keep, so the times stay zero -- callers
+             * that matter only read the size and attributes. */
+            PXBOX_FILE_NETWORK_OPEN_INFORMATION info =
+                (PXBOX_FILE_NETWORK_OPEN_INFORMATION)FileInformation;
+            memset(info, 0, sizeof(*info));
+            info->EndOfFile.QuadPart = ih->size;
+            info->AllocationSize.QuadPart = (ih->size + 2047) & ~2047LL;
+            info->FileAttributes = FILE_ATTRIBUTE_READONLY |
+                (ih->is_dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL);
+            IoStatusBlock->Status = STATUS_SUCCESS;
+            IoStatusBlock->Information = sizeof(*info);
+            return STATUS_SUCCESS;
+        }
+        default:
+            xbox_log(XBOX_LOG_WARN, XBOX_LOG_FILE,
+                "NtQueryInformationFile: unhandled class %d on an ISO handle",
+                FileInformationClass);
+            IoStatusBlock->Status = STATUS_NOT_IMPLEMENTED;
+            return STATUS_NOT_IMPLEMENTED;
+    }
+}
+
+/* Seeking moves the virtual handle's position; anything that would modify
+ * the disc is refused as write-protected, as real hardware reports. */
+static NTSTATUS iso_set_information(iso_handle *ih, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
+                                    PVOID FileInformation,
+                                    XBOX_FILE_INFORMATION_CLASS FileInformationClass)
+{
+    if (FileInformationClass == XboxFilePositionInformation) {
+        PXBOX_FILE_POSITION_INFORMATION info =
+            (PXBOX_FILE_POSITION_INFORMATION)FileInformation;
+        LONGLONG off = info->CurrentByteOffset.QuadPart;
+        if (off < 0) off = 0;
+        if (off > (LONGLONG)ih->size) off = (LONGLONG)ih->size;
+        ih->pos = (uint32_t)off;
+        IoStatusBlock->Status = STATUS_SUCCESS;
+        return STATUS_SUCCESS;
+    }
+    IoStatusBlock->Status = STATUS_MEDIA_WRITE_PROTECTED;
+    return STATUS_MEDIA_WRITE_PROTECTED;
+}
+
+/* One entry per call, the cursor kept on the virtual handle (RestartScan
+ * rewinds it): the same one-at-a-time contract as the host directories. */
+static NTSTATUS iso_query_directory(iso_handle *ih, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
+                                    PVOID FileInformation, ULONG Length, BOOLEAN RestartScan)
+{
+    PXBOX_FILE_DIRECTORY_INFORMATION entry;
+    xdvdfs_entry ents[512];
+    uint32_t n;
+    if (!ih->is_dir) {
+        IoStatusBlock->Status = STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAMETER;
+    }
+    if (RestartScan) ih->enum_index = 0;
+    n = xdvdfs_list(ih->sector, ih->size, ents,
+                    (uint32_t)(sizeof(ents) / sizeof(ents[0])));
+    if (ih->enum_index >= n) {
+        IoStatusBlock->Status = STATUS_NO_MORE_FILES;
+        return STATUS_NO_MORE_FILES;
+    }
+    {
+        /* 0.1.7: the name follows the fixed part, as far as the caller's
+         * buffer holds it; a longer one is cut and reported as
+         * STATUS_BUFFER_OVERFLOW (the caller checked the fixed part fits). */
+        xdvdfs_entry *e = &ents[ih->enum_index++];
+        ULONG room = Length - (ULONG)offsetof(XBOX_FILE_DIRECTORY_INFORMATION, FileName);
+        ULONG name_len = (ULONG)strlen(e->name);
+        NTSTATUS status = STATUS_SUCCESS;
+        if (name_len > room) { name_len = room; status = STATUS_BUFFER_OVERFLOW; }
+        entry = (PXBOX_FILE_DIRECTORY_INFORMATION)FileInformation;
+        memset(entry, 0, sizeof(*entry));
+        entry->FileNameLength = name_len;
+        memcpy(entry->FileName, e->name, name_len);
+        if (name_len < room) entry->FileName[name_len] = '\0';
+        entry->EndOfFile.QuadPart     = e->size;
+        entry->AllocationSize.QuadPart = (e->size + 2047) & ~2047LL;
+        entry->FileAttributes = FILE_ATTRIBUTE_READONLY |
+            ((e->attrs & XDVDFS_ATTR_DIRECTORY) ? FILE_ATTRIBUTE_DIRECTORY
+                                                : FILE_ATTRIBUTE_NORMAL);
+        IoStatusBlock->Status = status;
+        IoStatusBlock->Information = status == STATUS_SUCCESS ? sizeof(*entry) : Length;
+        return status;
+    }
+}
+
+void xbox_dir_context_release(HANDLE FileHandle);
+
+/* For the kernel bridge's NtClose (the path the translated code takes): a
+ * virtual ISO handle gets its slot back here; returns 0 for any other
+ * handle. Without it the 256 slots were never freed and, after a few
+ * events chained in one session, every disc open failed. */
+int xbox_iso_handle_release(HANDLE Handle)
+{
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("XBOX_FIX_ISOCLOSE"); on = !(e && e[0] == '0'); }
+    if (!on || !is_iso_handle(Handle)) return 0;
+    iso_handle_free(Handle);
+    return 1;
+}
+
+/* Slots of the virtual ISO handle table in use (shown in the file log). */
+int xbox_iso_handles_in_use(void) { return s_iso_in_use; }
+
+/* ======================================================================== */
+#if defined(_WIN32)
+/* ====================  Win32 backend  =================================== */
+/* ======================================================================== */
 
 /* Convert Xbox create disposition to Win32 */
 static DWORD xbox_disposition_to_win32(ULONG Disposition)
@@ -367,34 +573,8 @@ NTSTATUS __stdcall xbox_NtReadFile(
     if (!IoStatusBlock)
         return STATUS_INVALID_PARAMETER;
 
-    /* Read out of a mounted ISO. An explicit ByteOffset is a positioned
-     * read and must not disturb the handle's own position; otherwise read
-     * sequentially and advance it, matching ReadFile's behaviour below. */
-    {
-        iso_handle *ih = iso_handle_get(FileHandle);
-        if (ih) {
-            uint32_t off = (ByteOffset && ByteOffset->QuadPart >= 0)
-                         ? (uint32_t)ByteOffset->QuadPart : ih->pos;
-            uint32_t got;
-            if (ih->mem) {
-                got = off < ih->size ? ih->size - off : 0;
-                if (got > Length) got = Length;
-                if (got) memcpy(Buffer, ih->mem + off, got);
-            } else {
-                got = xdvdfs_read(ih->sector, ih->size, off, Buffer, Length);
-            }
-            if (!(ByteOffset && ByteOffset->QuadPart >= 0))
-                ih->pos = off + got;
-            IoStatusBlock->Information = got;
-            if (got == 0 && Length > 0) {
-                IoStatusBlock->Status = STATUS_END_OF_FILE;
-                return STATUS_END_OF_FILE;
-            }
-            IoStatusBlock->Status = STATUS_SUCCESS;
-            if (Event) SetEvent(Event);
-            return STATUS_SUCCESS;
-        }
-    }
+    if (iso_handle_get(FileHandle))
+        return iso_read(iso_handle_get(FileHandle), Event, IoStatusBlock, Buffer, Length, ByteOffset);
 
     if (ByteOffset && ByteOffset->QuadPart >= 0) {
         memset(&ov, 0, sizeof(ov));
@@ -467,24 +647,6 @@ NTSTATUS __stdcall xbox_NtWriteFile(
     IoStatusBlock->Information = 0;
     return STATUS_UNSUCCESSFUL;
 }
-
-void xbox_dir_context_release(HANDLE FileHandle);
-
-/* For the kernel bridge's NtClose (the path the translated code takes): a
- * virtual ISO handle gets its slot back here; returns 0 for any other
- * handle. Without it the 256 slots were never freed and, after a few
- * events chained in one session, every disc open failed. */
-int xbox_iso_handle_release(HANDLE Handle)
-{
-    static int on = -1;
-    if (on < 0) { const char *e = getenv("XBOX_FIX_ISOCLOSE"); on = !(e && e[0] == '0'); }
-    if (!on || !is_iso_handle(Handle)) return 0;
-    iso_handle_free(Handle);
-    return 1;
-}
-
-/* Slots of the virtual ISO handle table in use (shown in the file log). */
-int xbox_iso_handles_in_use(void) { return s_iso_in_use; }
 
 NTSTATUS __stdcall xbox_NtClose(HANDLE Handle)
 {
@@ -569,80 +731,9 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
     if (!IoStatusBlock || !FileInformation)
         return STATUS_INVALID_PARAMETER;
 
-    /* Files on a mounted ISO: answer the classes a title actually needs
-     * (size and position) from the virtual handle. GetFileInformationByHandle
-     * would fail here -- this is not an OS handle. */
-    {
-        iso_handle *ih = iso_handle_get(FileHandle);
-        if (ih) {
-            switch (FileInformationClass) {
-                case XboxFileStandardInformation: {
-                    PXBOX_FILE_STANDARD_INFORMATION info =
-                        (PXBOX_FILE_STANDARD_INFORMATION)FileInformation;
-                    memset(info, 0, sizeof(*info));
-                    info->EndOfFile.QuadPart = ih->size;
-                    /* Disc data is laid out in 2048-byte sectors. */
-                    info->AllocationSize.QuadPart = (ih->size + 2047) & ~2047LL;
-                    info->NumberOfLinks = 1;
-                    info->Directory = ih->is_dir ? TRUE : FALSE;
-                    IoStatusBlock->Status = STATUS_SUCCESS;
-                    IoStatusBlock->Information = sizeof(*info);
-                    return STATUS_SUCCESS;
-                }
-                case XboxFilePositionInformation: {
-                    PXBOX_FILE_POSITION_INFORMATION info =
-                        (PXBOX_FILE_POSITION_INFORMATION)FileInformation;
-                    info->CurrentByteOffset.QuadPart = ih->pos;
-                    IoStatusBlock->Status = STATUS_SUCCESS;
-                    IoStatusBlock->Information = sizeof(*info);
-                    return STATUS_SUCCESS;
-                }
-                case XboxFileBasicInformation: {
-                    PXBOX_FILE_BASIC_INFORMATION info =
-                        (PXBOX_FILE_BASIC_INFORMATION)FileInformation;
-                    memset(info, 0, sizeof(*info));
-                    info->FileAttributes = FILE_ATTRIBUTE_READONLY |
-                        (ih->is_dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL);
-                    IoStatusBlock->Status = STATUS_SUCCESS;
-                    IoStatusBlock->Information = sizeof(*info);
-                    return STATUS_SUCCESS;
-                }
-                case XboxFileNetworkOpenInformation: {
-                    /* The size+attributes-in-one-call class. SSX Tricky's
-                     * FILE_size path uses exactly this to size a file before
-                     * reading it, and every .loc/archive it opens lives on the
-                     * mounted ISO -- so returning STATUS_NOT_IMPLEMENTED here
-                     * (as the old default: did) left the title's length
-                     * variable untouched. It then called NtReadFile with
-                     * Length = 0xFFFFFFFF, which read the whole file over a
-                     * 23-byte filename buffer and destroyed the CRT pool's
-                     * free-block headers a few bytes past it. The non-ISO
-                     * branch below has always answered this class; the ISO
-                     * branch simply never did.
-                     *
-                     * Disc files are read-only and carry no timestamps in the
-                     * XDVDFS entry we keep, so the times stay zero -- callers
-                     * that matter only read the size and attributes. */
-                    PXBOX_FILE_NETWORK_OPEN_INFORMATION info =
-                        (PXBOX_FILE_NETWORK_OPEN_INFORMATION)FileInformation;
-                    memset(info, 0, sizeof(*info));
-                    info->EndOfFile.QuadPart = ih->size;
-                    info->AllocationSize.QuadPart = (ih->size + 2047) & ~2047LL;
-                    info->FileAttributes = FILE_ATTRIBUTE_READONLY |
-                        (ih->is_dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL);
-                    IoStatusBlock->Status = STATUS_SUCCESS;
-                    IoStatusBlock->Information = sizeof(*info);
-                    return STATUS_SUCCESS;
-                }
-                default:
-                    xbox_log(XBOX_LOG_WARN, XBOX_LOG_FILE,
-                        "NtQueryInformationFile: unhandled class %d on an ISO handle",
-                        FileInformationClass);
-                    IoStatusBlock->Status = STATUS_NOT_IMPLEMENTED;
-                    return STATUS_NOT_IMPLEMENTED;
-            }
-        }
-    }
+    if (iso_handle_get(FileHandle))
+        return iso_query_information(iso_handle_get(FileHandle), IoStatusBlock,
+                                     FileInformation, FileInformationClass);
 
     switch (FileInformationClass) {
         case XboxFileBasicInformation: {
@@ -722,26 +813,9 @@ NTSTATUS __stdcall xbox_NtSetInformationFile(
     if (!IoStatusBlock || !FileInformation)
         return STATUS_INVALID_PARAMETER;
 
-    /* Mounted ISO: seeking just moves the virtual handle's position;
-     * anything that would modify the disc is refused as write-protected,
-     * which is what real hardware reports. */
-    {
-        iso_handle *ih = iso_handle_get(FileHandle);
-        if (ih) {
-            if (FileInformationClass == XboxFilePositionInformation) {
-                PXBOX_FILE_POSITION_INFORMATION info =
-                    (PXBOX_FILE_POSITION_INFORMATION)FileInformation;
-                LONGLONG off = info->CurrentByteOffset.QuadPart;
-                if (off < 0) off = 0;
-                if (off > (LONGLONG)ih->size) off = (LONGLONG)ih->size;
-                ih->pos = (uint32_t)off;
-                IoStatusBlock->Status = STATUS_SUCCESS;
-                return STATUS_SUCCESS;
-            }
-            IoStatusBlock->Status = STATUS_MEDIA_WRITE_PROTECTED;
-            return STATUS_MEDIA_WRITE_PROTECTED;
-        }
-    }
+    if (iso_handle_get(FileHandle))
+        return iso_set_information(iso_handle_get(FileHandle), IoStatusBlock,
+                                   FileInformation, FileInformationClass);
 
     switch (FileInformationClass) {
         case XboxFilePositionInformation: {
@@ -1018,67 +1092,11 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
     if (!IoStatusBlock || !FileInformation)
         return STATUS_INVALID_PARAMETER;
 
-    /* The fixed part of an entry has to fit before anything is written or
-     * the scan moves on: NT turns a smaller buffer away with
-     * STATUS_INFO_LENGTH_MISMATCH. Both paths below used to write that part
-     * whatever the length. The title passes 0x146 or 0x148 bytes. */
     if (Length < sizeof(XBOX_FILE_DIRECTORY_INFORMATION))
         return STATUS_INFO_LENGTH_MISMATCH;
-
-    /* Enumerate a directory inside a mounted ISO. One entry per call, with
-     * the cursor kept on the virtual handle (RestartScan rewinds it), which
-     * is the same one-at-a-time contract the Win32 path below implements. */
-    {
-        iso_handle *ih = iso_handle_get(FileHandle);
-        if (ih) {
-            xdvdfs_entry ents[512];
-            uint32_t n;
-            if (!ih->is_dir) {
-                IoStatusBlock->Status = STATUS_INVALID_PARAMETER;
-                return STATUS_INVALID_PARAMETER;
-            }
-            if (RestartScan) ih->enum_index = 0;
-            n = xdvdfs_list(ih->sector, ih->size, ents,
-                            (uint32_t)(sizeof(ents) / sizeof(ents[0])));
-            if (ih->enum_index >= n) {
-                IoStatusBlock->Status = STATUS_NO_MORE_FILES;
-                return STATUS_NO_MORE_FILES;
-            }
-            {
-                /* The name follows the fixed part, as far as the caller's
-                 * buffer holds it. It used to be copied whole, terminator
-                 * and all, whatever the buffer's length: a disc name is up to
-                 * 255 bytes. A longer one is now cut and reported as
-                 * STATUS_BUFFER_OVERFLOW, FileNameLength being the length
-                 * copied, so that a caller reading that many bytes stays in
-                 * its buffer. */
-                xdvdfs_entry *e = &ents[ih->enum_index++];
-                ULONG room = Length -
-                    (ULONG)offsetof(XBOX_FILE_DIRECTORY_INFORMATION, FileName);
-                ULONG name_len = (ULONG)strlen(e->name);
-                NTSTATUS status = STATUS_SUCCESS;
-                if (name_len > room) {
-                    name_len = room;
-                    status = STATUS_BUFFER_OVERFLOW;
-                }
-                entry = (PXBOX_FILE_DIRECTORY_INFORMATION)FileInformation;
-                memset(entry, 0, sizeof(*entry));
-                entry->FileNameLength = name_len;
-                memcpy(entry->FileName, e->name, name_len);
-                if (name_len < room)
-                    entry->FileName[name_len] = '\0';
-                entry->EndOfFile.QuadPart     = e->size;
-                entry->AllocationSize.QuadPart = (e->size + 2047) & ~2047LL;
-                entry->FileAttributes = FILE_ATTRIBUTE_READONLY |
-                    ((e->attrs & XDVDFS_ATTR_DIRECTORY) ? FILE_ATTRIBUTE_DIRECTORY
-                                                        : FILE_ATTRIBUTE_NORMAL);
-                IoStatusBlock->Status = status;
-                IoStatusBlock->Information =
-                    status == STATUS_SUCCESS ? sizeof(*entry) : Length;
-                return status;
-            }
-        }
-    }
+    if (iso_handle_get(FileHandle))
+        return iso_query_directory(iso_handle_get(FileHandle), IoStatusBlock, FileInformation,
+                                   Length, RestartScan);
 
     ctx = find_or_create_dir_context(FileHandle, TRUE);
     if (!ctx)
@@ -1193,105 +1211,6 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
     return STATUS_SUCCESS;
 }
 
-/* ---- Host-rewritten files (xbox_file_hook.h) ------------------------------
- *
- * A claimed file is opened the normal way (disc image or host file), read in
- * full and closed; the hook's replacement is then served from memory through
- * a virtual handle of the same kind as the ISO ones (read, size, seek). Only
- * plain read-only opens are claimed; anything the hook declines, or any
- * failure on the way, falls back to the original open. */
-#define MAX_FILE_HOOKS 4
-static xbox_file_hook_match_fn   s_hook_match[MAX_FILE_HOOKS];
-static xbox_file_hook_rewrite_fn s_hook_rewrite[MAX_FILE_HOOKS];
-static int s_hooks;
-
-void xbox_file_add_hook(xbox_file_hook_match_fn match, xbox_file_hook_rewrite_fn rewrite)
-{
-    if (!match || !rewrite || s_hooks == MAX_FILE_HOOKS) return;
-    s_hook_match[s_hooks] = match;
-    s_hook_rewrite[s_hooks] = rewrite;
-    s_hooks++;
-}
-
-void xbox_file_set_hook(xbox_file_hook_match_fn match, xbox_file_hook_rewrite_fn rewrite)
-{
-    xbox_file_add_hook(match, rewrite);
-}
-
-static BOOL hook_try_open(PHANDLE FileHandle, PXBOX_OBJECT_ATTRIBUTES ObjectAttributes,
-                          PXBOX_IO_STATUS_BLOCK IoStatusBlock, ULONG ShareAccess,
-                          ULONG CreateDisposition, ULONG CreateOptions, NTSTATUS *status)
-{
-    const char *path = get_xbox_path(ObjectAttributes);
-    HANDLE h = INVALID_HANDLE_VALUE, mh;
-    XBOX_IO_STATUS_BLOCK io;
-    XBOX_FILE_STANDARD_INFORMATION info;
-    uint8_t *orig = NULL, *out;
-    uint32_t size, got = 0, out_size = 0;
-    iso_handle *ih;
-    int k;
-
-    if (!s_hooks || !path) return FALSE;
-    if (CreateDisposition != XBOX_FILE_OPEN && CreateDisposition != XBOX_FILE_OPEN_IF) return FALSE;
-    if (CreateOptions & XBOX_FILE_DIRECTORY_FILE) return FALSE;
-    for (k = 0; k < s_hooks && !s_hook_match[k](path); k++) {}
-    if (k == s_hooks) return FALSE;            /* the first hook that claims it serves it */
-
-    if (!NT_SUCCESS(nt_create_file(&h, XBOX_GENERIC_READ, ObjectAttributes, &io, NULL,
-                                   0, ShareAccess, XBOX_FILE_OPEN, CreateOptions)))
-        return FALSE;
-    memset(&info, 0, sizeof info);
-    if (!NT_SUCCESS(xbox_NtQueryInformationFile(h, &io, &info, sizeof info,
-                                                XboxFileStandardInformation)) ||
-        info.EndOfFile.QuadPart <= 0 || info.EndOfFile.QuadPart > (1 << 20)) {
-        xbox_NtClose(h);
-        return FALSE;
-    }
-    size = (uint32_t)info.EndOfFile.QuadPart;
-    orig = (uint8_t *)malloc(size);
-    while (orig && got < size) {
-        if (!NT_SUCCESS(xbox_NtReadFile(h, NULL, NULL, NULL, &io, orig + got, size - got, NULL)) ||
-            io.Information == 0)
-            break;
-        got += (uint32_t)io.Information;
-    }
-    xbox_NtClose(h);
-    out = (orig && got == size) ? (uint8_t *)s_hook_rewrite[k](path, orig, size, &out_size) : NULL;
-    free(orig);
-    if (!out) return FALSE;
-
-    mh = iso_handle_alloc(0, out_size, FALSE);
-    ih = iso_handle_get(mh);
-    if (!ih) { free(out); return FALSE; }
-    ih->mem = out;
-    *FileHandle = mh;
-    if (IoStatusBlock) {
-        IoStatusBlock->Status = STATUS_SUCCESS;
-        IoStatusBlock->Information = 1;      /* FILE_OPENED */
-    }
-    xbox_log(XBOX_LOG_INFO, XBOX_LOG_FILE, "NtCreateFile: %s served rewritten by the host (%u -> %u bytes)",
-             path, size, out_size);
-    *status = STATUS_SUCCESS;
-    return TRUE;
-}
-
-NTSTATUS __stdcall xbox_NtCreateFile(
-    PHANDLE FileHandle, ACCESS_MASK DesiredAccess,
-    PXBOX_OBJECT_ATTRIBUTES ObjectAttributes, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
-    PLARGE_INTEGER AllocationSize, ULONG FileAttributes, ULONG ShareAccess,
-    ULONG CreateDisposition, ULONG CreateOptions)
-{
-    NTSTATUS st;
-    if (FileHandle && ObjectAttributes &&
-        !(DesiredAccess & (XBOX_GENERIC_WRITE | XBOX_GENERIC_ALL | XBOX_FILE_WRITE_DATA | XBOX_FILE_APPEND_DATA)) &&
-        hook_try_open(FileHandle, ObjectAttributes, IoStatusBlock, ShareAccess,
-                      CreateDisposition, CreateOptions, &st))
-        return st;
-    return nt_create_file(FileHandle, DesiredAccess, ObjectAttributes, IoStatusBlock,
-                          AllocationSize, FileAttributes, ShareAccess,
-                          CreateDisposition, CreateOptions);
-}
-
 /* ======================================================================== */
 #else /* !_WIN32 */
 /* ====================  POSIX backend  =================================== */
@@ -1354,7 +1273,7 @@ static NTSTATUS errno_to_status(int e)
     }
 }
 
-NTSTATUS __stdcall xbox_NtCreateFile(
+static NTSTATUS nt_create_file(
     PHANDLE FileHandle, ACCESS_MASK DesiredAccess,
     PXBOX_OBJECT_ATTRIBUTES ObjectAttributes, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
     PLARGE_INTEGER AllocationSize, ULONG FileAttributes, ULONG ShareAccess,
@@ -1365,6 +1284,29 @@ NTSTATUS __stdcall xbox_NtCreateFile(
 
     if (!FileHandle || !ObjectAttributes)
         return STATUS_INVALID_PARAMETER;
+
+    /* Game disc served from a mounted ISO, as in the Win32 backend. */
+    {
+        NTSTATUS iso_status = STATUS_SUCCESS;
+        HANDLE   iso_h = INVALID_HANDLE_VALUE;
+        if (iso_try_open(ObjectAttributes, &iso_h, &iso_status)) {
+            if (NT_SUCCESS(iso_status) &&
+                (CreateDisposition == XBOX_FILE_CREATE ||
+                 CreateDisposition == XBOX_FILE_OVERWRITE ||
+                 CreateDisposition == XBOX_FILE_OVERWRITE_IF ||
+                 CreateDisposition == XBOX_FILE_SUPERSEDE)) {
+                iso_handle_free(iso_h);
+                iso_status = STATUS_MEDIA_WRITE_PROTECTED;
+                iso_h = INVALID_HANDLE_VALUE;
+            }
+            *FileHandle = iso_h;
+            if (IoStatusBlock) {
+                IoStatusBlock->Status = iso_status;
+                IoStatusBlock->Information = NT_SUCCESS(iso_status) ? 1 : 0;
+            }
+            return iso_status;
+        }
+    }
 
     const char* xbox_path = get_xbox_path(ObjectAttributes);
     if (!xbox_path || !xbox_translate_path(xbox_path, host_path, MAX_PATH)) {
@@ -1379,8 +1321,28 @@ NTSTATUS __stdcall xbox_NtCreateFile(
         fd = open(host_path, O_RDONLY | O_DIRECTORY);
     } else {
         fd = open(host_path, posix_open_flags(DesiredAccess, CreateDisposition), 0644);
+#ifdef OT_PACKED_FILES
+        if (fd >= 0 && (posix_open_flags(DesiredAccess, CreateDisposition) & O_ACCMODE) == O_RDONLY)
+            ot_packfd_attach(fd);
+#endif
     }
 
+    if (fd < 0) {
+        /* Directories cannot be open()ed on every host (the Switch's SD card
+         * driver opens files only): a directory that exists gets a handle by
+         * its path alone, which is all the directory calls use. Without it
+         * U:\ "did not exist" and the title reported no hard disk. */
+        struct stat dst;
+        if (stat(host_path, &dst) == 0 && S_ISDIR(dst.st_mode) &&
+            CreateDisposition != XBOX_FILE_CREATE) {
+            *FileHandle = w32_open_handle(-1, host_path);
+            if (IoStatusBlock) {
+                IoStatusBlock->Status = STATUS_SUCCESS;
+                IoStatusBlock->Information = 1;
+            }
+            return STATUS_SUCCESS;
+        }
+    }
     if (fd < 0) {
         int e = errno;
         XBOX_TRACE(XBOX_LOG_FILE, "NtCreateFile FAILED: %s (errno=%d)", host_path, e);
@@ -1409,11 +1371,37 @@ NTSTATUS __stdcall xbox_NtReadFile(
     if (!IoStatusBlock)
         return STATUS_INVALID_PARAMETER;
 
+    if (iso_handle_get(FileHandle))
+        return iso_read(iso_handle_get(FileHandle), Event, IoStatusBlock, Buffer, Length, ByteOffset);
+
     int fd = w32_handle_fd(FileHandle);
     if (fd < 0) {
         IoStatusBlock->Status = STATUS_INVALID_HANDLE;
         return STATUS_INVALID_HANDLE;
     }
+
+#ifdef OT_PACKED_FILES
+    {
+        int64_t pn = ot_packfd_read(fd, Buffer, Length,
+                                    ByteOffset && ByteOffset->QuadPart >= 0 ? (int64_t)ByteOffset->QuadPart : -1);
+        if (pn != -2) {                                  /* a packed file */
+            if (pn < 0) {
+                XBOX_TRACE(XBOX_LOG_FILE, "NtReadFile(handle=%p): packed file data error", FileHandle);
+                IoStatusBlock->Status = STATUS_UNSUCCESSFUL;
+                IoStatusBlock->Information = 0;
+                return STATUS_UNSUCCESSFUL;
+            }
+            IoStatusBlock->Information = (ULONG_PTR)pn;
+            if (pn == 0 && Length > 0) {
+                IoStatusBlock->Status = STATUS_END_OF_FILE;
+                return STATUS_END_OF_FILE;
+            }
+            IoStatusBlock->Status = STATUS_SUCCESS;
+            if (Event) SetEvent(Event);
+            return STATUS_SUCCESS;
+        }
+    }
+#endif
 
     if (ByteOffset && ByteOffset->QuadPart >= 0)
         lseek(fd, (off_t)ByteOffset->QuadPart, SEEK_SET);
@@ -1442,6 +1430,13 @@ NTSTATUS __stdcall xbox_NtWriteFile(
     PLARGE_INTEGER ByteOffset)
 {
     (void)ApcRoutine; (void)ApcContext;
+    if (is_iso_handle(FileHandle)) {        /* the disc is read-only */
+        if (IoStatusBlock) {
+            IoStatusBlock->Status = STATUS_MEDIA_WRITE_PROTECTED;
+            IoStatusBlock->Information = 0;
+        }
+        return STATUS_MEDIA_WRITE_PROTECTED;
+    }
     if (!IoStatusBlock)
         return STATUS_INVALID_PARAMETER;
 
@@ -1471,7 +1466,15 @@ NTSTATUS __stdcall xbox_NtWriteFile(
 NTSTATUS __stdcall xbox_NtClose(HANDLE Handle)
 {
     XBOX_TRACE(XBOX_LOG_FILE, "NtClose(handle=%p)", Handle);
+    if (is_iso_handle(Handle)) {
+        iso_handle_free(Handle);
+        return STATUS_SUCCESS;
+    }
     if (Handle && Handle != INVALID_HANDLE_VALUE) {
+        xbox_dir_context_release(Handle);
+#ifdef OT_PACKED_FILES
+        ot_packfd_detach(w32_handle_fd(Handle));
+#endif
         CloseHandle(Handle);
         return STATUS_SUCCESS;
     }
@@ -1498,14 +1501,24 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
     if (!IoStatusBlock || !FileInformation)
         return STATUS_INVALID_PARAMETER;
 
+    if (iso_handle_get(FileHandle))
+        return iso_query_information(iso_handle_get(FileHandle), IoStatusBlock,
+                                     FileInformation, FileInformationClass);
+
     int fd = w32_handle_fd(FileHandle);
-    if (fd < 0)
+    const char *fpath = w32_handle_path(FileHandle);
+    if (fd < 0 && !fpath)
         return STATUS_INVALID_HANDLE;
 
     struct stat st;
     if (FileInformationClass != XboxFilePositionInformation) {
-        if (fstat(fd, &st) != 0)
+        /* A directory handle has only its path (see NtCreateFile). */
+        if (fd >= 0 ? fstat(fd, &st) != 0 : stat(fpath, &st) != 0)
             return STATUS_UNSUCCESSFUL;
+#ifdef OT_PACKED_FILES
+        if (fd >= 0 && ot_packfd_is(fd))
+            st.st_size = (off_t)ot_packfd_size(fd);      /* the unpacked size */
+#endif
     }
 
     switch (FileInformationClass) {
@@ -1533,7 +1546,12 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
         }
         case XboxFilePositionInformation: {
             PXBOX_FILE_POSITION_INFORMATION info = (PXBOX_FILE_POSITION_INFORMATION)FileInformation;
-            off_t pos = lseek(fd, 0, SEEK_CUR);
+            off_t pos;
+#ifdef OT_PACKED_FILES
+            if (ot_packfd_is(fd)) pos = (off_t)ot_packfd_seek(fd, 0, SEEK_CUR);
+            else
+#endif
+            pos = lseek(fd, 0, SEEK_CUR);
             if (pos < 0) return STATUS_UNSUCCESSFUL;
             info->CurrentByteOffset.QuadPart = pos;
             IoStatusBlock->Status = STATUS_SUCCESS;
@@ -1568,6 +1586,10 @@ NTSTATUS __stdcall xbox_NtSetInformationFile(
     if (!IoStatusBlock || !FileInformation)
         return STATUS_INVALID_PARAMETER;
 
+    if (iso_handle_get(FileHandle))
+        return iso_set_information(iso_handle_get(FileHandle), IoStatusBlock,
+                                   FileInformation, FileInformationClass);
+
     int fd = w32_handle_fd(FileHandle);
     if (fd < 0)
         return STATUS_INVALID_HANDLE;
@@ -1575,6 +1597,12 @@ NTSTATUS __stdcall xbox_NtSetInformationFile(
     switch (FileInformationClass) {
         case XboxFilePositionInformation: {
             PXBOX_FILE_POSITION_INFORMATION info = (PXBOX_FILE_POSITION_INFORMATION)FileInformation;
+#ifdef OT_PACKED_FILES
+            if (ot_packfd_is(fd)) {
+                if (ot_packfd_seek(fd, (int64_t)info->CurrentByteOffset.QuadPart, SEEK_SET) < 0)
+                    return STATUS_UNSUCCESSFUL;
+            } else
+#endif
             if (lseek(fd, (off_t)info->CurrentByteOffset.QuadPart, SEEK_SET) < 0)
                 return STATUS_UNSUCCESSFUL;
             IoStatusBlock->Status = STATUS_SUCCESS;
@@ -1624,7 +1652,14 @@ NTSTATUS __stdcall xbox_NtQueryVolumeInformationFile(
             int fd = w32_handle_fd(FileHandle);
             info->BytesPerSector = 512;
             info->SectorsPerAllocationUnit = 8;
+#if defined(__SWITCH__)
+            /* newlib on the Switch has statvfs (by path) but not fstatvfs. */
+            const char *fs_path = w32_handle_path(FileHandle);
+            (void)fd;
+            if (fs_path && statvfs(fs_path, &vfs) == 0) {
+#else
             if (fd >= 0 && fstatvfs(fd, &vfs) == 0) {
+#endif
                 ULONGLONG cs = (ULONGLONG)info->BytesPerSector * info->SectorsPerAllocationUnit;
                 ULONGLONG total = (ULONGLONG)vfs.f_blocks * vfs.f_frsize;
                 ULONGLONG avail = (ULONGLONG)vfs.f_bavail * vfs.f_frsize;
@@ -1670,6 +1705,12 @@ NTSTATUS __stdcall xbox_NtQueryFullAttributesFile(
         return STATUS_OBJECT_PATH_NOT_FOUND;
     if (stat(host_path, &st) != 0)
         return STATUS_OBJECT_NAME_NOT_FOUND;
+#ifdef OT_PACKED_FILES
+    if (S_ISREG(st.st_mode) && st.st_size >= 32) {
+        int64_t ps = ot_packfd_path_size(host_path);
+        if (ps >= 0) st.st_size = (off_t)ps;             /* the unpacked size */
+    }
+#endif
 
     unix_to_filetime(st.st_ctime, 0, &FileInformation->CreationTime);
     unix_to_filetime(st.st_atime, 0, &FileInformation->LastAccessTime);
@@ -1693,6 +1734,35 @@ static DIR_CONTEXT s_dir_contexts[MAX_DIR_CONTEXTS];
 static CRITICAL_SECTION s_dir_cs;
 static BOOL s_dir_cs_init = FALSE;
 
+/* A directory scan bound to this handle (the kernel bridge's file log). */
+BOOL xbox_dir_context_bound(HANDLE FileHandle)
+{
+    BOOL bound = FALSE;
+    int i;
+    if (!s_dir_cs_init) return FALSE;
+    EnterCriticalSection(&s_dir_cs);
+    for (i = 0; i < MAX_DIR_CONTEXTS; i++)
+        if (s_dir_contexts[i].handle == FileHandle && s_dir_contexts[i].dir) { bound = TRUE; break; }
+    LeaveCriticalSection(&s_dir_cs);
+    return bound;
+}
+
+/* Drop the scan bound to a handle that is being closed, before the handle
+ * value can be handed out again. */
+void xbox_dir_context_release(HANDLE FileHandle)
+{
+    int i;
+    if (!s_dir_cs_init) return;
+    EnterCriticalSection(&s_dir_cs);
+    for (i = 0; i < MAX_DIR_CONTEXTS; i++)
+        if (s_dir_contexts[i].handle == FileHandle) {
+            if (s_dir_contexts[i].dir) closedir(s_dir_contexts[i].dir);
+            s_dir_contexts[i].dir = NULL;
+            s_dir_contexts[i].handle = NULL;
+        }
+    LeaveCriticalSection(&s_dir_cs);
+}
+
 NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
     HANDLE FileHandle, HANDLE Event, PIO_APC_ROUTINE ApcRoutine, PVOID ApcContext,
     PXBOX_IO_STATUS_BLOCK IoStatusBlock, PVOID FileInformation, ULONG Length,
@@ -1702,9 +1772,11 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
     if (!IoStatusBlock || !FileInformation)
         return STATUS_INVALID_PARAMETER;
 
-    /* The fixed part of an entry has to fit, as in the Win32 version. */
     if (Length < sizeof(XBOX_FILE_DIRECTORY_INFORMATION))
         return STATUS_INFO_LENGTH_MISMATCH;
+    if (iso_handle_get(FileHandle))
+        return iso_query_directory(iso_handle_get(FileHandle), IoStatusBlock, FileInformation,
+                                   Length, RestartScan);
 
     if (!s_dir_cs_init) { InitializeCriticalSection(&s_dir_cs); s_dir_cs_init = TRUE; }
     EnterCriticalSection(&s_dir_cs);
@@ -1795,6 +1867,114 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
 }
 
 #endif /* _WIN32 */
+
+/* ---- Host-rewritten files (xbox_file_hook.h) ------------------------------
+ *
+ * A claimed file is opened the normal way (disc image or host file), read in
+ * full and closed; the hook's replacement is then served from memory through
+ * a virtual handle of the same kind as the ISO ones (read, size, seek). Only
+ * plain read-only opens are claimed; anything the hook declines, or any
+ * failure on the way, falls back to the original open. */
+#define MAX_FILE_HOOKS 8
+static xbox_file_hook_match_fn   s_hook_match[MAX_FILE_HOOKS];
+static xbox_file_hook_rewrite_fn s_hook_rewrite[MAX_FILE_HOOKS];
+static uint32_t s_hook_cap[MAX_FILE_HOOKS];  /* largest original a hook reads */
+static int s_hooks;
+
+void xbox_file_add_hook(xbox_file_hook_match_fn match, xbox_file_hook_rewrite_fn rewrite)
+{
+    if (!match || !rewrite || s_hooks == MAX_FILE_HOOKS) return;
+    s_hook_match[s_hooks] = match;
+    s_hook_rewrite[s_hooks] = rewrite;
+    s_hook_cap[s_hooks] = 1u << 20;
+    s_hooks++;
+}
+
+/* The same for whole archives (AltTracks, alttracks.h): originals up to 64 MB. */
+void xbox_file_add_hook_large(xbox_file_hook_match_fn match, xbox_file_hook_rewrite_fn rewrite)
+{
+    xbox_file_add_hook(match, rewrite);
+    if (s_hooks && s_hook_match[s_hooks - 1] == match) s_hook_cap[s_hooks - 1] = 64u << 20;
+}
+
+void xbox_file_set_hook(xbox_file_hook_match_fn match, xbox_file_hook_rewrite_fn rewrite)
+{
+    xbox_file_add_hook(match, rewrite);
+}
+
+static BOOL hook_try_open(PHANDLE FileHandle, PXBOX_OBJECT_ATTRIBUTES ObjectAttributes,
+                          PXBOX_IO_STATUS_BLOCK IoStatusBlock, ULONG ShareAccess,
+                          ULONG CreateDisposition, ULONG CreateOptions, NTSTATUS *status)
+{
+    const char *path = get_xbox_path(ObjectAttributes);
+    HANDLE h = INVALID_HANDLE_VALUE, mh;
+    XBOX_IO_STATUS_BLOCK io;
+    XBOX_FILE_STANDARD_INFORMATION info;
+    uint8_t *orig = NULL, *out;
+    uint32_t size, got = 0, out_size = 0;
+    iso_handle *ih;
+    int k;
+
+    if (!s_hooks || !path) return FALSE;
+    if (CreateDisposition != XBOX_FILE_OPEN && CreateDisposition != XBOX_FILE_OPEN_IF) return FALSE;
+    if (CreateOptions & XBOX_FILE_DIRECTORY_FILE) return FALSE;
+    for (k = 0; k < s_hooks && !s_hook_match[k](path); k++) {}
+    if (k == s_hooks) return FALSE;            /* the first hook that claims it serves it */
+
+    if (!NT_SUCCESS(nt_create_file(&h, XBOX_GENERIC_READ, ObjectAttributes, &io, NULL,
+                                   0, ShareAccess, XBOX_FILE_OPEN, CreateOptions)))
+        return FALSE;
+    memset(&info, 0, sizeof info);
+    if (!NT_SUCCESS(xbox_NtQueryInformationFile(h, &io, &info, sizeof info,
+                                                XboxFileStandardInformation)) ||
+        info.EndOfFile.QuadPart <= 0 || info.EndOfFile.QuadPart > (LONGLONG)s_hook_cap[k]) {
+        xbox_NtClose(h);
+        return FALSE;
+    }
+    size = (uint32_t)info.EndOfFile.QuadPart;
+    orig = (uint8_t *)malloc(size);
+    while (orig && got < size) {
+        if (!NT_SUCCESS(xbox_NtReadFile(h, NULL, NULL, NULL, &io, orig + got, size - got, NULL)) ||
+            io.Information == 0)
+            break;
+        got += (uint32_t)io.Information;
+    }
+    xbox_NtClose(h);
+    out = (orig && got == size) ? (uint8_t *)s_hook_rewrite[k](path, orig, size, &out_size) : NULL;
+    free(orig);
+    if (!out) return FALSE;
+
+    mh = iso_handle_alloc(0, out_size, FALSE);
+    ih = iso_handle_get(mh);
+    if (!ih) { free(out); return FALSE; }
+    ih->mem = out;
+    *FileHandle = mh;
+    if (IoStatusBlock) {
+        IoStatusBlock->Status = STATUS_SUCCESS;
+        IoStatusBlock->Information = 1;      /* FILE_OPENED */
+    }
+    xbox_log(XBOX_LOG_INFO, XBOX_LOG_FILE, "NtCreateFile: %s served rewritten by the host (%u -> %u bytes)",
+             path, size, out_size);
+    *status = STATUS_SUCCESS;
+    return TRUE;
+}
+
+NTSTATUS __stdcall xbox_NtCreateFile(
+    PHANDLE FileHandle, ACCESS_MASK DesiredAccess,
+    PXBOX_OBJECT_ATTRIBUTES ObjectAttributes, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
+    PLARGE_INTEGER AllocationSize, ULONG FileAttributes, ULONG ShareAccess,
+    ULONG CreateDisposition, ULONG CreateOptions)
+{
+    NTSTATUS st;
+    if (FileHandle && ObjectAttributes &&
+        !(DesiredAccess & (XBOX_GENERIC_WRITE | XBOX_GENERIC_ALL | XBOX_FILE_WRITE_DATA | XBOX_FILE_APPEND_DATA)) &&
+        hook_try_open(FileHandle, ObjectAttributes, IoStatusBlock, ShareAccess,
+                      CreateDisposition, CreateOptions, &st))
+        return st;
+    return nt_create_file(FileHandle, DesiredAccess, ObjectAttributes, IoStatusBlock,
+                          AllocationSize, FileAttributes, ShareAccess,
+                          CreateDisposition, CreateOptions);
+}
 
 /* ======================================================================== */
 /* ====================  Platform-independent  ============================ */

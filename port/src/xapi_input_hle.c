@@ -44,7 +44,9 @@
 #include "controls.h"
 #include "../../xboxrecomp/src/kernel/xbox_logstats.h"
 
+#ifndef XBOX_GUEST_REGS_IN_CPU /* else CPU registers: xbox_guest_regs.h */
 extern __thread uint32_t g_eax;
+#endif
 uint32_t xbox_HeapAlloc(uint32_t size, uint32_t alignment);
 
 /* xboxrecomp/src/input -- declared here rather than including its header,
@@ -91,10 +93,11 @@ static int pad_connected(unsigned port)
     if (g_pad_present[port] || now - g_pad_checked[port] >= 1000) {
         hle_state_t s;
         g_pad_checked[port] = now;
-        /* the controller that plays on the port (controls.c); XBOX_SDL_PADS=0:
-         * the Xbox controller of the port's XInput index */
-        g_pad_present[port] = controls_sdl_on() ? controls_port_present(port)
-                                                : (xbox_InputGetState(port, &s) == 0);
+        /* the Xbox controller of the port's XInput index; with the experimental
+         * PlayStation controllers on, the controller (Xbox or PlayStation)
+         * that plays on the port (controls.c) */
+        g_pad_present[port] = controls_ps_on() ? controls_port_present(port)
+                                               : (xbox_InputGetState(port, &s) == 0);
     }
     return g_pad_present[port];
 }
@@ -355,6 +358,23 @@ void sub_00180B89(void)   /* XInputGetState */
         s.Gamepad.sThumbRX = cp.rx;
         s.Gamepad.sThumbRY = cp.ry;
         if (port == 0) autopress_into(&s);
+        if (port == 0) {   /* OT_PAD_TRACE=1: what the game reads, after the bindings */
+            static int trace = -1, lines;
+            static WORD last = 0xFFFF;
+            WORD now;
+            if (trace < 0) { const char *e = getenv("OT_PAD_TRACE"); trace = e && e[0] == '1'; }
+            now = (WORD)(s.Gamepad.wButtons ^ ((s.Gamepad.sThumbLX < -16000) << 12 | (s.Gamepad.sThumbLX > 16000) << 13 |
+                         (s.Gamepad.sThumbLY < -16000) << 14 | (s.Gamepad.sThumbLY > 16000) << 15));
+            if (trace && now != last && lines++ < 3000) {
+                last = now;
+                fprintf(stderr, "[PAD-GAME] buttons 0x%04x, left %d %d, right %d %d, analog %u %u %u %u %u %u %u %u\n",
+                        (unsigned)s.Gamepad.wButtons, s.Gamepad.sThumbLX, s.Gamepad.sThumbLY,
+                        s.Gamepad.sThumbRX, s.Gamepad.sThumbRY,
+                        s.Gamepad.bAnalogButtons[0], s.Gamepad.bAnalogButtons[1], s.Gamepad.bAnalogButtons[2],
+                        s.Gamepad.bAnalogButtons[3], s.Gamepad.bAnalogButtons[4], s.Gamepad.bAnalogButtons[5],
+                        s.Gamepad.bAnalogButtons[6], s.Gamepad.bAnalogButtons[7]);
+            }
+        }
         if (port == 1 && pad2_test()) {
             rc = 0;
             autopress_into(&s);
@@ -398,9 +418,11 @@ void sub_00180BFA(void)   /* XInputSetState -- rumble, completed at once */
         hle_vib_t v;
         v.wLeftMotorSpeed  = MEM16(fb + 0x42);
         v.wRightMotorSpeed = MEM16(fb + 0x44);
-        /* The controller that plays on the port; the port's XInput index in a
-         * test run that ignores the physical pads, or with the test controller */
-        if (controls_sdl_on() && host_input_enabled() && !controls_fake_enabled())
+        /* The port's XInput index, as before; with the experimental
+         * PlayStation controllers on, the controller that plays on the port
+         * (not in a test run that ignores the physical pads, nor with the
+         * test controller: then as before) */
+        if (controls_ps_on() && host_input_enabled() && !controls_fake_enabled())
             controls_port_rumble((DWORD)port, v.wLeftMotorSpeed, v.wRightMotorSpeed);
         else
             xbox_InputSetState((DWORD)port, &v);

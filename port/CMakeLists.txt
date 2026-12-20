@@ -13,6 +13,14 @@ cmake_minimum_required(VERSION 3.20)
 
 project(ssx_tricky C CXX)
 
+# Linux and Nintendo Switch builds (docs/switch.md) share everything below up
+# to the executable; they skip the Windows resources and the launcher, and
+# take their Win32 vocabulary from port/src/posix/.
+if(NOT WIN32)
+    include(posix.cmake)
+    return()
+endif()
+
 # The game's icon and manifest (src/ssx_recomp.rc.in) need the resource
 # compiler (windres with MinGW, rc.exe with MSVC).
 enable_language(RC)
@@ -20,12 +28,13 @@ enable_language(RC)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-# ── The controllers XInput does not give (src/pad_sdl.c) ───────────────────
+# ── PlayStation controllers (src/pad_sdl.c), experimental ──────────────────
 # SDL3 from port/third_party/sdl3 (the launcher's copy, zlib licence), built
 # with the launcher's options and linked statically: no DLL to ship. Only
-# pad_sdl.c uses it. OFF: no SDL3 in the executable, XInput only. Added
+# pad_sdl.c uses it, and only when the player turns the option on
+# (XBOX_PS_PADS=1). OFF: no SDL3 in the executable, XInput only. Added
 # before the definitions below so that SDL builds as the launcher's does.
-option(SSX_PS_PADS "Read the controllers XInput does not give (PlayStation, Steam, Switch ...; SDL3)" ON)
+option(SSX_PS_PADS "Build the PlayStation controllers support (SDL3, experimental)" ON)
 if(SSX_PS_PADS)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
     set(SDL_STATIC ON CACHE BOOL "" FORCE)
@@ -44,9 +53,9 @@ if(SSX_PS_PADS)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(SDL3-static PRIVATE -g0)
     endif()
-    message(STATUS "Controllers: XInput, and SDL3 (static) for the others")
+    message(STATUS "PlayStation controllers: SDL3 (static, experimental option)")
 else()
-    message(STATUS "Controllers: XInput only (SSX_PS_PADS=OFF)")
+    message(STATUS "PlayStation controllers: not built (SSX_PS_PADS=OFF), XInput only")
 endif()
 
 add_compile_definitions(
@@ -188,25 +197,31 @@ set(GAME_SOURCES
     src/crashreport.c
     "${CMAKE_CURRENT_BINARY_DIR}/ssx_recomp.rc"
     src/recomp_manual.c
+    src/rider_solid.c
     src/pass_tags.c
     src/fps_cap.c
     src/frame_clock.c
     src/aspect.c
+    src/vr_stereo.c
     src/drawdist.c
+    src/distfog.c
     src/terrain_seams.c
     src/pumplag.c
     src/strmwalk.c
     src/chantfix.c
     src/riderlod.c
+    src/tvthin.c       # TV-only race-tick savings, off unless OT_TV_CRT / OT_TV_THIN
     src/shadowvb.c
-    src/rider_solid.c
     src/weather.c
     src/ctlscheme.c
     src/ps2legend.c
+    src/alttracks.c
+    src/riderfiles.c
     src/extras_off.c
     src/fullfade.c
     src/hud_anchor.c
     src/perf_hooks.c
+    src/netplay/np_net.c   # in-room multiplayer, off unless XBOX_NET (docs/netplay/PLAN.md)
     src/xapi_input_hle.c
     src/recomp/recomp_probe.c
 )
@@ -256,7 +271,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)
 # definitions never reach the other sources, and turning SSX_PS_PADS on or
 # off rebuilds nothing else. (SDL's two GameInput sources are C++, empty with
 # MinGW: the game is then linked by g++, with the static runtimes below.)
-add_library(ssx_pad_sdl STATIC src/pad_sdl.c src/pad_route.c)
+add_library(ssx_pad_sdl STATIC src/pad_sdl.c)
 if(SSX_PS_PADS)
     target_compile_definitions(ssx_pad_sdl PRIVATE SSX_HAVE_SDL3)
     target_link_libraries(ssx_pad_sdl PRIVATE SDL3::SDL3-static)
@@ -277,6 +292,19 @@ target_compile_definitions(ssx_miniz PUBLIC MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_N
     MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 target_link_libraries(${PROJECT_NAME} PRIVATE ssx_miniz)
 
+# The Quest's VR on the PC, a test bench for an OpenXR runtime with Direct3D
+# 11 (the Meta XR Simulator): src/xrpc/ot_xr_d3d11.c in place of the Quest's
+# GLES layer, the stereo of src/vr_stereo.c on. Off: the game as always.
+# Needs the OpenXR loader and headers (MSYS2: mingw-w64-ucrt-x86_64-openxr-sdk).
+option(OT_XR_PC "PC test bench of the Quest's VR (OpenXR, Direct3D 11)" OFF)
+if(OT_XR_PC)
+    target_sources(${PROJECT_NAME} PRIVATE src/xrpc/ot_xr_d3d11.c)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE OT_XR=1 OT_XR_PC=1)
+    target_link_libraries(${PROJECT_NAME} PRIVATE openxr_loader)
+    # the constructor in ot_xr_d3d11.c must stay in the link
+    target_link_options(${PROJECT_NAME} PRIVATE "LINKER:--undefined=ot_xr_start")
+endif()
+
 # A release build: the version without "-dev" (src/version.h). Only the release
 # tools turn it on; every other build says "-dev".
 option(OT_RELEASE "Release build (version without -dev)" OFF)
@@ -296,6 +324,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     dxguid
     $<IF:$<BOOL:${MINGW}>,xinput1_4,xinput>   # XInput 1.4 ships with Windows
     winmm
+    ws2_32      # netplay over UDP (XBOX_NET, src/netplay/np_net.c)
     # Launcher: controls dialog, file/folder pickers, shell
     comctl32
     ole32
@@ -331,16 +360,14 @@ if(SSX_BUILD_TESTS)
     endif()
 endif()
 
-# Host test of the controllers read through SDL and of how controls.c reads
-# them, with SDL's virtual pads and a stand-in XInput (no controller needed):
-#   pad_sdl_test on, pad_sdl_test off (XBOX_SDL_PADS=0)
+# Host test of the PlayStation controllers and of how controls.c reads them,
+# with SDL's virtual pads and a stand-in XInput (no controller needed):
+#   pad_sdl_test off (XBOX_PS_PADS unset), pad_sdl_test on (XBOX_PS_PADS=1)
 if(SSX_BUILD_TESTS AND SSX_PS_PADS)
-    add_executable(pad_sdl_test tests/pad_sdl_test.c src/pad_sdl.c src/pad_route.c src/controls.c src/settings.c)
+    add_executable(pad_sdl_test tests/pad_sdl_test.c src/pad_sdl.c src/controls.c src/settings.c)
     target_include_directories(pad_sdl_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(pad_sdl_test PRIVATE SSX_HAVE_SDL3 XInputGetState=pad_test_XInputGetState
-                               XInputSetState=pad_test_XInputSetState pad_route_tool=pad_test_route_tool)
-    # the real pad_route_tool stays beside the test's stand-in
-    set_source_files_properties(src/pad_route.c PROPERTIES COMPILE_OPTIONS "-Upad_route_tool")
+                               XInputSetState=pad_test_XInputSetState)
     target_link_libraries(pad_sdl_test PRIVATE SDL3::SDL3-static shell32 ole32 uuid)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_link_options(pad_sdl_test PRIVATE -static-libstdc++ -static-libgcc)

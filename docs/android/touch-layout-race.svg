@@ -1,0 +1,39 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2340 1080' width='1170' height='540' font-family='sans-serif'>
+<rect width='2340' height='1080' fill='#5d7896'/>
+<rect width='2340' height='540' fill='#e8f0f8' y='540'/>
+<rect x='0' y='0' width='324' height='1080' fill='#000' fill-opacity='0.18'/>
+<rect x='2016' y='0' width='324' height='1080' fill='#000' fill-opacity='0.18'/>
+<rect x='870' y='162' width='600' height='378' fill='#000' fill-opacity='0.12'/>
+<text x='20' y='60' font-size='40' fill='#fff'>HUD: place, time</text>
+<text x='2320' y='60' font-size='40' fill='#fff' text-anchor='end'>HUD: score, gauge</text>
+<text x='1170' y='345' font-size='36' fill='#fff' text-anchor='middle'>HUD: countdown, combos</text>
+<circle cx='367' cy='734' r='162' fill='#111' fill-opacity='0.3' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<circle cx='367' cy='734' r='68' fill='#dde' fill-opacity='0.5'/>
+<text x='367' y='941' font-size='34' fill='#fff' text-anchor='middle'>floating stick (left 42%)</text>
+<circle cx='2016' cy='896' r='113' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2016' y='896' font-size='113' fill='#7da8ff' text-anchor='middle' dominant-baseline='central'>&#x2715;</text>
+<text x='2016' y='1048' font-size='30' fill='#fff' text-anchor='middle'>JUMP (hold, release)</text>
+<circle cx='2254' cy='994' r='59' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2254' y='994' font-size='59' fill='#ff6173' text-anchor='middle' dominant-baseline='central'>&#x25CB;</text>
+<circle cx='1778' cy='950' r='86' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='1778' y='950' font-size='86' fill='#ff8fd1' text-anchor='middle' dominant-baseline='central'>&#x25A1;</text>
+<text x='1778' y='1075' font-size='30' fill='#fff' text-anchor='middle'>BOOST / tweak</text>
+<circle cx='1627' cy='788' r='59' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='1627' y='788' font-size='59' fill='#33d99e' text-anchor='middle' dominant-baseline='central'>&#x25B3;</text>
+<text x='1627' y='886' font-size='30' fill='#fff' text-anchor='middle'>LOOK BACK</text>
+<circle cx='1843' cy='464' r='78' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='1843' y='464' font-size='47' fill='#fff' text-anchor='middle' dominant-baseline='central'>L1</text>
+<circle cx='2016' cy='464' r='78' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2016' y='464' font-size='47' fill='#fff' text-anchor='middle' dominant-baseline='central'>R1</text>
+<circle cx='1843' cy='637' r='78' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='1843' y='637' font-size='47' fill='#fff' text-anchor='middle' dominant-baseline='central'>L2</text>
+<circle cx='2016' cy='637' r='78' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2016' y='637' font-size='47' fill='#fff' text-anchor='middle' dominant-baseline='central'>R2</text>
+<rect x='1205' y='973' width='146' height='63' rx='32' fill='#111' fill-opacity='0.5'/>
+<text x='1278' y='1004' font-size='27' fill='#fff' text-anchor='middle' dominant-baseline='middle'>PAUSE</text>
+<rect x='989' y='973' width='146' height='63' rx='32' fill='#111' fill-opacity='0.5'/>
+<text x='1062' y='1004' font-size='27' fill='#fff' text-anchor='middle' dominant-baseline='middle'>RESET</text>
+<rect x='1125' y='73' width='91' height='49' rx='25' fill='#111' fill-opacity='0.5'/>
+<text x='1170' y='97' font-size='21' fill='#fff' text-anchor='middle' dominant-baseline='middle'>EDIT</text>
+<text x='1930' y='367' font-size='30' fill='#fff' text-anchor='middle'>grabs: between = both, middle = all 4, slide = add</text>
+</svg>

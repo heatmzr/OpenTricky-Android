@@ -163,6 +163,10 @@ BOOL launcher_install_root_w(WCHAR *out, size_t n)
 
 static BOOL is_absolute(const char *p)
 {
+#ifndef _WIN32
+    const char *colon = strchr(p, ':');
+    if (p[0] == '/' || (colon && colon[1] == '/')) return TRUE;    /* "/home/..", "sdmc:/.." */
+#endif
     return (p[0] && p[1] == ':') || (p[0] == '\\' && p[1] == '\\');
 }
 
@@ -243,6 +247,7 @@ static void fork_defaults(LauncherConfig *c)
     c->smooth_legs = 0;                 /* XBOX_FPS_SMOOTH_LEGS's default */
     c->smooth_seams = 0;                /* the terrain variables' default: nothing hooked */
     c->unlock_all = 0;                  /* XBOX_UNLOCK_ALL's default: My save */
+    c->ps_pads = 0;                     /* XBOX_PS_PADS's default: XInput only */
     c->fix_cullwind = c->fix_occlusion = c->fix_texpassthru = c->fix_gamma = 1;
     c->audio_queue = 8;
     c->audio_out = 0;                   /* auto */
@@ -254,6 +259,9 @@ static void fork_defaults(LauncherConfig *c)
     c->draw_dist = 0;
     c->snow_look = 1;                   /* Soft (token "ps2"); 0 = the title's */
     c->weather = 1;                     /* PS2: the snowfall without its fog; 0 = the title's fog */
+    snprintf(c->alt_tracks, sizeof c->alt_tracks, "off");   /* AltTracks: the original tracks */
+    snprintf(c->alt_lift, sizeof c->alt_lift, "off");       /* AltTracksLift: the route as built */
+    c->alt_liftride = 0;                                     /* AltTracksLiftRide: off */
     c->lightmap_smooth = 0;             /* the terrain's lightmap filtered as the title does */
     c->render_scale = 100;              /* the 3D at the render size: nothing changes */
     c->hd_hud = 0;                      /* the game's own race HUD */
@@ -332,6 +340,9 @@ static void fork_from_settings(LauncherConfig *c, const Settings *s)
     c->draw_dist = i > 0 ? i : 0;
     c->snow_look = strcmp(settings_get(s, S_SNOW_LOOK), "original") != 0;
     c->weather = strcmp(settings_get(s, S_WEATHER), "original") != 0;
+    snprintf(c->alt_tracks, sizeof c->alt_tracks, "%s", settings_get(s, S_ALT_TRACKS));
+    snprintf(c->alt_lift, sizeof c->alt_lift, "%s", settings_get(s, S_ALT_TRACKS_LIFT));
+    c->alt_liftride = settings_get_bool(s, S_ALT_TRACKS_LIFTRIDE);
     c->lightmap_smooth = settings_get_bool(s, S_LIGHTMAP_SMOOTH);
     c->render_scale = render_scale_ok(atoi(settings_get(s, S_RENDER_SCALE)));
     c->hd_hud = settings_get_bool(s, S_HD_HUD);
@@ -348,6 +359,7 @@ static void fork_from_settings(LauncherConfig *c, const Settings *s)
     c->smooth_legs   = settings_get_bool(s, S_SMOOTH_LEGS);
     c->smooth_seams  = settings_get_bool(s, S_SMOOTH_SEAMS);
     c->unlock_all    = settings_choice_index(s, S_SAVE_PROFILE) == 1;   /* "unlockall" */
+    c->ps_pads       = settings_get_bool(s, S_PS_CONTROLLERS);
 }
 
 /* A path setting from the LauncherConfig: kept as it is in the file (relative,
@@ -386,6 +398,9 @@ static void fork_to_settings(Settings *s, const LauncherConfig *c)
     settings_set(s, S_DRAW_DISTANCE, k_drawdist_name[(c->draw_dist >= 0 && c->draw_dist <= 2) ? c->draw_dist : 0]);
     settings_set(s, S_SNOW_LOOK, c->snow_look ? "ps2" : "original");
     settings_set(s, S_WEATHER, c->weather ? "ps2" : "original");
+    settings_set(s, S_ALT_TRACKS, c->alt_tracks[0] ? c->alt_tracks : "off");
+    settings_set(s, S_ALT_TRACKS_LIFT, c->alt_lift[0] ? c->alt_lift : "off");
+    settings_set(s, S_ALT_TRACKS_LIFTRIDE, c->alt_liftride ? "1" : "0");
     settings_set(s, S_LIGHTMAP_SMOOTH, c->lightmap_smooth ? "1" : "0");
     snprintf(v, sizeof v, "%d", render_scale_ok(c->render_scale));
     settings_set(s, S_RENDER_SCALE, v);
@@ -400,6 +415,7 @@ static void fork_to_settings(Settings *s, const LauncherConfig *c)
     settings_set(s, S_SMOOTH_LEGS, c->smooth_legs ? "1" : "0");
     settings_set(s, S_SMOOTH_SEAMS, c->smooth_seams ? "1" : "0");
     settings_set(s, S_SAVE_PROFILE, c->unlock_all ? "unlockall" : "mine");
+    settings_set(s, S_PS_CONTROLLERS, c->ps_pads ? "1" : "0");
 }
 
 /* XBOX_FORK_INI (test runs): the options of a settings.ini (settings.h);
@@ -482,6 +498,9 @@ void launcher_fork_apply(const LauncherConfig *cfg, const char *source)
     fork_set(line, sizeof line, "XBOX_TERRAIN_CLAMP", cfg->smooth_seams ? "2" : NULL, source);
     /* Save profile: Unlock all = the game's own cheat and a save folder of its own (main.c) */
     fork_set(line, sizeof line, "XBOX_UNLOCK_ALL", cfg->unlock_all ? "1" : "0", source);
+    /* PlayStation controllers (experimental, pad_sdl.h): only when turned on,
+     * so with the option off nothing is set and nothing is reported. */
+    if (cfg->ps_pads) fork_set(line, sizeof line, "XBOX_PS_PADS", "1", source);
     /* Original = no hook. */
     fork_set(line, sizeof line, "XBOX_DRAW_DISTANCE",
              k_drawdist_name[(cfg->draw_dist >= 0 && cfg->draw_dist <= 2) ? cfg->draw_dist : 0], source);
@@ -491,6 +510,13 @@ void launcher_fork_apply(const LauncherConfig *cfg, const char *source)
     /* Weather: PS2 (default) = the snowfall alone, the fog, sky and lights as in
      * clear weather (weather.h); original = the title's snowfall fog. */
     fork_set(line, sizeof line, "XBOX_WEATHER", cfg->weather ? "ps2" : "original", source);
+    /* Alternate tracks (alttracks.h): off (default) = nothing hooked, not even set. */
+    if (cfg->alt_tracks[0] && strcmp(cfg->alt_tracks, "off") != 0)
+        fork_set(line, sizeof line, "XBOX_ALTTRACKS", cfg->alt_tracks, source);
+    if (cfg->alt_tracks[0] && strcmp(cfg->alt_tracks, "off") != 0 && cfg->alt_lift[0] && strcmp(cfg->alt_lift, "off") != 0)
+        fork_set(line, sizeof line, "XBOX_ALTTRACKS_LIFT", cfg->alt_lift, source);
+    if (cfg->alt_tracks[0] && strcmp(cfg->alt_tracks, "off") != 0 && cfg->alt_liftride)
+        fork_set(line, sizeof line, "XBOX_ALTTRACKS_LIFTRIDE", "1", source);
     /* Lightmap smoothing (nv2a_psh.c): the terrain's lightmap read with a bounded
      * Catmull-Rom (passes through its texels); off = the title's bilinear. */
     fork_set(line, sizeof line, "XBOX_LIGHTMAP_FILTER", cfg->lightmap_smooth ? "catmull" : "off", source);
@@ -513,7 +539,7 @@ void launcher_fork_apply(const LauncherConfig *cfg, const char *source)
     {   /* the shader disk cache, beside settings.ini (the path is not reported) */
         char dir[MAX_PATH], *slash;
         launcher_config_path(dir, sizeof dir);
-        slash = strrchr(dir, '\\');
+        slash = path_last_sep(dir);
         if (slash) slash[1] = '\0';
         else dir[0] = '\0';
         if (!getenv("XBOX_SHADER_CACHE_DIR") && strlen(dir) + 14 < sizeof dir) {
@@ -523,7 +549,8 @@ void launcher_fork_apply(const LauncherConfig *cfg, const char *source)
     }
     {   /* menus: applied before aspect_init (aspect_set_menus); the effective one */
         size_t len = strlen(line);
-        snprintf(line + len, sizeof line - len, " Menus=%s", g_aspect_menus43 && g_aspect_hook_on ? "4:3" : "16:9");
+        snprintf(line + len, sizeof line - len, " Menus=%s", g_aspect_menus_wide && g_aspect_hook_on ? "Wide" :
+                 g_aspect_menus43 && g_aspect_hook_on ? "4:3" : "16:9");
     }
     printf("%s\n", line);
 }
@@ -542,6 +569,11 @@ static void config_from_settings(LauncherConfig *c, const Settings *s)
     i = settings_choice_index(s, S_ASPECT);
     c->aspect = i >= 0 ? i : LAUNCHER_ASPECT_AUTO;
     c->wide_fov = aspect_fov_parse(settings_get(s, S_FOV), ASPECT_FOV_NOSTRETCH);
+    c->staged_wide = !_stricmp(settings_get(s, S_STAGED_SHOTS), "Wide");
+    c->cinema_zoom = !_stricmp(settings_get(s, S_CINEMA_BARS), "zoom");
+    c->loading_bars = !_stricmp(settings_get(s, S_LOADING_BARS), "wide");
+    c->menu_zoomout = (float)atof(settings_get(s, S_MENU_ZOOMOUT));
+    c->menu_2d = (float)atof(settings_get(s, S_MENU_2D_SIZE)) / 100.0f;
     if (!strcmp(hud, "xbox")) {
         c->hud_shape = HUD_SHAPE_XBOX;
         c->hud_size = HUD_SIZE_DEFAULT;
@@ -574,6 +606,16 @@ static void config_to_settings(Settings *s, const LauncherConfig *c)
     settings_set(s, S_SAVE_FOLDER, c->hdd);
     settings_set(s, S_ASPECT, launcher_aspect_name(c->aspect));
     settings_set(s, S_FOV, aspect_fov_name(c->wide_fov));
+    settings_set(s, S_STAGED_SHOTS, c->staged_wide ? "Wide" : "16:9");
+    settings_set(s, S_CINEMA_BARS, c->cinema_zoom ? "zoom" : "original");
+    settings_set(s, S_LOADING_BARS, c->loading_bars ? "wide" : "original");
+    {
+        char zv[16];
+        snprintf(zv, sizeof zv, "%g", c->menu_zoomout >= 1.0f ? c->menu_zoomout : 1.0f);
+        settings_set(s, S_MENU_ZOOMOUT, zv);
+        snprintf(zv, sizeof zv, "%d", c->menu_2d > 0.0f && c->menu_2d < 1.0f ? (int)(c->menu_2d * 100.0f + 0.5f) : 100);
+        settings_set(s, S_MENU_2D_SIZE, zv);
+    }
     if (c->hud_shape == HUD_SHAPE_XBOX) snprintf(v, sizeof v, "xbox");
     else snprintf(v, sizeof v, "%d", hud_anchor_size_value(c->hud_size));
     settings_set(s, S_RACE_HUD, v);
@@ -602,12 +644,12 @@ void launcher_log_path(char *out, size_t out_sz)
     char ini[MAX_PATH], exe[MAX_PATH], *slash, *name, *dot;
     DWORD k;
     launcher_config_path(ini, sizeof ini);
-    slash = strrchr(ini, '\\');
+    slash = path_last_sep(ini);
     if (slash) slash[1] = '\0';
     else ini[0] = '\0';
     k = GetModuleFileNameA(NULL, exe, (DWORD)sizeof exe);
     if (k == 0 || k >= sizeof exe) snprintf(exe, sizeof exe, "SSX Tricky.exe");
-    name = strrchr(exe, '\\');
+    name = path_last_sep(exe);
     name = name ? name + 1 : exe;
     dot = strrchr(name, '.');
     if (dot) *dot = '\0';
@@ -716,7 +758,11 @@ void launcher_hdd_path(const LauncherConfig *cfg, char *out, size_t out_sz)
     } else {
         wcscpy(p, kind == LAUNCHER_SAVES_OLD_HDD ? L"hdd" : L"Saves");
     }
-    if ((p[0] && p[1] == L':') || (p[0] == L'\\' && p[1] == L'\\')) {
+    if ((p[0] && p[1] == L':') || (p[0] == L'\\' && p[1] == L'\\')
+#ifndef _WIN32
+        || p[0] == L'/' || wcschr(p, L':')          /* "/home/...", "sdmc:/..." */
+#endif
+        ) {
         wcscpy(joined, p);
     } else {
         WCHAR base[MAX_PATH];

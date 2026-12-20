@@ -13,9 +13,22 @@
 
 #include <windows.h>
 #include <stdint.h>
+#include <string.h>
+#include <wchar.h>
 
 #include "controls.h"
 
+/* The last '\' or '/' of a path (Linux and the Switch use '/'), or NULL. */
+static inline char *path_last_sep(char *p)
+{
+    char *a = strrchr(p, '\\'), *b = strrchr(p, '/');
+    return a > b ? a : b;
+}
+static inline WCHAR *path_last_sep_w(WCHAR *p)
+{
+    WCHAR *a = wcsrchr(p, L'\\'), *b = wcsrchr(p, L'/');
+    return a > b ? a : b;
+}
 /* HdTextures (settings.c k_hd_textures order): off, on (the pack, but the race HUD: HdHud). */
 enum { LAUNCHER_HD_OFF, LAUNCHER_HD_ON };
 
@@ -27,6 +40,11 @@ typedef struct LauncherConfig {
     int  aspect;          /* LAUNCHER_ASPECT_*: 4:3, 16:9 (the game's own widescreen
                            * mode), 21:9, 32:9, Auto (the monitor's shape) */
     int  wide_fov;        /* ASPECT_FOV_* (aspect.h): field of view wider than 16:9 */
+    int  staged_wide;     /* 1: staged shots wide (aspect_set_staged; StagedShots=Wide) */
+    float menu_2d;        /* MenuSize: menus' 2D size, 1 = as now (aspect_set_menu_2d) */
+    float menu_zoomout;   /* MenuZoomOut: menus' 3D angle x k, 1 = the game's (aspect_set_menu_zoomout) */
+    int  cinema_zoom;     /* 1: no race intro letterbox (aspect_set_cinema; CinemaBars=zoom) */
+    int  loading_bars;    /* 1: loading screen bars to the edges (aspect_set_loading_bars; LoadingBars=wide) */
     int  hud_shape;       /* HUD_SHAPE_* (hud_anchor.h): race HUD in proportion or like the Xbox */
     int  hud_size;        /* index of the race HUD size (hud_anchor.h: 100, 90, 85, 80, 70 %) */
     int  fullscreen;      /* borderless; Alt+Enter toggles in game */
@@ -59,6 +77,9 @@ typedef struct LauncherConfig {
     int  draw_dist;       /* XBOX_DRAW_DISTANCE: 0 Original (default), 1 Far, 2 Max */
     int  snow_look;       /* XBOX_SNOW_LOOK: 0 Original, 1 Soft = "ps2" (default) */
     int  weather;         /* XBOX_WEATHER: 0 Original, 1 PS2 = "ps2" (default) */
+    char alt_tracks[24];  /* XBOX_ALTTRACKS: "off" (default) or a track pack folder name (alttracks.h) */
+    char alt_lift[32];    /* XBOX_ALTTRACKS_LIFT: "off" (default) or a lift id of the pack (alttracks.h) */
+    int  alt_liftride;    /* XBOX_ALTTRACKS_LIFTRIDE: 0 (default) or 1, lift to lift (alttracks.h) */
     int  lightmap_smooth; /* XBOX_LIGHTMAP_FILTER: 0 off (default), 1 = catmull (terrain lightmap) */
     int  render_scale;    /* XBOX_RENDER_SCALE: the 3D in percent, 50..200, 100 (default) = off */
     int  hd_hud;          /* XBOX_HD_HUD: 1 = the race HUD from the HD HUD files the game ships
@@ -82,6 +103,9 @@ typedef struct LauncherConfig {
                            * terrain pieces (display only; hidden SmoothTerrainSeams, default 1, 0 in Original Xbox) */
     int  unlock_all;      /* XBOX_UNLOCK_ALL: 1 = SaveProfile=unlockall, the game's own unlock-everything
                            * cheat on and the saves in <save folder>\UnlockAll (default 0, My save) */
+    int  ps_pads;         /* XBOX_PS_PADS: 1 = PlayStation controllers through SDL3 (pad_sdl.h;
+                           * CONTROLS "PlayStation controllers", experimental, default 0); last, so
+                           * that no other field moves */
 } LauncherConfig;
 
 /* XBOX_UNLOCK_ALL as the game runs with it (after launcher_fork_apply). */

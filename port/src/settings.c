@@ -38,7 +38,25 @@ static const SettingChoice k_aspect[] = {
     { "auto", "Auto" },
 };
 static const SettingChoice k_menus[] = {
-    { "4:3", "Original 4:3" }, { "16:9", "Xbox 16:9" },
+    { "4:3", "Original 4:3" }, { "16:9", "Xbox 16:9" }, { "Wide", "Wide" },
+};
+static const SettingChoice k_videos[] = {
+    { "fit", "Fill the screen" }, { "original", "Original" },
+};
+static const SettingChoice k_staged[] = {
+    { "16:9", "16:9 frame" }, { "Wide", "Wide" },
+};
+static const SettingChoice k_menuzoom[] = {
+    { "1", "The game's" }, { "1.25", "x1.25" }, { "1.5", "x1.5" }, { "1.75", "x1.75" }, { "2", "x2" },
+};
+static const SettingChoice k_menu2d[] = {
+    { "100", "100%" }, { "90", "90%" }, { "80", "80%" }, { "70", "70%" },
+};
+static const SettingChoice k_loadbars[] = {
+    { "original", "Original" }, { "wide", "To the edges" },
+};
+static const SettingChoice k_cinema[] = {
+    { "original", "Original" }, { "zoom", "Fill the screen" },
 };
 /* Tokens as aspect.c names them (ASPECT_FOV_*). */
 static const SettingChoice k_fov[] = {
@@ -192,7 +210,7 @@ static const SettingDef k_reg[SETTINGS_COUNT] = {
         "Match your screen. 16:9 is the game's own widescreen mode; 21:9 and 32:9 widen it further. Auto follows your screen.",
         CHOICE(k_aspect, "auto"), NULL, 0, P("auto", "auto", "auto") },
     [S_MENUS] = { "Display", "Menus", T_DISPLAY, "WIDE SCREENS", "Menus",
-        "Original 4:3 shows the menus as in the original game, centred. Xbox 16:9 uses the game's widescreen menus. Races look the same either way.",
+        "Original 4:3 shows the menus as in the original game, centred. Xbox 16:9 uses the game's widescreen menus. Wide fills the screen: the 3D scenes behind the menus get wider, the menus stay 4:3 in the centre. Races look the same either way.",
         CHOICE(k_menus, "4:3"), "XBOX_WIDE_MENUS", 0, P("4:3", "4:3", "4:3") },
     [S_FOV] = { "Display", "FieldOfView", T_DISPLAY, "WIDE SCREENS", "Field of view",
         "How much you see on screens wider than 16:9. No stretch keeps the 16:9 view; Full shows more, stretched at the edges; Balanced is in between.",
@@ -265,12 +283,40 @@ static const SettingDef k_reg[SETTINGS_COUNT] = {
 
     /* ── CONTROLS ── */
     [S_BUTTON_STYLE] = { "Controls", "ButtonStyle", T_CONTROLS, "LOOK", "Button style",
-        "How buttons are drawn in the game's menus and help. Auto shows the Xbox modern buttons, or the PlayStation ones when you play with a PlayStation controller.",
+        "How buttons are drawn in the game's menus and help. Auto shows the Xbox modern buttons, or the PlayStation ones when you play with a PlayStation controller with the PlayStation controllers setting on.",
         CHOICE(k_button_style, "auto"), "XBOX_BUTTON_ICONS", 0, NOP },
-    /* 0.1.5 to 0.1.8: every controller is read now (pad_sdl.h). Its id is the last one (settings.h). */
-    [S_PS_CONTROLLERS] = { "Controls", "PlayStationControllers", T_NONE, NULL, "PlayStation controllers",
-        "Ignored: PlayStation controllers always work.",
-        BOOL_("0"), NULL, SETTING_HIDDEN, NOP },
+    /* Off: XBOX_PS_PADS is not set and the game reads XInput only (pad_sdl.h).
+     * Its id is the last one (settings.h): shown after the other CONTROLS rows. */
+    [S_PS_CONTROLLERS] = { "Controls", "PlayStationControllers", T_CONTROLS, "CONTROLLERS", "PlayStation controllers (experimental)",
+        "A DualShock 4 or DualSense works without any other tool, and with Button style Auto the game shows PlayStation buttons. Each controller keeps its player until it is unplugged. Xbox controllers are not affected. Leave it off with Steam Input, DS4Windows, or Steam open with its PlayStation support: they already make the controller work, and it would be read twice.",
+        BOOL_("0"), "XBOX_PS_PADS", SETTING_PC, NOP },
+    [S_STAGED_SHOTS] = { "Display", "StagedShots", T_DISPLAY, "WIDE SCREENS", "Race intros",
+        "The start gate and the scenes before and after a race, on screens wider than 16:9. 16:9 frame shows them as the game framed them; Wide fills the screen with more at the sides.",
+        CHOICE(k_staged, "16:9"), "XBOX_WIDE_STAGED", 0, NOP },
+    [S_CINEMA_BARS] = { "Display", "CinemaBars", T_DISPLAY, "WIDE SCREENS", "Race intro bars",
+        "The black bars that slide in and out at the start and the end of a race. Original shows them as the game does; Fill the screen keeps the picture full height the whole time, with nothing sliding.",
+        CHOICE(k_cinema, "original"), "XBOX_CINEMA_ZOOM", 0, NOP },
+    [S_MENU_ZOOMOUT] = { "Display", "MenuZoomOut", T_DISPLAY, "WIDE SCREENS", "Menu view angle",
+        "With Menus set to Wide: how much wider the menus' 3D view is than the game's. For curved screens (the Quest's 180-degree screen), so the rider and course carousels spread around you. The game's keeps them as on a flat screen.",
+        CHOICE(k_menuzoom, "1"), "XBOX_MENU_ZOOMOUT", 0, NOP },
+    [S_MENU_2D_SIZE] = { "Display", "MenuSize", T_DISPLAY, "WIDE SCREENS", "Menu text size",
+        "With Menus set to Wide: the size of the menus' text, lists and frames, about the centre. For curved screens (the Quest's 180-degree screen), where the menus at 100% reach far to the sides.",
+        CHOICE(k_menu2d, "100"), "XBOX_MENU_2D_SIZE", 0, NOP },
+    [S_LOADING_BARS] = { "Display", "LoadingBars", T_DISPLAY, "WIDE SCREENS", "Loading screen bars",
+        "With Menus set to Wide: the loading screen's black title and \"loading...\" bars. Original ends them where the game does, inside the 4:3 picture; To the edges carries them out to the sides of the screen.",
+        CHOICE(k_loadbars, "original"), "XBOX_LOADING_BARS", 0, NOP },
+    [S_ALT_TRACKS] = { "Game", "AltTracks", T_NONE, NULL, "Track pack",
+        "The name of a track pack folder in alttracks\\<name> (letters, digits, - and _): its files are used in place of the disc's (see docs/custom-tracks.md). off: the original tracks.",
+        SETTING_PATH, NULL, 0, 0, 0, "off", "XBOX_ALTTRACKS", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_ALT_TRACKS_LIFT] = { "Game", "AltTracksLift", T_NONE, NULL, "Track pack start lift",
+        "With a track pack that has lifts: the id of the lift whose files (alttracks\\<name>\\lifts\\<id>) are used, so the run starts at its top. off: the pack's own run.",
+        SETTING_PATH, NULL, 0, 0, 0, "off", "XBOX_ALTTRACKS_LIFT", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_ALT_TRACKS_LIFTRIDE] = { "Game", "AltTracksLiftRide", T_NONE, NULL, "Track pack lifts",
+        "With a track pack that has lifts, in Freeride: the venue carousel lists the pack's lifts (pick one to start at its top), and riding into a lift's bottom station takes you to the top of that lift (lifts\\lifts.txt in the pack). Off: Freeride's venues and the pack's run.",
+        BOOL_("0"), "XBOX_ALTTRACKS_LIFTRIDE", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_VIDEOS] = { "Display", "Videos", T_DISPLAY, "WIDE SCREENS", "Movies",
+        "The intro and the other movies. Fill the screen shows the picture as large as your screen allows, without the black border the game draws round it; Original shows it as on a 4:3 TV.",
+        CHOICE(k_videos, "fit"), "XBOX_VIDEO_FIT", 0, NOP },
     [S_KEY_FIRST + 0]  = BIND_KEY("Cross",           "Cross",           "Space"),
     [S_KEY_FIRST + 1]  = BIND_KEY("Circle",          "Circle",          "Escape"),
     [S_KEY_FIRST + 2]  = BIND_KEY("Square",          "Square",          "C"),
@@ -527,6 +573,13 @@ void settings_defaults(Settings *s)
 {
     int i;
     for (i = 0; i < SETTINGS_COUNT; i++) copy_value(s->v[i], k_reg[i].def);
+#ifdef __SWITCH__
+    /* The Switch's CPU and GPU have no time to spare: the PC extras start off
+     * (settings.ini or "SSX Tricky env.txt" can still turn them on). */
+    copy_value(s->v[S_SMAA], "off");
+    copy_value(s->v[S_SOFT_SHADOWS], "0");
+    copy_value(s->v[S_SMOOTH_LEGS], "0");
+#endif
     s->extra[0] = 0;
     s->ignored[0] = 0;
 }
@@ -658,12 +711,6 @@ static void keep_line(Settings *s, const char *section, const char *k, const cha
  * a file that matched none keeps its own and takes the Weather of the preset
  * it is closest to (k_since_014). */
 #define SETTINGS_PRESETS_REV 4
-
-/* [Meta] LauncherRev: what a new version sets again once in a file of an older one. Revision 1 (0.1.9): Skip launcher
- * off for everyone, whatever the file says; a file written since has the mark, and the player's choice stays. A mark in
- * [Meta], not a new key: every version reads past a [Meta] line it does not know, without a note above the settings, and
- * an older version finds its own key as it was. */
-#define SETTINGS_LAUNCHER_REV 1
 static const struct { int id, rev; const char *was[SETTINGS_PRESET_COUNT]; } k_presets_rev2[] = {
     /* the revision that changed it; the values each preset gave before; "a|b" = either.
      * A setting changed twice has a line for each change, the oldest first: a file is
@@ -791,7 +838,7 @@ static int extras_key(const char *section, const char *key)
 int settings_parse(Settings *s, const char *text, size_t len, int *bad)
 {
     char section[64] = "", *buf, *p, *end;
-    int version = 0, nbad = 0, line = 0, presets_rev = 1, launcher_rev = 0, hd_hud_only = 0;
+    int version = 0, nbad = 0, line = 0, presets_rev = 1, hd_hud_only = 0;
     unsigned char seen[SETTINGS_COUNT];
 
     settings_defaults(s);
@@ -861,7 +908,6 @@ int settings_parse(Settings *s, const char *text, size_t len, int *bad)
             while (*v == ' ' || *v == '\t') v++;
             if (ieq(section, "Meta")) {
                 if (ieq(k, "Presets")) presets_rev = atoi(v);
-                if (ieq(k, "LauncherRev")) launcher_rev = atoi(v);
                 continue;
             }
             id = settings_find(section, k);
@@ -881,7 +927,6 @@ int settings_parse(Settings *s, const char *text, size_t len, int *bad)
     }
     free(buf);
     if (presets_rev < SETTINGS_PRESETS_REV) presets_upgrade(s, seen, presets_rev);
-    if (launcher_rev < SETTINGS_LAUNCHER_REV) settings_set(s, S_SKIP_LAUNCHER, "0");
     if (hd_hud_only && !seen[S_HD_HUD]) settings_set(s, S_HD_HUD, "1");   /* HdTextures=hud: the HUD in HD */
     if (bad) *bad = nbad;
     return version > SETTINGS_VERSION ? SETTINGS_LOAD_NEWER : SETTINGS_LOAD_OK;
@@ -1085,8 +1130,7 @@ size_t settings_format(const Settings *s, char *out, size_t out_sz)
         "\n"
         "[Meta]\n"
         "Version=%d\n"
-        "Presets=%d\n"
-        "LauncherRev=%d\n", SETTINGS_VERSION, SETTINGS_PRESETS_REV, SETTINGS_LAUNCHER_REV);
+        "Presets=%d\n", SETTINGS_VERSION, SETTINGS_PRESETS_REV);
 
     /* Sections in the order they first appear in the registry. */
     for (i = 0; i < SETTINGS_COUNT; i++) {
@@ -1189,8 +1233,8 @@ int settings_game_dir(char *out, size_t out_sz)
     if (slash) *slash = 0;
     return narrow(w, out, out_sz);
 #else
-    (void)out; (void)out_sz;
-    return 0;
+    extern int ot_exe_dir(char *out, size_t out_sz);   /* posix/ot_posix.c */
+    return ot_exe_dir(out, out_sz);
 #endif
 }
 

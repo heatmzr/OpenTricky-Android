@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1600" width="1280" height="800" font-family="sans-serif">
+<rect width="2560" height="1600" fill="#28323c"/>
+<rect x="213" y="0" width="2133" height="1600" fill="#3a4654"/>
+<text x="1280" y="800" fill="#8a96a4" font-size="60" text-anchor="middle">menus' 4:3 frame</text>
+<circle cx="0" cy="1120" r="680" fill="#ffffff" fill-opacity="0.06"/>
+<circle cx="2560" cy="1120" r="680" fill="#ffffff" fill-opacity="0.06"/>
+<circle cx="272" cy="1184" r="147" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="272" y="1198" fill="#fff" font-size="44" text-anchor="middle">D-pad</text>
+<circle cx="2288" cy="1320" r="67" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="2288" y="1334" fill="#fff" font-size="30" text-anchor="middle">X jump</text>
+<circle cx="2424" cy="1184" r="67" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="2424" y="1198" fill="#fff" font-size="30" text-anchor="middle">O</text>
+<circle cx="2152" cy="1184" r="67" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="2152" y="1198" fill="#fff" font-size="30" text-anchor="middle">[] boost</text>
+<circle cx="2288" cy="1048" r="67" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="2288" y="1062" fill="#fff" font-size="30" text-anchor="middle">/\</text>
+<circle cx="112" cy="608" r="64" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="112" y="622" fill="#fff" font-size="30" text-anchor="middle">L1</text>
+<circle cx="2448" cy="608" r="64" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="2448" y="622" fill="#fff" font-size="30" text-anchor="middle">R1</text>
+<circle cx="112" cy="384" r="64" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="112" y="398" fill="#fff" font-size="30" text-anchor="middle">L2</text>
+<circle cx="2448" cy="384" r="64" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="2448" y="398" fill="#fff" font-size="30" text-anchor="middle">R2</text>
+<circle cx="2448" cy="832" r="56" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="2448" y="846" fill="#fff" font-size="30" text-anchor="middle">pause</text>
+<circle cx="112" cy="832" r="56" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="112" y="846" fill="#fff" font-size="30" text-anchor="middle">reset</text>
+<circle cx="112" cy="128" r="48" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="112" y="142" fill="#fff" font-size="30" text-anchor="middle">(null)</text>
+<text x="20" y="1580" fill="#8a96a4" font-size="36">Galaxy Tab S6, 2560x1600; shaded arcs: 60 mm from the sides</text>
+</svg>

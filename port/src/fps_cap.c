@@ -22,6 +22,8 @@ void d3d8_sync_set_pace(int fps);          /* d3d8_sync.h */
 void xbox_occl_set_older(int on);          /* xbox_memory_layout.h: above 60, the title does not wait for a report */
 
 int g_fps_cap_on;
+#include "vr_stereo.h"
+static int s_vr_dup;            /* the right eye's render (vr_stereo.c) in progress */
 static int s_in_extra;          /* an extra render is in progress */
 /* Fork: the race render (0xAB610) updates the ambient sound emitters (0x120CF0),
  * which stops every emitter the tick did not refresh since the previous update.
@@ -117,7 +119,8 @@ static double now_ms(void)
  * of 0 never cuts; a bone stays at tick N only when a matrix is not a
  * rotation (rot_ok). */
 #define BONE_CUT_COS 0.0f
-/* A rider whose body (the hips, bone 14) changes its step by more than this
+/* A rider whose body (bone 14, the top of a thigh: close to the hips;
+ * docs/re/STRUCTS.md) changes its step by more than this
  * in one tick was moved by the game at once (a push up a rail, a knock back, a
  * fall off the course under TELEPORT): shown at tick N for that tick, as the
  * camera's cuts. Natural motion of the hips: at most 49 units per tick per
@@ -125,12 +128,13 @@ static double now_ms(void)
  * moves: 130 and more. The rider's position +0x170 is not the body: it can
  * jump alone (94 units per tick per tick, the body joining it in 0.75 s). */
 #define RIDER_CUT_ACCEL 100.0f
-/* A pose whose feet or board turn around the hips (bone 14) by more than this
+/* A pose whose feet or board turn around the top of the leg (bone 14, a thigh) by more than this
  * in one tick snapped there (a trick's start or end): for that tick, the
  * skeleton of tick N placed at the interpolated hips. Natural: at most 26 deg
  * (Showoff); snaps: 40 deg and more. Bones 16, 19, 20 (feet, board). */
 #define POSE_CUT_COS 0.81915f       /* cos(35 deg) */
-#define POSE_HIPS    14u
+#define POSE_HIPS    14u         /* a thigh, not the hips (1): the measured
+                                     * thresholds above were taken with 14 */
 
 enum { SP_VIEW, SP_POS, SP_POSE };
 typedef struct { uint32_t va, len, kind, off; } Span;
@@ -684,6 +688,9 @@ static int extra_allowed(uint32_t app)
 {
     uint32_t st = MEM32(app + 4u), va;
     if (st < 0x1000u) return 0;
+    /* Headset in 3D: each tick is drawn twice, once per eye, and no more
+     * (the extra renders of the cap would put another eye in the pair). */
+    if (vrs_stereo() && !s_vr_dup) return 0;
     va = MEM32(MEM32(st) + 0x18u);
     /* Allow list: race (InGameState 0xAB610) and menus (0x7CBD0), checked to
      * have no logic effect. The other states (boot, videos, loading) advance
@@ -1031,6 +1038,7 @@ static int interp_begin(uint32_t st, double ts)
     I.written = 0;
     I.mode = 3; I.alpha = 0.0f; I.ts = ts;
     if (!I.on || s.at60 || !I.ok || I.cur.st != st || GetCurrentThreadId() != s.tid) return 0;
+    if (vrs_stereo()) return 0;     /* both eyes show tick N, the same instant */
     if (!vs_equals_mem(&I.cur)) { I.n_mismatch++; I.mode = 2; return 0; }
     a = (ts - I.t_tick) / TICK_MS;
     if (I.synth && s.dup > 0) a = (double)s_dup_k / (s.dup + 1);   /* DUP test: synthetic time */
@@ -2347,11 +2355,59 @@ static void render_slot_wait(void)
     s.frame_t = w;
 }
 
+/* The right eye: the render once more without a tick, at once (as the DUP
+ * test), when the extra render is allowed (no frame skip, nor a frozen
+ * gameplay with the HUD fix); else the headset shows the left eye flat. */
+static void vr_right_eye(uint32_t app)
+{
+    uint32_t sv_eax = g_eax, sv_ecx = g_ecx, sv_edx = g_edx;
+    uint32_t st = MEM32(app + 4u), skip_va = 0, skip = 0;
+    /* Called only after the left eye drew (the render returned 1). A frame
+     * skip [state+0x6C] > 0 now was set during that drawing (a slow frame):
+     * it is for the ticks after this one. Refusing the right eye would pair
+     * the new left picture with the old right one (OT_XR_VR_SKIP_EYE=0 to
+     * refuse, as before): render it with the counter at 0 (as the left eye
+     * saw it: 0xAB656 zeroes it before drawing), then put the game's value
+     * back, so the skip runs as in the original. */
+    if (st >= 0x1000u && MEM32(MEM32(st) + 0x18u) == 0x000AB610u && (int32_t)MEM32(st + 0x6Cu) > 0) {
+        static int on = -1;
+        if (on < 0) { const char *e = getenv("OT_XR_VR_SKIP_EYE"); on = !(e && e[0] == '0'); }
+        if (on) { skip_va = st + 0x6Cu; skip = MEM32(skip_va); MEM32(skip_va) = 0; }
+    }
+    s_vr_dup = 1;
+    if (extra_allowed(app)) {
+        s_in_extra = 1;
+        extra_render(app);
+        s_in_extra = 0;
+        if (skip_va) {
+            static unsigned n_kept;
+            if (++n_kept <= 5u || n_kept % 300u == 0u)
+                fprintf(stderr, "[VRSTEREO] right eye kept through a frame skip of %d (%u)\n", (int)(int32_t)skip, n_kept);
+        }
+    } else {
+        /* OT_XR_LOG=1: why this tick has no right eye (the headset then
+         * shows the left one flat after half a second) */
+        static int log = -1;
+        static unsigned n;
+        if (log < 0) { const char *e = getenv("OT_XR_LOG"); log = e && e[0] == '1'; }
+        if (log && (++n <= 20u || n % 300u == 0u)) {
+            uint32_t st = MEM32(app + 4u);
+            uint32_t va = st >= 0x1000u ? MEM32(MEM32(st) + 0x18u) : 0u;
+            fprintf(stderr, "[VRSTEREO] no right eye (%u): state render %08X, frame skip %d, frozen %d, HUD frozen %d\n",
+                    n, va, va == 0x000AB610u ? (int)(int32_t)MEM32(st + 0x6Cu) : 0,
+                    st >= 0x1000u ? gameplay_frozen(st) : -1, hud_anchor_tick_frozen());
+        }
+    }
+    if (skip_va) MEM32(skip_va) = skip;
+    s_vr_dup = 0;
+    g_eax = sv_eax; g_ecx = sv_ecx; g_edx = sv_edx;
+}
+
 static void hook_AB610(void)
 {
     uint32_t state = g_ecx, app = MEM32(APP_GLOBAL), sv_eax, sv_ecx, sv_edx;
     double t0;
-    int k;
+    int k, vr;
     double t_in;
     render_slot_wait();
     if (render_gate()) s.frame_t = 0.0;
@@ -2361,6 +2417,11 @@ static void hook_AB610(void)
         hud_capture(state);
     interp_begin(state, sample_time(now_ms()));
     legs_begin();
+    /* The headset, in 3D: this render is the left eye, the extra one the
+     * right; in the scene unless the gameplay is frozen (pause, lesson text,
+     * overlays: read on the 3D screen). */
+    vr = vrs_stereo() && app >= 0x1000u && MEM32(app + 4u) == state && (!s.tid || GetCurrentThreadId() == s.tid);
+    if (vr) vrs_render_begin(!gameplay_frozen(state), state, s_vr_dup ? 1 : 0);
     if (s_trace && GetCurrentThreadId() == s.tid) {
         /* position as the render sees it (interpolated or tick N) */
         uint32_t race = race_ptr(), r0 = race && MEM32(race + 0x88u) ? MEM32(race + 0xC4u) : 0;
@@ -2378,6 +2439,7 @@ static void hook_AB610(void)
     } else {
         sub_000AB610();
     }
+    if (vr) vrs_render_end();
     legs_end();
     interp_end();
     if ((g_eax & 0xFFu) && (!s.tid || GetCurrentThreadId() == s.tid)) {
@@ -2385,6 +2447,7 @@ static void hook_AB610(void)
         render_time(now_ms() - t0);
         s_measured = 1;
     }
+    if (vr && !s_in_extra && (g_eax & 0xFFu)) { vr_right_eye(app); return; }
     if (s_in_extra || s.dup <= 0 || !(g_eax & 0xFFu) || app < 0x1000u || MEM32(app + 4u) != state
         || (s.tid && GetCurrentThreadId() != s.tid))
         return;
@@ -2403,15 +2466,28 @@ void sub_0007CBD0(void);
 static void hook_7CBD0(void)
 {
     double t0;
+    int vr;
     render_slot_wait();
     render_gate();
     s.frame_t = 0.0;
     t0 = now_ms();
+    vr = vrs_stereo() && (!s.tid || GetCurrentThreadId() == s.tid);
+    if (vr) vrs_render_begin(0, g_ecx, s_vr_dup ? 1 : 0);    /* menus: the 3D screen */
     sub_0007CBD0();
+    if (vr) vrs_render_end();
     if ((g_eax & 0xFFu) && (!s.tid || GetCurrentThreadId() == s.tid)) {
         maybe_stall();
         render_time(now_ms() - t0);
         s_measured = 1;
+    }
+    if (vr && !s_in_extra && (g_eax & 0xFFu)) vr_right_eye(MEM32(APP_GLOBAL));
+    else if (vr && !s_in_extra) {
+        /* OT_XR_LOG=1: a menu render that says it drew nothing new: no right eye after it */
+        static int log = -1;
+        static unsigned n;
+        if (log < 0) { const char *e = getenv("OT_XR_LOG"); log = e && e[0] == '1'; }
+        if (log && (++n <= 10u || n % 300u == 0u))
+            fprintf(stderr, "[VRSTEREO] menu render returned %u: no right eye (%u)\n", g_eax & 0xFFu, n);
     }
 }
 
@@ -2938,7 +3014,14 @@ void fps_cap_init(void)
      * below the display (60 included: the game's own pace, no hook). */
     d3d8_sync_set_pace(cap);
     e = getenv("XBOX_FPS_SMOOTH_LEGS"); L.on = e && e[0] == '1';
+#if defined(OT_XR)
+    /* The headset: the hooks start each eye's render (vrs_render_begin in
+     * hook_AB610 / hook_7CBD0), so they are installed at 60 too. Before,
+     * the Quest got them only because its settings.ini has SmoothLegs=1:
+     * SmoothLegs=0 turned the 3D off without a word. */
+#else
     if (cap == 60 && !L.on) return;    /* default: hook not installed */
+#endif
     QueryPerformanceFrequency(&f);
     s.freq = (double)f.QuadPart;
     s.cap = cap;
@@ -2999,7 +3082,12 @@ void (*fps_cap_lookup(unsigned int xbox_va))(void)
 {
     if (xbox_va == 0x000B2750u && s.cap != 60) return hook_B2750;
     if (xbox_va == 0x000AB610u) return hook_AB610;
+#if defined(OT_XR)
+    if (xbox_va == 0x0007CBD0u) return hook_7CBD0;      /* menus in 3D on the headset, at 60 too */
+    if (xbox_va == 0x000DE390u) return vrs_hook_sky;    /* the sky at infinity on the 3D screen (vr_stereo.c) */
+#else
     if (xbox_va == 0x0007CBD0u && s.cap != 60) return hook_7CBD0;
+#endif
     if (xbox_va == 0x000AD4A0u && (I.on || s_dump_at || L.on)) return hook_AD4A0;
     /* plain form: the regen also routes the direct calls (fix_manual_hook_calls.py);
      * both hooks pass straight through when the marker fix is off (60, M.on = 0) */

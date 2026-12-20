@@ -14,8 +14,12 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #define COBJMACROS
+#ifdef _WIN32
 #include <windows.h>
 #include <wincodec.h>
+#else
+#include "platform/xbox_winnt.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,7 +72,11 @@ static int slot_inset(int button)
 /* The drawing for each button, per pad (resource names, ssx_recomp.rc.in).
  * Mapping by position: L1 = White, R1 = Black, L2 = LT, R2 = RT in the PS2
  * control scheme, and the same buttons in the Xbox one. */
-static const char *const k_res[2][B_COUNT] = {
+/* Pad 2, "quest" (the VR build): the Touch control that sends each button
+ * (port/src/quest/ot_vr_input.h): X (Square, boost) is Touch B, Back is Y
+ * held, White / Black the grips, the D-pad the right stick in the air. Shown
+ * as the modern style is, with these pictures. */
+static const char *const k_res[3][B_COUNT] = {
     { "BTN_X_A", "BTN_X_B", "BTN_X_X", "BTN_X_Y", "BTN_X_LB", "BTN_X_RB",
       "BTN_X_LT", "BTN_X_RT", "BTN_X_VIEW", "BTN_X_MENU",
       "BTN_X_DLEFT", "BTN_X_DRIGHT", "BTN_X_DUP", "BTN_X_DDOWN",
@@ -77,7 +85,12 @@ static const char *const k_res[2][B_COUNT] = {
       "BTN_P_L2", "BTN_P_R2", "BTN_P_SELECT", "BTN_P_START",
       "BTN_P_DLEFT", "BTN_P_DRIGHT", "BTN_P_DUP", "BTN_P_DDOWN",
       "BTN_P_DPAD", "BTN_P_LSTICK", "BTN_P_RSTICK" },
+    { "BTN_Q_A", "BTN_Q_B", "BTN_Q_X", "BTN_Q_Y", "BTN_Q_LG", "BTN_Q_RG",
+      "BTN_Q_LT", "BTN_Q_RT", "BTN_Q_BACK", "BTN_Q_MENU",
+      "BTN_Q_DLEFT", "BTN_Q_DRIGHT", "BTN_Q_DUP", "BTN_Q_DDOWN",
+      "BTN_Q_DPAD", "BTN_Q_LSTICK", "BTN_Q_RSTICK" },
 };
+static int g_quest;             /* "quest": the modern style with pad 2's pictures */
 
 /* PS2 original (MODE_PS2): the "ps2" style's pictures, port/assets/btnicons/ps2/
  * (drawn nearest neighbour). Resource "PS2_" + set + name, in two sets, by the
@@ -149,6 +162,11 @@ static int g_mode = -1, g_log, g_wide, g_hud4;
 static IDirect3DTexture8 *g_done[N_ATLAS];      /* composed, kept for re-uploads */
 
 typedef struct { int w, h; uint8_t *rgba; } Img;   /* straight alpha */
+/* "quest", the front end's atlas (fe_1) only: X is Touch X there (ot_xr.c's
+ * in_menu), so an "X" face; the race banks keep pad 2's X (Touch B, boost).
+ * The in-race menus (pause, record name, points) draw from the race banks,
+ * but never ask for X, and their B (cancel) is Touch B as in the front end. */
+static Img g_quest_x_menu;
 static Img g_icon[B_COUNT];
 static Img g_ps2[N_SETS][B_COUNT];              /* MODE_PS2 */
 static int g_icons_loaded;
@@ -259,6 +277,7 @@ static BOOL CALLBACK settings_read(PINIT_ONCE once, PVOID param, PVOID *ctx)
         if (!_stricmp(e, "playstation") || !_stricmp(e, "ps")) mode = MODE_PS;
         else if (!_stricmp(e, "ps2")) mode = PS2_ORIGINAL_READY ? MODE_PS2 : MODE_MODERN;
         else if (!_stricmp(e, "debug")) mode = MODE_DEBUG;
+        else if (!_stricmp(e, "quest")) { mode = MODE_MODERN; g_quest = 1; }
         else mode = MODE_MODERN;            /* "modern", "auto", or a value no longer known */
         if (!_stricmp(e, "ps2") && mode != MODE_PS2)
             fprintf(stderr, "[BTNICONS] ps2: the PS2 button style is not in this build, auto\n");
@@ -271,7 +290,7 @@ static BOOL CALLBACK settings_read(PINIT_ONCE once, PVOID param, PVOID *ctx)
     g_hud4 = e && e[0] == '4';              /* atlas_scale */
     if (mode != MODE_OFF)
         fprintf(stderr, "[BTNICONS] mode %s\n",
-                mode == MODE_MODERN ? "modern" : mode == MODE_PS ? "playstation" :
+                mode == MODE_MODERN ? (g_quest ? "quest" : "modern") : mode == MODE_PS ? "playstation" :
                 mode == MODE_PS2 ? "ps2" : "debug");
     __atomic_store_n(&g_mode, mode, __ATOMIC_RELEASE);
     return TRUE;
@@ -321,6 +340,7 @@ static uint64_t fnv64(const uint8_t *p, uint32_t n)
 }
 
 /* ── Drawings: PNG resources decoded by WIC to straight RGBA ───────────── */
+#ifdef _WIN32
 static int decode_png(const void *data, DWORD size, Img *out)
 {
     IWICImagingFactory *f = NULL;
@@ -365,6 +385,7 @@ done:
     if (uninit) CoUninitialize();
     return ok;
 }
+#endif /* _WIN32 */
 
 /* The replay help draws the D-pad disc and the two sticks on a dark
  * background, where the pack's near-black bodies vanish: their dark texels
@@ -382,6 +403,7 @@ static void lighten_body(Img *im)
     }
 }
 
+#ifdef _WIN32
 static int load_res(const char *name, Img *out)
 {
     HRSRC r = FindResourceA(NULL, name, MAKEINTRESOURCEA(10) /* RT_RCDATA */);
@@ -389,6 +411,58 @@ static int load_res(const char *name, Img *out)
     const void *p = g ? LockResource(g) : NULL;
     return p && decode_png(p, SizeofResource(NULL, r), out);
 }
+#else
+/* Off Windows (Android: Quest and phone; Switch; Linux): the pictures are the
+ * files the build copies to res/<NAME> (posix.cmake), which win32_compat.c's
+ * FindResourceA reads; decoded by stb_image (the copy SDL3 vendors, PNG only,
+ * every function static), to straight RGBA as WIC gives it on Windows. */
+#include <limits.h>
+#include <math.h>
+#include <stdarg.h>
+#include <stddef.h>
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_NO_STDIO
+#define STBI_NO_SIMD
+#define STBI_NO_LINEAR
+#define STBI_NO_HDR
+#define STBI_NO_FAILURE_STRINGS
+#define STBI_NO_GIF
+#define STBI_ASSERT(x) ((void)0)
+/* SDL's copy calls these in parts PNG-only with no SIMD leaves out: */
+#ifndef SDL_TARGETING
+#define SDL_TARGETING(x)
+#endif
+#define SDL_HasNEON() 0
+typedef uint8_t Uint8; typedef uint16_t Uint16; typedef int16_t Sint16;    /* SDL's names, used by its copy */
+typedef uint32_t Uint32; typedef int32_t Sint32;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wunused-value"
+#include "../../../port/third_party/sdl3/src/video/stb_image.h"
+#pragma GCC diagnostic pop
+
+static int load_res(const char *name, Img *out)
+{
+    HRSRC r = FindResourceA(NULL, name, MAKEINTRESOURCEA(10) /* RT_RCDATA */);
+    HGLOBAL g = r ? LoadResource(NULL, r) : NULL;
+    const unsigned char *p = g ? (const unsigned char *)LockResource(g) : NULL;
+    int w = 0, h = 0, n = 0;
+    unsigned char *px;
+    if (!p) return 0;
+    px = stbi_load_from_memory(p, (int)SizeofResource(NULL, r), &w, &h, &n, 4);
+    if (!px || w <= 0 || h <= 0) { if (px) stbi_image_free(px); return 0; }
+    out->w = w;
+    out->h = h;
+    out->rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4u);
+    if (!out->rgba) { stbi_image_free(px); return 0; }
+    memcpy(out->rgba, px, (size_t)w * (size_t)h * 4u);     /* freed with free() like WIC's */
+    stbi_image_free(px);
+    return 1;
+}
+#endif
 
 /* LB / RB (L1 / R1) shown wide in the race / trick HUD: their letters are
  * drawn at the triggers' cap height and stroke there (measured on the
@@ -461,7 +535,7 @@ static void smooth(Img *im);
 
 static void load_icons(void)
 {
-    int b, pad = g_mode == MODE_PS ? 1 : 0;
+    int b, pad = g_mode == MODE_PS ? 1 : g_quest ? 2 : 0;
     g_icons_loaded = 1;
     if (g_mode == MODE_DEBUG) return;
     if (cfg_res()) {
@@ -491,7 +565,9 @@ static void load_icons(void)
         else if (b == B_DPAD || b == B_LSTICK || b == B_RSTICK)
             lighten_body(&g_icon[b]);
     }
-    if (g_mode == MODE_MODERN && btnicons_wide_bumpers())
+    if (g_quest && !load_res("BTN_Q_X_MENU", &g_quest_x_menu))
+        fprintf(stderr, "[BTNICONS] drawing BTN_Q_X_MENU missing: the menus' X shows Touch B\n");
+    if (g_mode == MODE_MODERN && !g_quest && btnicons_wide_bumpers())   /* thins LB / RB's letters */
         for (b = 0; b < 2; b++)
             if (g_icon[B_WHITE + b].rgba) thin_letters(&g_icon[B_WHITE + b], &g_bump_thin[b]);
 }
@@ -499,7 +575,12 @@ static void load_icons(void)
 /* MODE_PS2: the lesson's pictures, loaded once by whichever thread asks first
  * (the pump thread composing the atlas, the game's thread setting the
  * shapes): both must agree, all of them or none. */
+#ifdef _WIN32
 static INIT_ONCE g_lesson_once = INIT_ONCE_STATIC_INIT;
+#else
+#include <pthread.h>
+static pthread_once_t g_lesson_once = PTHREAD_ONCE_INIT;
+#endif
 static int g_lesson_ok;
 
 /* The lesson pad only (on: chosen on the in-game captures; XBOX_BUTTON_ICONS_PAD_SMOOTH=0
@@ -571,11 +652,19 @@ static BOOL CALLBACK lesson_load(PINIT_ONCE once, PVOID param, PVOID *ctx)
     return TRUE;
 }
 
+#ifndef _WIN32
+static void lesson_load_once(void) { lesson_load(NULL, NULL, NULL); }
+#endif
+
 /* The lesson's pad and markers of the button style, when it has them. */
 static int lesson_ready(void)
 {
     if (!btnicons_on() || (g_mode != MODE_PS2 && g_mode != MODE_PS && g_mode != MODE_MODERN)) return 0;
+#ifdef _WIN32
     InitOnceExecuteOnce(&g_lesson_once, lesson_load, NULL, NULL);
+#else
+    pthread_once(&g_lesson_once, lesson_load_once);
+#endif
     return g_lesson_ok;
 }
 
@@ -1009,7 +1098,10 @@ static IDirect3DTexture8 *compose(const Atlas *a, const uint8_t *src, uint32_t w
         if (sl->button > B_START || !glyph_body(src, (int)w, (int)h, sl, &cx, &cy)) cx = cy = -1.0f;
         else if (a->slots == k_fe1 && sl->button <= B_Y)   /* menus: faces on the text line (FE1_FACES_DY) */
             cy = sl->y + in + (sl->h - 2 * in) * 0.5f + FE1_FACES_DY;
-        draw_icon(pix, (int)W, &g_icon[sl->button], (sl->x + in) * sc, (sl->y + in) * sc,
+        draw_icon(pix, (int)W,
+                  g_quest && a->slots == k_fe1 && sl->button == B_X && g_quest_x_menu.rgba ?
+                      &g_quest_x_menu : &g_icon[sl->button],
+                  (sl->x + in) * sc, (sl->y + in) * sc,
                   (sl->w - 2 * in - sl->trim_r) * sc, (sl->h - 2 * in) * sc,
                   cx < 0 ? -1.0f : cx * sc, cy * sc,
                   sl->button == B_WHITE || sl->button == B_BLACK || sl->button == B_LT || sl->button == B_RT,
@@ -1133,9 +1225,17 @@ static int disc_open(const char *rel, DiscFile *d)
         return xdvdfs_find(rel, &d->sector, &d->size, &attrs) && !(attrs & XDVDFS_ATTR_DIRECTORY);
     } else {
         char xp[MAX_PATH];
+#ifdef _WIN32
         WCHAR wp[MAX_PATH];
+#else
+        char wp[MAX_PATH];
+#endif
         snprintf(xp, sizeof xp, "D:\\%s", rel);
+#ifdef _WIN32
         return xbox_translate_path(xp, wp, MAX_PATH) && (d->f = _wfopen(wp, L"rb")) != NULL;
+#else   /* POSIX: the host path is UTF-8 bytes */
+        return xbox_translate_path(xp, wp, MAX_PATH) && (d->f = fopen(wp, "rb")) != NULL;
+#endif
     }
 }
 
@@ -1351,7 +1451,7 @@ int btnicons_cfg_style(void)
 {
     const char *r;
     if (!btnicons_on() || !(r = cfg_res())) return 0;
-    if (!FindResourceA(NULL, r, MAKEINTRESOURCEA(10))) return 0;
+    if (!FindResourceA(NULL, r, MAKEINTRESOURCEA(10))) return 0;     /* res/<NAME> off Windows */
     return g_mode == MODE_PS2 ? 1 : g_mode == MODE_PS ? 2 : 3;
 }
 

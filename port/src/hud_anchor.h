@@ -29,6 +29,8 @@
  *   .ini       [Display] HudShape=Proportional|Xbox, HudSize=85
  *   XBOX_HUD_SHAPE  proportional | xbox (also auto/on, stretched/off), wins ;
  *   XBOX_HUD_SIZE   100 | 90 | 85 | 80 | 70, wins ;
+ *   XBOX_HUD_ZONE   16:9 (or 2.0 ...): on a wider screen the race HUD keeps to
+ *                   that centred shape (the Quest's curved wide screen) ;
  *   XBOX_HUD_TRLOG=N  prints the elements of every Nth list.
  * At 4:3 and 100 %, or Xbox, nothing is tagged and no marker is written:
  * the push buffer and the image are those of the title (up to 16:9).
@@ -126,6 +128,9 @@ enum { HUD_SIZE_COUNT = 5 };                /* 100, 90, 85, 80, 70 % */
 #define HUD_BOX_FRAME_BOXED 2u      /* frame tag: the whole frame shown at 16:9 */
 #define HUD_BOX_FRAME_WIDE  3u      /* frame tag: wide 3D, menus framed */
 #define HUD_BOX_FRAME_169   4u      /* frame tag: the whole frame shown at 16:9, its 2D as a race's at 16:9 */
+#define HUD_BOX_FULL        5u      /* record over the whole screen in a menu shown wide (Menus=Wide):
+                                     * untextured stretched, textured at 4:3, a "menuwide" HD picture
+                                     * at its own shape (PGRAPH_BOX_TAG_FULL) */
 /* Panels edge to edge, PGRAPH_PANEL_TAG_* there. First tag: bits 0-13 =
  * the panel's left edge (1/16 pixel of the 640x480 screen) ; second tag:
  * bits 0-13 = its right edge. */

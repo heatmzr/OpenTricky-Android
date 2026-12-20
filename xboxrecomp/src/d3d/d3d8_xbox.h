@@ -999,6 +999,7 @@ int d3d8_HasGuestFramebuffer(void);
 int d3d8_GuestFramebufferActive(void);
 /* 0 while the GPU has not finished the previous movie present. */
 int d3d8_VideoPresentReady(void);
+int d3d8_VideoFrameNow(void);           /* the frame being presented is a movie frame (GL) */
 void d3d8_SetGuestFramebufferAlt(const void *alt);
 /* One present per video frame, at the title's flip (d3d8_device.c). */
 void d3d8_NoteGuestFramebufferLockAt(uint32_t va, const void *p);

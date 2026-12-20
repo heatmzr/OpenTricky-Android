@@ -1,0 +1,456 @@
+/*
+ * test_touch.c -- the touch controls' logic (port/src/android/ot_touch.c) on
+ * the PC, without a phone: fingers in, the console pad out.
+ *
+ *   gcc -O1 -I port/src/android port/android/tests/test_touch.c \
+ *       port/src/android/ot_touch.c -lm -o build/test_touch && build/test_touch
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ot_touch.h"
+
+extern uint32_t ot_touch_test_now;
+extern int ot_touch_test_ready;
+static int s_haptics[4];
+void ot_phone_haptic(int kind) { if (kind >= 0 && kind < 4) s_haptics[kind]++; }
+
+#define W 2340
+#define H 1080
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void down(long long id, float x, float y) { ot_touch_finger(1, 0, id, x / W, y / H); }
+static void move(long long id, float x, float y) { ot_touch_finger(0, 0, id, x / W, y / H); }
+static void up(long long id) { ot_touch_finger(0, 1, id, 0, 0); }
+static OtTouchPad pad(void) { OtTouchPad p; CHECK(ot_touch_get_pad(&p), "pad not active"); return p; }
+
+static void where(int c, float *x, float *y, float *r)
+{
+    OtTouchView v;
+    ot_touch_view(&v);
+    *x = v.cx[c]; *y = v.cy[c]; *r = v.r[c];
+}
+
+int main(void)
+{
+    OtTouchPad p;
+    OtTouchView v;
+    float x, y, r, x2, y2, r2;
+    int c, d;
+
+    putenv("OT_TOUCH=auto");
+    ot_touch_init(NULL);
+    ot_touch_screen(W, H, 80, 0, 0, 30);        /* a camera hole on the left, a gesture bar */
+    ot_touch_set_context(1, 1);                 /* a race, on the ground */
+
+    /* every race control on screen, inside the safe area, none overlapping */
+    ot_touch_view(&v);
+    CHECK(v.visible && v.layout == TL_RACE, "race layout");
+    for (c = TC_CROSS; c < TC_COUNT; c++) {
+        if (!v.on[c]) continue;
+        CHECK(v.cx[c] - v.r[c] >= 80 && v.cx[c] + v.r[c] <= W && v.cy[c] - v.r[c] >= 0 && v.cy[c] + v.r[c] <= H - 30,
+              "control %d off the safe area", c);
+        CHECK(v.r[c] >= 0.035f * H, "control %d under 48 dp", c);
+        for (d = c + 1; d < TC_COUNT; d++) {
+            float dx = v.cx[c] - v.cx[d], dy = v.cy[c] - v.cy[d];
+            if (v.on[d] && c != TC_EDIT && d != TC_EDIT)
+                CHECK(dx * dx + dy * dy > (v.r[c] + v.r[d]) * (v.r[c] + v.r[d]) * 0.95f, "controls %d and %d overlap", c, d);
+        }
+        /* the top quarter is the HUD's */
+        if (c != TC_EDIT) CHECK(v.cy[c] - v.r[c] > 0.25f * H, "control %d in the HUD's top quarter", c);
+    }
+
+    /* jump: hold, release */
+    where(TC_CROSS, &x, &y, &r);
+    ot_touch_test_now = 1000;
+    down(1, x, y);
+    p = pad(); CHECK(p.buttons == 0x1000, "cross held: A, got %04x", p.buttons);
+    ot_touch_test_now = 1400;
+    up(1);
+    p = pad(); CHECK(p.buttons == 0, "cross released, got %04x", p.buttons);
+    CHECK(s_haptics[OT_HAPTIC_CLICK] == 1, "a click on the jump");
+
+    /* drag away from jump: L3 then release */
+    down(1, x, y);
+    move(1, x - 3.0f * r, y - 1.0f * r);
+    ot_touch_view(&v); CHECK(v.cancel_armed, "cancel armed");
+    up(1);
+    p = pad(); CHECK(p.buttons == (0x1000 | 0x0040), "cancel: A + L3, got %04x", p.buttons);
+    ot_touch_test_now += 200;
+    p = pad(); CHECK(p.buttons == 0, "after the cancel, nothing, got %04x", p.buttons);
+
+    /* grabs: the middle of the pad = all four */
+    {
+        float gx = 0, gy = 0, gx1, gy1, gr;
+        for (c = TC_L1; c <= TC_R2; c++) { where(c, &gx1, &gy1, &gr); gx += gx1 / 4; gy += gy1 / 4; }
+        down(2, gx, gy);
+        p = pad();
+        CHECK(p.buttons == (0x0100 | 0x0200) && p.lt == 255 && p.rt == 255, "four grabs, got %04x lt %d rt %d", p.buttons, p.lt, p.rt);
+        up(2);
+    }
+    /* the seam between L1 and R1 = both */
+    where(TC_L1, &x, &y, &r); where(TC_R1, &x2, &y2, &r2);
+    down(3, (x + x2) / 2, (y + y2) / 2 - 0.3f * r);       /* on the top seam, a little off it */
+    p = pad(); CHECK(p.buttons == (0x0100 | 0x0200) && !p.lt && !p.rt, "L1+R1 seam, got %04x lt %d rt %d", p.buttons, p.lt, p.rt);
+    up(3);
+    /* slide L1 -> R2 (diagonal, through the gap) = L1 + R2 only... */
+    where(TC_R2, &x2, &y2, &r2);
+    down(4, x, y);
+    move(4, (x + x2) / 2 + 0.3f, (y + y2) / 2 + 0.2f);
+    move(4, x2, y2);
+    p = pad(); CHECK((p.buttons & 0x0100) && p.rt == 255, "L1 then R2, got %04x rt %d", p.buttons, p.rt);
+    /* ... then down onto Square: the tweak (grab + boost) */
+    where(TC_SQUARE, &x2, &y2, &r2);
+    move(4, x2, y2);
+    p = pad(); CHECK((p.buttons & 0x4000) && (p.buttons & 0x0100), "grab + square, got %04x", p.buttons);
+    up(4);
+    p = pad(); CHECK(p.buttons == 0 && !p.lt && !p.rt, "all released, got %04x", p.buttons);
+    /* flick down for the Uber: hold L1, a short stroke down anywhere adds
+     * Square; a sideways drift or a small wobble does not */
+    where(TC_L1, &x, &y, &r);
+    down(4, x, y);
+    move(4, x + 0.06f * H, y + 0.02f * H);
+    p = pad(); CHECK(!(p.buttons & 0x4000), "grab drift: no square, got %04x", p.buttons);
+    move(4, x + 0.06f * H, y + 0.04f * H);
+    p = pad(); CHECK(!(p.buttons & 0x4000), "small wobble down: no square, got %04x", p.buttons);
+    move(4, x + 0.07f * H, y + 0.14f * H);
+    p = pad(); CHECK((p.buttons & 0x4000) && (p.buttons & 0x0100), "flick down: grab + square (Uber), got %04x", p.buttons);
+    up(4);
+    /* square alone sliding down stays square, nothing else */
+    where(TC_SQUARE, &x, &y, &r);
+    down(4, x, y);
+    move(4, x, y + 0.05f * H);
+    p = pad(); CHECK(p.buttons == 0x4000, "square alone, got %04x", p.buttons);
+    up(4);
+
+    /* the stick: floating, pushed right past half way = stick + D-pad right */
+    down(5, 400, 700);
+    move(5, 400 + 0.15f * H, 700);
+    p = pad();
+    CHECK(p.lx > 30000 && abs(p.ly) < 200 && (p.buttons & 0x0008), "stick right, got lx %d ly %d b %04x", p.lx, p.ly, p.buttons);
+    move(5, 400, 700 - 0.15f * H);                 /* up */
+    p = pad(); CHECK(p.ly > 30000 && (p.buttons & 0x0001), "stick up, got ly %d b %04x", p.ly, p.buttons);
+    move(5, 400 + 0.015f * H, 700);                /* in the dead zone... */
+    p = pad(); CHECK(p.lx == 0 && p.ly == 0 && !(p.buttons & 0x000F), "dead zone, got %d %d", p.lx, p.ly);
+    move(5, 400 + 0.06f * H, 700);                 /* ...a little past it: small, no D-pad */
+    p = pad(); CHECK(p.lx > (int)(0.38f * 32767) && p.lx < 22000 && !(p.buttons & 0x000F), "small push: just past the game dead zone, got %d b %04x", p.lx, p.buttons);
+    /* two thumbs at once: stick and jump */
+    where(TC_CROSS, &x, &y, &r);
+    down(6, x, y);
+    p = pad(); CHECK((p.buttons & 0x1000) && p.lx > 0, "stick + jump together");
+    up(6); up(5);
+
+    /* shove: a quick swipe on the right, off the buttons */
+    ot_touch_test_now = 5000;
+    down(7, 0.62f * W, 0.35f * H);
+    ot_touch_test_now = 5080;
+    move(7, 0.62f * W - 0.12f * H, 0.35f * H);
+    p = pad(); CHECK(p.rx < -30000, "shove left, got rx %d", p.rx);
+    up(7);
+    ot_touch_test_now = 5400;
+    p = pad(); CHECK(p.rx == 0, "shove over");
+
+    /* Back in a race = pause */
+    ot_touch_back();
+    p = pad(); CHECK(p.buttons & 0x0010, "back = start in a race");
+    ot_touch_test_now += 200;
+
+    /* menus: the D-pad and Circle; Back = Circle */
+    ot_touch_set_context(0, 0);
+    ot_touch_view(&v); CHECK(v.layout == TL_MENU && v.on[TC_DPAD] && !v.on[TC_STICK], "menu layout");
+    where(TC_DPAD, &x, &y, &r);
+    down(8, x, y + 0.7f * r);
+    p = pad(); CHECK(p.buttons == 0x0002, "dpad down, got %04x", p.buttons);
+    up(8);
+    ot_touch_back();
+    p = pad(); CHECK(p.buttons & 0x2000, "back = circle in menus");
+    ot_touch_test_now += 200;
+
+    /* a controller: hidden, the pad not merged; a touch brings it back */
+    ot_touch_set_hidden(1);
+    CHECK(!ot_touch_active(), "hidden with a controller");
+    { OtTouchPad q; CHECK(!ot_touch_get_pad(&q), "no touch pad with a controller"); }
+    down(9, 100, 100); up(9);
+    CHECK(ot_touch_active(), "touch brings them back");
+    ot_touch_pad_used();
+    CHECK(!ot_touch_active(), "the controller used: hidden again");
+    ot_touch_set_hidden(0);
+
+    /* the editor: enter, move Cross, done */
+    ot_touch_set_context(1, 0);
+    where(TC_EDIT, &x, &y, &r);
+    down(10, x, y); up(10);
+    ot_touch_view(&v); CHECK(v.editing && v.ed_n == 11, "editor open");
+    where(TC_CROSS, &x, &y, &r);
+    down(11, x, y);
+    move(11, x - 100, y - 50);
+    up(11);
+    where(TC_CROSS, &x2, &y2, &r2);
+    CHECK(x2 < x - 90 && y2 < y - 40, "cross moved (%.0f,%.0f -> %.0f,%.0f)", x, y, x2, y2);
+    { OtTouchPad q; ot_touch_get_pad(&q); CHECK(q.buttons == 0, "no input while editing"); }
+    ot_touch_view(&v);
+    down(12, v.ed[5].x + 5, v.ed[5].y + 5); up(12);      /* TILT on */
+    ot_touch_view(&v); CHECK(!strcmp(v.ed[5].label, "TILT ON"), "tilt switched on");
+    down(12, v.ed[6].x + 5, v.ed[6].y + 5); up(12);      /* EASY on */
+    ot_touch_view(&v); CHECK(!strcmp(v.ed[6].label, "EASY ON"), "easy switched on");
+    { float re; where(TC_CROSS, &x2, &y2, &re); CHECK(re > 1.14f * r2, "easy: bigger at once"); }
+    down(12, v.ed[6].x + 5, v.ed[6].y + 5); up(12);      /* EASY off */
+    ot_touch_view(&v); CHECK(!strcmp(v.ed[6].label, "EASY OFF"), "easy switched off");
+    down(12, v.ed[7].x + 5, v.ed[7].y + 5); up(12);      /* names: PS -> Xbox */
+    ot_touch_view(&v); CHECK(v.labels == 1 && !strcmp(v.ed[7].label, "XBOX NAMES"), "names switched");
+    down(12, v.ed[7].x + 5, v.ed[7].y + 5); up(12);
+    down(12, v.ed[7].x + 5, v.ed[7].y + 5); up(12);      /* -> GameCube -> PS */
+    ot_touch_view(&v); CHECK(v.labels == 0, "names cycle back");
+    down(12, v.ed[10].x + 5, v.ed[10].y + 5); up(12);     /* DONE */
+    ot_touch_view(&v); CHECK(!v.editing, "editor closed");
+
+    /* tilt: centred at the race start, steers, the stick wins, off in menus */
+    ot_touch_set_context(0, 0);
+    ot_touch_set_context(1, 0);                 /* a race starts: centre on what comes next */
+    ot_touch_tilt(93.0f, 1);                    /* held a little turned: that is the middle */
+    p = pad(); CHECK(p.lx == 0, "tilt centred, got %d", p.lx);
+    ot_touch_tilt(93.0f + 14.0f, 1);            /* turned right by 14 degrees: half lock */
+    p = pad(); CHECK(p.lx > 14000 && p.lx < 19000, "tilt right half, got %d", p.lx);
+    ot_touch_tilt(93.0f - 40.0f, 1);            /* far left: full */
+    p = pad(); CHECK(p.lx == -32767, "tilt left full, got %d", p.lx);
+    ot_touch_tilt(93.0f + 1.5f, 1);             /* within the 2.5 degrees: nothing */
+    p = pad(); CHECK(p.lx == 0, "tilt dead zone, got %d", p.lx);
+    ot_touch_tilt(93.0f - 10.0f, 1);
+    down(13, 400, 700); move(13, 400 + 0.15f * H, 700);   /* the stick, full right, wins */
+    p = pad(); CHECK(p.lx > 30000, "stick over tilt, got %d", p.lx);
+    up(13);
+    ot_touch_set_context(0, 0);
+    p = pad(); CHECK(p.lx == 0, "no tilt in menus, got %d", p.lx);
+    ot_touch_tilt(0, 0);
+
+    /* a video: nothing drawn, a tap skips it with Start, no other input */
+    ot_touch_video_frame();
+    ot_touch_view(&v); CHECK(!v.visible, "hidden during a video");
+    down(14, 2000, 900);
+    p = pad(); CHECK(p.buttons == 0x0010, "tap skips the video, got %x", p.buttons);
+    up(14);
+    ot_touch_test_now += 1000;                  /* the video ended */
+    ot_touch_view(&v); CHECK(v.visible, "back after the video");
+
+    /* a small push already turns (past the game's 0.38 dead zone); a hard
+     * right does not also flip; a light forward lean stays under the game's
+     * 0.38 (no flip when a bump tosses you up); full push is full */
+    ot_touch_set_context(1, 1);
+    ot_touch_test_now += 1000;
+    where(TC_STICK, &x2, &y2, &r2);
+    down(50, x2, y2);
+    move(50, x2 + 0.35f * r2, y2);
+    p = pad(); CHECK(p.lx > (int)(0.385f * 32767) && p.ly == 0, "small push turns: lx %d ly %d", p.lx, p.ly);
+    move(50, x2 + 1.0f * r2, y2 - 0.12f * r2);
+    p = pad(); CHECK(p.lx > 32000 && p.ly < (int)(0.38f * 32767), "hard right, no flip: lx %d ly %d", p.lx, p.ly);
+    move(50, x2, y2 - 0.40f * r2);
+    p = pad(); CHECK(p.ly > 0 && p.ly < (int)(0.38f * 32767), "light forward lean stays under the game's dead zone: ly %d", p.ly);
+    move(50, x2, y2 - 1.0f * r2);
+    p = pad(); CHECK(p.ly > 32000 && p.lx == 0, "full up: lx %d ly %d", p.lx, p.ly);
+    move(50, x2 + 0.05f * r2, y2);
+    p = pad(); CHECK(p.lx == 0, "inside the dead zone: lx %d", p.lx);
+    up(50);
+    ot_touch_test_now += 300;
+
+    /* the bump latch (liftoff-crash.md): an air without a jump ignores a
+     * thumb resting forward until it centres once or 500 ms pass; spins
+     * stay live; a jump's air is not latched */
+    ot_touch_set_context(1, 1);
+    ot_touch_set_rider_event(3);
+    where(TC_STICK, &x2, &y2, &r2);
+    down(51, x2, y2);
+    move(51, x2 + 0.3f * r2, y2 - 1.0f * r2);
+    p = pad(); CHECK(p.ly > 30000, "riding, thumb forward: ly %d", p.ly);
+    ot_touch_set_context(1, 0);
+    ot_touch_set_rider_event(13);
+    p = pad(); CHECK(p.ly == 0 && !(p.buttons & 0x0003) && p.lx > 0, "bump: no flip, steering kept: lx %d ly %d b %04x", p.lx, p.ly, p.buttons);
+    ot_touch_set_rider_event(16);
+    ot_touch_test_now += 200;
+    p = pad(); CHECK(p.ly == 0, "bump air goes on: still no flip: ly %d", p.ly);
+    move(51, x2 + 1.0f * r2, y2 - 0.1f * r2);
+    p = pad(); CHECK(p.lx > 32000 && (p.buttons & 0x0008), "spin stays live: lx %d b %04x", p.lx, p.buttons);
+    move(51, x2, y2);
+    p = pad();
+    move(51, x2, y2 - 1.0f * r2);
+    p = pad(); CHECK(p.ly > 30000, "after the thumb centred, a flip is yours: ly %d", p.ly);
+    ot_touch_set_context(1, 1);
+    ot_touch_set_rider_event(3);
+    ot_touch_set_context(1, 0);
+    ot_touch_set_rider_event(13);
+    p = pad(); CHECK(p.ly == 0, "second bump latches again: ly %d", p.ly);
+    ot_touch_test_now += 501;
+    p = pad(); CHECK(p.ly > 30000, "after 500 ms a long drop can flip: ly %d", p.ly);
+    ot_touch_set_context(1, 1);
+    ot_touch_set_rider_event(3);
+    ot_touch_set_rider_event(14);
+    ot_touch_set_rider_event(10);
+    ot_touch_set_context(1, 0);
+    ot_touch_set_rider_event(16);
+    p = pad(); CHECK(p.ly > 30000, "a jump's air is not latched: ly %d", p.ly);
+    ot_touch_set_context(1, 1);
+    ot_touch_set_rider_event(12);
+    ot_touch_set_context(1, 0);
+    ot_touch_set_rider_event(16);
+    p = pad(); CHECK(p.ly == 0, "air straight from a landing (13 missed) latches: ly %d", p.ly);
+    up(51);
+    ot_touch_set_rider_event(-1);
+    ot_touch_set_context(1, 1);
+    ot_touch_test_now += 300;
+
+    /* steer while holding jump */
+    ot_touch_set_context(1, 1);
+    ot_touch_test_now += 1000;
+    where(TC_CROSS, &x, &y, &r);
+    down(40, x, y);
+    ot_touch_test_now += 300;
+    where(TC_STICK, &x2, &y2, &r2);
+    down(41, x2, y2);
+    move(41, x2 + 1.0f * r2, y2);
+    p = pad(); CHECK(p.lx > 8000, "steer while jump held: lx %d", p.lx);
+    CHECK(p.buttons & 0x1000, "jump still held: %04x", p.buttons);
+    up(41); up(40);
+    ot_touch_test_now += 300;
+    /* and the other order: steering, then jump */
+    down(42, x2, y2); move(42, x2 - 1.0f * r2, y2);
+    down(43, x, y);
+    ot_touch_test_now += 300;
+    move(42, x2 - 1.1f * r2, y2);
+    p = pad(); CHECK(p.lx < -8000 && (p.buttons & 0x1000), "jump while steering: lx %d buttons %04x", p.lx, p.buttons);
+    up(43); up(42);
+    ot_touch_test_now += 300;
+
+    /* easy mode: bigger race controls, any grab press is a grab
+     * (a different one each press), lighter flips in a jump's air only */
+    {
+        float rn, re, u0, u1;
+        unsigned seen = 0;
+        int k;
+        ot_touch_set_context(1, 1);
+        where(TC_CROSS, &x, &y, &rn);
+        putenv("OT_TOUCH_EASY=1");
+        ot_touch_init(NULL);
+        ot_touch_screen(W, H, 80, 0, 0, 30);
+        ot_touch_set_context(1, 1);
+        ot_touch_test_now += 1000;
+        where(TC_CROSS, &x, &y, &re);
+        CHECK(re > 1.14f * rn && re < 1.16f * rn, "easy: Cross 15%% bigger (%.1f vs %.1f)", re, rn);
+        ot_touch_view(&v);
+        for (c = TC_CROSS; c < TC_COUNT; c++) {
+            if (!v.on[c] || c == TC_EDIT) continue;
+            CHECK(v.cx[c] - v.r[c] >= 80 && v.cx[c] + v.r[c] <= W && v.cy[c] + v.r[c] <= H - 30, "easy: control %d off the safe area", c);
+            CHECK(v.cy[c] - v.r[c] > 0.25f * H, "easy: control %d in the HUD's top quarter", c);
+            for (d = c + 1; d < TC_COUNT; d++) {
+                float dx = v.cx[c] - v.cx[d], dy = v.cy[c] - v.cy[d];
+                if (v.on[d] && d != TC_EDIT)
+                    CHECK(dx * dx + dy * dy > (v.r[c] + v.r[d]) * (v.r[c] + v.r[d]) * 0.95f, "easy: controls %d and %d overlap", c, d);
+            }
+        }
+        /* the same grab button, pressed eight times: eight grabs, not all the same */
+        ot_touch_set_context(1, 0);
+        where(TC_L1, &x, &y, &r);
+        for (k = 0; k < 8; k++) {
+            unsigned g;
+            down(60, x, y);
+            p = pad();
+            g = (p.buttons & 0x0100 ? 1u : 0) | (p.buttons & 0x0200 ? 2u : 0) | (p.lt ? 4u : 0) | (p.rt ? 8u : 0);
+            CHECK(g != 0 && !(p.buttons & 0x4000), "easy: press %d is a grab, no boost (b %04x)", k, p.buttons);
+            seen |= 1u << g;
+            up(60);
+            ot_touch_test_now += 100;
+        }
+        for (k = 0, d = 0; k < 16; k++) d += (seen >> k) & 1u;
+        CHECK(d >= 6, "easy: varied grabs (%d different)", d);
+        /* the pad's middle too, and flick-down still adds boost (the Uber) */
+        down(61, x, y);
+        move(61, x, y + 0.14f * H);
+        p = pad(); CHECK(p.buttons & 0x4000, "easy: flick down adds boost: %04x", p.buttons);
+        up(61);
+        /* flips: a 45% push up is a flip in a jump's air, not on the ground */
+        where(TC_STICK, &x2, &y2, &r2);
+        ot_touch_set_context(1, 1);
+        ot_touch_set_rider_event(3);
+        down(62, x2, y2);
+        move(62, x2, y2 - 0.45f * r2);
+        p = pad(); u0 = p.ly / 32767.0f;
+        CHECK(u0 < 0.38f, "easy: on the ground a 45%% push stays light: %.2f", u0);
+        ot_touch_set_rider_event(14);
+        ot_touch_set_rider_event(10);
+        ot_touch_set_context(1, 0);
+        ot_touch_set_rider_event(16);
+        p = pad(); u1 = p.ly / 32767.0f;
+        CHECK(u1 > 0.5f, "easy: in a jump's air a 45%% push flips: %.2f", u1);
+        move(62, x2 + 0.10f * r2, y2 - 0.10f * r2);
+        p = pad(); CHECK(abs(p.ly) < (int)(0.38f * 32767), "easy: a resting thumb does not flip: ly %d", p.ly);
+        up(62);
+        /* a bump's air stays latched in easy mode */
+        ot_touch_set_context(1, 1);
+        ot_touch_set_rider_event(3);
+        down(63, x2, y2);
+        move(63, x2, y2 - 1.0f * r2);
+        ot_touch_set_context(1, 0);
+        ot_touch_set_rider_event(13);
+        ot_touch_set_rider_event(16);
+        p = pad(); CHECK(p.ly == 0, "easy: a bump still latches: ly %d", p.ly);
+        up(63);
+        ot_touch_set_rider_event(-1);
+        putenv("OT_TOUCH_EASY=0");
+        ot_touch_init(NULL);
+        ot_touch_screen(W, H, 80, 0, 0, 30);
+        ot_touch_set_context(1, 1);
+        ot_touch_test_now += 300;
+    }
+
+    /* menu taps near a button: on the button itself the
+     * button wins; around it a menu item under the finger wins; with no item
+     * the old ring still keeps the tap from the menu (and logs it) */
+    {
+        extern int ot_touch_test_on_item, ot_touch_test_taps, ot_touch_test_dropped;
+        int t0, d0;
+        ot_touch_set_context(0, 0);
+        ot_touch_test_now += 1000;
+        where(TC_CROSS, &x, &y, &r);
+        ot_touch_test_on_item = 1;
+        down(70, x, y + 0.5f * r); p = pad(); up(70);
+        CHECK(p.buttons & 0x1000, "on Cross itself, over an item: Cross (%04x)", p.buttons);
+        t0 = ot_touch_test_taps; d0 = ot_touch_test_dropped;
+        down(71, x, y + 1.2f * r); p = pad(); up(71);
+        CHECK(!(p.buttons & 0x1000) && ot_touch_test_taps == t0 + 1, "1.2x off Cross, over an item: the item (%04x, taps %d)", p.buttons, ot_touch_test_taps - t0);
+        down(72, x, y + 1.7f * r); up(72);
+        CHECK(ot_touch_test_taps == t0 + 2 && ot_touch_test_dropped == d0, "1.7x off Cross, over an item: the item");
+        ot_touch_test_on_item = 0;
+        down(73, x, y + 1.2f * r); p = pad(); up(73);
+        CHECK(p.buttons & 0x1000, "1.2x off Cross, no item: still Cross (%04x)", p.buttons);
+        down(74, x, y + 1.7f * r); up(74);
+        CHECK(ot_touch_test_taps == t0 + 2 && ot_touch_test_dropped == d0 + 1, "1.7x off Cross, no item: dropped and logged (taps %d dropped %d)",
+              ot_touch_test_taps - t0, ot_touch_test_dropped - d0);
+        ot_touch_test_now += 300;
+    }
+
+    /* OT_TOUCH_MENU_BUTTONS=auto: a tap-ready menu shows BACK and EDIT only */
+    putenv("OT_TOUCH_MENU_BUTTONS=auto");
+    ot_touch_init(NULL);
+    ot_touch_screen(W, H, 80, 0, 0, 30);
+    ot_touch_set_context(0, 0);
+    ot_touch_test_now += 1000;
+    ot_touch_test_ready = 1;
+    ot_touch_view(&v);
+    for (c = 0, d = 0; c < TC_COUNT; c++) if (v.on[c] && c != TC_BACK && c != TC_EDIT) d++;
+    CHECK(v.on[TC_BACK] && v.on[TC_EDIT] && d == 0, "tap-ready menu: BACK and EDIT only (%d others)", d);
+    CHECK(v.cy[TC_BACK] < 0.2f * H && v.cx[TC_BACK] < 0.3f * W, "BACK top left");
+    where(TC_BACK, &x, &y, &r);
+    down(30, x, y);
+    p = pad(); CHECK(p.buttons & 0x2000, "BACK = circle, got %04x", p.buttons);
+    up(30);
+    ot_touch_test_now += 200;
+    ot_touch_test_ready = 0;
+    ot_touch_view(&v);
+    CHECK(!v.on[TC_BACK] && v.on[TC_DPAD] && v.on[TC_CROSS], "untested menu: all buttons, no BACK");
+    ot_touch_set_context(1, 0);
+    ot_touch_test_ready = 1;
+    ot_touch_view(&v);
+    CHECK(!v.on[TC_BACK] && v.on[TC_CROSS], "race: unchanged");
+
+    printf("%s: %d failure(s)\n", fails ? "FAILED" : "ok", fails);
+    return fails != 0;
+}

@@ -33,6 +33,11 @@ xboxrecomp_output/
 build/
 dist/
 build-launcher/
+build-switch/
+build-linux/
+*.nro
+*.nacp
+*.elf
 *.exe
 *.dll
 *.pdb
@@ -65,8 +70,19 @@ Thumbs.db
 *.pem
 *.key
 
+# Switch keys and installable packages: made with your own console keys
+*.keys
+*.nsp
+*.nca
+
+# Meta Quest build (port/quest/build_quest.sh)
+port/build-quest/
 # The HD HUD files the release ships beside the game: never in git.
 hd-hud/
 *.dds
 # The launcher pictures of the HD HUD line show its art: shipped from outside git too.
 port/launcher/app/ui/previews/HdHud-*.png
+
+# The default settings each build packs into its app.
+!port/**/assets/settings.ini
+!port/**/assets/**/settings.ini

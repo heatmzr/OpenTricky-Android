@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -108,48 +107,6 @@ bool is_dir(const std::string &p)
     DWORD a = GetFileAttributesW(W(p).c_str());
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
 }
-/* A junction or a symbolic link (to a folder or a file), `a` its attributes.
- * The helpers below never go through one: removed, only the link goes, never
- * what it points to; it is never copied. Other reparse points (OneDrive's
- * files on demand, deduplicated files) are plain files and folders here. */
-bool is_link(const std::string &p, DWORD a)
-{
-    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
-    WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW(W(p).c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return true;         /* cannot tell: never gone through */
-    FindClose(h);
-    return fd.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT || fd.dwReserved0 == IO_REPARSE_TAG_SYMLINK;
-}
-/* What `p` is: 0 nothing, 1 a file, 2 a folder, 3 a junction or a link. */
-int kind_of(const std::string &p)
-{
-    DWORD a = GetFileAttributesW(W(p).c_str());
-    if (a == INVALID_FILE_ATTRIBUTES) return 0;
-    if (is_link(p, a)) return 3;
-    return (a & FILE_ATTRIBUTE_DIRECTORY) ? 2 : 1;
-}
-/* The size of a file (kind 1), -1 for anything else. */
-long long file_size(const std::string &p)
-{
-    WIN32_FILE_ATTRIBUTE_DATA d;
-    if (!GetFileAttributesExW(W(p).c_str(), GetFileExInfoStandard, &d) || (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
-        is_link(p, d.dwFileAttributes))
-        return -1;
-    return (long long)d.nFileSizeHigh << 32 | d.nFileSizeLow;
-}
-/* `p` (a file, or a folder: `folder`; never gone through) could be removed
- * now: the right to (DELETE, or the right to remove what is in its folder:
- * the system weighs both) and no one holding it open without sharing its
- * removal. Opened for that only: nothing of it is read. */
-bool deletable(const std::string &p, bool folder)
-{
-    HANDLE h = CreateFileW(W(p).c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                           FILE_FLAG_OPEN_REPARSE_POINT | (folder ? FILE_FLAG_BACKUP_SEMANTICS : 0), nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    CloseHandle(h);
-    return true;
-}
 bool mkdirs(const std::string &p)
 {
     if (p.empty() || is_dir(p)) return true;
@@ -171,11 +128,8 @@ std::vector<std::string> list_dir(const std::string &dir)
 }
 bool remove_any(const std::string &p)
 {
-    DWORD a = GetFileAttributesW(W(p).c_str());
-    if (a == INVALID_FILE_ATTRIBUTES) return true;
-    if (is_link(p, a))                                  /* the link alone */
-        return (a & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryW(W(p).c_str()) != 0 : DeleteFileW(W(p).c_str()) != 0;
-    if (!(a & FILE_ATTRIBUTE_DIRECTORY)) {
+    if (!exists(p)) return true;
+    if (!is_dir(p)) {
         SetFileAttributesW(W(p).c_str(), FILE_ATTRIBUTE_NORMAL);
         return DeleteFileW(W(p).c_str()) != 0;
     }
@@ -185,9 +139,7 @@ bool remove_any(const std::string &p)
 }
 bool copy_any(const std::string &src, const std::string &dst)
 {
-    DWORD a = GetFileAttributesW(W(src).c_str());
-    if (is_link(src, a)) return false;
-    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) return CopyFileW(W(src).c_str(), W(dst).c_str(), FALSE) != 0;
+    if (!is_dir(src)) return CopyFileW(W(src).c_str(), W(dst).c_str(), FALSE) != 0;
     bool ok = mkdirs(dst);
     for (const std::string &n : list_dir(src)) ok = copy_any(src + "\\" + n, dst + "\\" + n) && ok;
     return ok;
@@ -196,48 +148,14 @@ bool move_any(const std::string &src, const std::string &dst)
 {
     return MoveFileExW(W(src).c_str(), W(dst).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 }
-/* A file's data on the disk now (a power cut after this keeps it); best effort. */
-void flush_file(const std::string &p)
-{
-    HANDLE h = CreateFileW(W(p).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    FlushFileBuffers(h);
-    CloseHandle(h);
-}
-void flush_tree(const std::string &p)
-{
-    DWORD a = GetFileAttributesW(W(p).c_str());
-    if (is_link(p, a)) return;
-    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) { flush_file(p); return; }
-    for (const std::string &n : list_dir(p)) flush_tree(p + "\\" + n);
-}
-/* A small text file written whole or not at all, on the disk when this returns. */
-bool write_durable(const std::string &path, const std::string &text)
-{
-    std::string tmp = path + ".tmp";
-    HANDLE h = CreateFileW(W(tmp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD put = 0;
-    bool ok = WriteFile(h, text.data(), (DWORD)text.size(), &put, nullptr) && put == text.size() && FlushFileBuffers(h);
-    CloseHandle(h);
-    ok = ok && move_any(tmp, path);
-    if (!ok) DeleteFileW(W(tmp).c_str());
-    return ok;
-}
 #else
 bool exists(const std::string &p) { return SDL_GetPathInfo(p.c_str(), nullptr); }
 bool is_dir(const std::string &p) { SDL_PathInfo i; return SDL_GetPathInfo(p.c_str(), &i) && i.type == SDL_PATHTYPE_DIRECTORY; }
-int kind_of(const std::string &p) { return !exists(p) ? 0 : is_dir(p) ? 2 : 1; }
-long long file_size(const std::string &) { return -1; }
-bool deletable(const std::string &, bool) { return false; }
 bool mkdirs(const std::string &p) { return SDL_CreateDirectory(p.c_str()); }
 std::vector<std::string> list_dir(const std::string &) { return {}; }
 bool remove_any(const std::string &) { return false; }
 bool copy_any(const std::string &, const std::string &) { return false; }
 bool move_any(const std::string &, const std::string &) { return false; }
-void flush_file(const std::string &) {}
-void flush_tree(const std::string &) {}
-bool write_durable(const std::string &, const std::string &) { return false; }
 #endif
 
 std::string lower(std::string s)
@@ -255,23 +173,11 @@ bool ends_with(const std::string &s, const char *e)
 const char k_launcher[] = "OpenTricky.exe";
 const char k_game[] = "SSX Tricky.exe";
 const char k_bin[] = "bin";
-/* What an install of 0.1.1 had beside OpenTricky.exe and is now in bin\.
- * The release zips have had no copies of them there since 0.1.2 (the updater
- * of 0.1.1 cannot install a newer version); a zip that has them does not get
- * them installed. A new version unzipped over 0.1.1 leaves them: once bin\
- * holds the game, the files that are exactly 0.1.1's go (k_files_011,
- * ot_install_tidy_root, or the update itself); anything else of those names
- * is the player's and stays. */
+/* What an install of 0.1.1 or older had beside OpenTricky.exe and is now in
+ * bin\: the release zip still has copies of them there for the updaters of
+ * those versions (they refuse a zip without them). Once bin\ holds the game
+ * they are removed (ot_install_tidy_root, or the update itself). */
 const char *const k_program_copies[] = { "SSX Tricky.exe", "ui", "THIRD-PARTY-LICENSES.txt" };
-
-/* Those copies as the published 0.1.1 zip has them: each file's path, size
- * and SHA-256, then their folders, deepest first. */
-struct ShippedFile {
-    const char *path;
-    long long size;
-    const char *sha256;
-};
-#include "ot_install_011.inc"
 
 /* The game in `dir`: SSX Tricky.exe and ui\. */
 bool has_game(const std::string &dir)
@@ -279,118 +185,11 @@ bool has_game(const std::string &dir)
     return exists(dir + "\\" + k_game) && !is_dir(dir + "\\" + k_game) && is_dir(dir + "\\ui");
 }
 
-/* `rel`, below the program's folder `base`, against the file 0.1.1 had
- * there: 1 the same bytes, 0 another file, -1 cannot tell now -- of 0.1.1's
- * name and size, but it could not be removed anyway (in use, or protected),
- * so it is not read: a copy that cannot go costs nothing at each start (the
- * game is 165 MB). */
-int shipped_011(const std::string &base, const std::string &rel)
-{
-    const long long size = file_size(base + rel);
-    for (const ShippedFile &f : k_files_011)
-        if (f.size == size && lower(rel) == lower(f.path))
-            return !deletable(base + rel, false) ? -1 : ot_sha256_file(base + rel) == f.sha256 ? 1 : 0;
-    return 0;
-}
-
-bool shipped_dir_011(const std::string &rel)
-{
-    for (const char *d : k_dirs_011)
-        if (lower(rel) == lower(d)) return true;
-    return false;
-}
-
-/* The two pages that make a copy of ui\ 0.1.1's (copy_011): looked at
- * first, removed last (remove_011). */
-const char *const k_pages_011[] = { "home.rml", "launcher.rcss" };
-
-/* `rel` is one of those pages, directly in a copy ("ui\home.rml"). */
-bool page_011(const std::string &rel)
-{
-    const size_t s = rel.find('\\');
-    if (s == std::string::npos || rel.find('\\', s + 1) != std::string::npos) return false;
-    for (const char *p : k_pages_011)
-        if (lower(rel.substr(s + 1)) == p) return true;
-    return false;
-}
-
-/* `rel` and every folder above it, below `base`, are folders: none is a
- * junction or a link. */
-bool real_dir(const std::string &base, const std::string &rel)
-{
-    bool real = kind_of(base + rel) == 2;
-    for (size_t s = rel.find('\\'); real && s != std::string::npos; s = rel.find('\\', s + 1))
-        real = kind_of(base + rel.substr(0, s)) == 2;
-    return real;
-}
-
-/* A copy of the program beside OpenTricky.exe (`rel`, one of
- * k_program_copies, then what is inside it): its files that are 0.1.1's
- * (`ours`), how many other entries it holds (`others`: the player's files
- * and folders, junctions and links, never gone through), and how many of
- * its entries cannot be removed now (`stuck`: files left unread, folders in
- * use). A copy of ui\ is looked into only when its two pages are 0.1.1's:
- * otherwise nothing in it is the program's. */
-void copy_011(const std::string &base, const std::string &rel, std::vector<std::string> &ours, int &others, int &stuck)
-{
-    const int k = kind_of(base + rel);
-    if (k == 0) return;
-    if (k == 1) {
-        const int s = shipped_011(base, rel);
-        if (s > 0) ours.push_back(rel);
-        else if (s < 0) stuck++;
-        else others++;
-        return;
-    }
-    if (k != 2 || !shipped_dir_011(rel)) {
-        others++;
-        return;
-    }
-    if (rel.find('\\') == std::string::npos) {
-        const int p0 = shipped_011(base, rel + "\\" + k_pages_011[0]), p1 = shipped_011(base, rel + "\\" + k_pages_011[1]);
-        if (p0 < 0 || p1 < 0) { stuck++; return; }
-        if (!p0 || !p1) { others++; return; }
-    }
-    if (!deletable(base + rel, true)) stuck++;          /* in use: what is in it may go, not the folder */
-    for (const std::string &n : list_dir(base + rel)) copy_011(base, rel + "\\" + n, ours, others, stuck);
-}
-
-/* Removes what copy_011 found to be the program's in the copy `name`: its
- * files, then its folders left empty, deepest first (each a folder, as are
- * all those above it: never one seen through a junction), and only then the
- * two pages of ui\ and ui\ itself, once nothing else of 0.1.1's is left in
- * it (`stuck`: copy_011's). The pages are what makes a start look into ui\:
- * a pass that a file or a folder in use cut short is taken up again at the
- * next start. False when something of 0.1.1's stays. */
-bool remove_011(const std::string &base, const std::string &name, const std::vector<std::string> &ours, int stuck)
-{
-    bool ok = true;
-    std::vector<std::string> pages;
-    for (const std::string &r : ours)
-        if (page_011(r)) pages.push_back(r);
-        else ok = remove_any(base + r) && ok;
-#ifdef _WIN32
-    const std::string below = lower(name) + "\\";
-    for (const char *d : k_dirs_011) {
-        const std::string rel = d;
-        if (lower(rel).compare(0, below.size(), below) != 0 || !real_dir(base, rel)) continue;
-        /* Only when empty: one with the player's files stays; one left empty is in use. */
-        if (!RemoveDirectoryW(W(base + rel).c_str()) && list_dir(base + rel).empty()) ok = false;
-    }
-#endif
-    if (!ok || stuck) return false;
-    for (const std::string &r : pages) ok = remove_any(base + r) && ok;
-#ifdef _WIN32
-    if (shipped_dir_011(name) && real_dir(base, name)) RemoveDirectoryW(W(base + name).c_str());   /* only when empty */
-#endif
-    return ok;
-}
-
 /* What an update never writes, removes or backs up: the player's things and the updater's own. */
 bool never_touched(const std::string &name)
 {
     std::string n = lower(name);
-    static const char *const names[] = { "settings.ini", "update-cache.txt", "update-cache.txt.tmp", "theme-order.txt", "old", "update-tmp",
+    static const char *const names[] = { "settings.ini", "update-cache.txt", "update-cache.txt.tmp", "old", "update-tmp",
                                          "saves", "crashreports", "hd-pack", "portable.txt", "opentricky.exe.old", "hdd" };
     for (const char *x : names)
         if (n == x) return true;
@@ -439,76 +238,10 @@ bool manifest_name_ok(const std::string &name)
     return !never_touched(leaf);
 }
 
-/* The journal of an install in progress, update-tmp\installing.txt: on the
- * disk before the first entry changes, gone once the install is over (done,
- * or put back). A start that finds it (the launcher killed, a power cut)
- * undoes the install from its backup, or finishes it when every entry was
- * already in place (ot_install_recover).
- *   kind    update | restore
- *   backup  backup | undo      (the folder of update-tmp\ holding the backup)
- *   state   applying           (entries are being replaced)
- *           applied            (all in place; old\ not made yet)
- *   tries   n                  (starts that could not put it right) */
-const char k_journal_magic[] = "OpenTricky install 1";
-const int k_recover_tries = 3;
-
-std::string journal_path(const std::string &base) { return base + "update-tmp\\installing.txt"; }
-
-bool journal_write(const std::string &base, const std::string &kind, const std::string &backup_leaf, const char *state, int tries = 0)
-{
-    return write_durable(journal_path(base), std::string(k_journal_magic) + "\nkind " + kind + "\nbackup " + backup_leaf +
-                                                 "\nstate " + state + "\ntries " + std::to_string(tries) + "\n");
-}
-
-void journal_remove(const std::string &base)
-{
-#ifdef _WIN32
-    DeleteFileW(W(journal_path(base)).c_str());
-#endif
-}
-
-/* The value of "key value" in a journal or a manifest, "" if absent. */
-std::string text_value(const std::string &t, const char *key)
-{
-    const std::string k = std::string(key) + " ";
-    size_t p = 0;
-    while (p < t.size()) {
-        size_t q = t.find('\n', p);
-        if (q == std::string::npos) q = t.size();
-        std::string line = t.substr(p, q - p);
-        p = q + 1;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.compare(0, k.size(), k) == 0) return line.substr(k.size());
-    }
-    return "";
-}
-
-/* old\ and the update's other leftovers once a Restore is over: bin\ goes
- * when nothing is left in it; with a file of the player's it stays (an older
- * version does not look at it). A restored version in bin\ keeps it. */
-void restore_tidy_bin(const std::string &base, std::string &detail)
-{
-    if (is_dir(base + k_bin) && !has_game(base + k_bin)) {
-        if (list_dir(base + k_bin).empty()) remove_any(base + k_bin);
-        else detail = "bin\\ kept: it holds files that are not the program's";
-    }
-}
-
-/* Tests: the process ends here, at once, as if killed (a cut install). */
-void test_kill(const std::string &kill_at, const std::string &where)
-{
-    if (kill_at.empty() || lower(kill_at) != lower(where)) return;
-#ifdef _WIN32
-    TerminateProcess(GetCurrentProcess(), 0xC0DE);
-#endif
-}
-
 bool apply_ops(const std::string &base, const std::vector<Op> &ops, const std::string &backup,
-               const std::string &version_now, const std::string &fail_at, const std::string &kill_at,
-               const char *kind, std::string &detail)
+               const std::string &version_now, const std::string &fail_at, std::string &detail)
 {
-    /* 1. The backup of what is there now (nothing changed yet), on the disk
-     * before anything changes: it is the way back after a power cut too. */
+    /* 1. The backup of what is there now (nothing changed yet). */
     remove_any(backup);
     if (!mkdirs(backup)) { detail = "cannot make " + backup; return false; }
     std::string manifest = "OpenTricky backup 1\nversion " + version_now + "\n";
@@ -518,13 +251,16 @@ bool apply_ops(const std::string &base, const std::vector<Op> &ops, const std::s
         if (!exists(cur)) { manifest += "new " + ops[i].name + "\n"; continue; }
         if (!parent_of(ops[i].name).empty()) mkdirs(backup + "\\" + parent_of(ops[i].name));
         if (!copy_any(cur, backup + "\\" + ops[i].name)) { detail = "cannot back up " + ops[i].name; return false; }
-        flush_tree(backup + "\\" + ops[i].name);
         had[i] = true;
         manifest += "had " + ops[i].name + "\n";
     }
-    if (!write_durable(backup + "\\manifest.txt", manifest)) { detail = "cannot write the backup's manifest"; return false; }
-    const std::string leaf = backup.substr(backup.find_last_of("\\/") + 1);
-    if (!journal_write(base, kind, leaf, "applying")) { detail = "cannot write the install journal"; return false; }
+    SDL_IOStream *io = SDL_IOFromFile((backup + "\\manifest.txt").c_str(), "wb");
+    if (!io || SDL_WriteIO(io, manifest.data(), manifest.size()) != manifest.size()) {
+        if (io) SDL_CloseIO(io);
+        detail = "cannot write the backup's manifest";
+        return false;
+    }
+    SDL_CloseIO(io);
 
     /* 2. Each entry in place; the first failure puts back all those touched. */
     size_t touched = 0;
@@ -546,53 +282,37 @@ bool apply_ops(const std::string &base, const std::vector<Op> &ops, const std::s
             ok = false;
             continue;
         }
-        test_kill(kill_at, op.name);         /* the old entry gone, the new one not there yet */
         if (op.src.empty()) continue;
         if (!parent_of(op.name).empty()) mkdirs(base + parent_of(op.name));
         if (!(op.copy ? copy_any(op.src, cur) : move_any(op.src, cur))) { detail = "cannot put " + op.name + " in place"; ok = false; }
     }
-    if (ok) {
-        /* Not written: the journal still says "applying", and the launcher
-         * (the last entry) is the new one, which says the same (ot_install_recover). */
-        journal_write(base, kind, leaf, "applied");
-        test_kill(kill_at, "@applied");
-        return true;
-    }
+    if (ok) return true;
 
-    /* 3. Back: every touched entry as it was. The journal stays when one
-     * could not be put back: the next start tries again. */
-    bool back = true;
+    /* 3. Back: every touched entry as it was. */
     for (size_t i = touched; i-- > 0;) {
         const Op &op = ops[i];
         std::string cur = base + op.name;
         if (lower(op.name) == lower(k_launcher)) {
             if (exists(cur + ".old")) {
                 remove_any(cur);
-                back = move_any(cur + ".old", cur) && back;
+                move_any(cur + ".old", cur);
             }
             continue;
         }
         bool gone = remove_any(cur);      /* fails on a file still in use: then it is the old one */
-        if (had[i] && (gone || is_dir(cur))) back = copy_any(backup + "\\" + op.name, cur) && back;
-        else if (!had[i] && !gone) back = false;
+        if (had[i] && (gone || is_dir(cur))) copy_any(backup + "\\" + op.name, cur);
     }
 #ifdef _WIN32
-    /* Only when empty: a bin\ this attempt made. Never a junction or a link,
-     * which RemoveDirectoryW removes whatever it points to holds. */
-    if (kind_of(base + k_bin) == 2) RemoveDirectoryW(W(base + k_bin).c_str());
+    RemoveDirectoryW(W(base + k_bin).c_str());     /* only when empty: a bin\ this attempt made */
 #endif
-    if (back) journal_remove(base);
-    else detail += "; not all of it could be put back (next start)";
     return false;
 }
 
 /* What an update does with the unpacked zip. Its game is in bin\ (0.1.2 and
  * later) or beside OpenTricky.exe (older). With the game in bin\:
- *  - copies of bin\'s entries beside it are not installed, and the old copies
- *    in the program's folder are removed by the update itself (backed up:
- *    Restore puts them back) when they are 0.1.1's through and through
- *    (copy_011); anything else of those names is the player's, and one that
- *    cannot be removed now is left to the tidy of a next start;
+ *  - its copies of bin\'s entries beside it are not installed (they are for
+ *    the updaters of 0.1.1), and the old copies in the program's folder are
+ *    removed by the update itself (backed up: Restore puts them back);
  *  - bin\, when the program's folder has one, is updated one entry at a time. */
 std::vector<Op> stage_ops(const std::string &stage, const std::string &base)
 {
@@ -621,15 +341,12 @@ std::vector<Op> stage_ops(const std::string &stage, const std::string &base)
         ops.push_back(op);
     }
     if (game_in_bin)
-        for (const char *c : k_program_copies) {
-            std::vector<std::string> ours;
-            int others = 0, stuck = 0;
-            copy_011(base, c, ours, others, stuck);
-            if (ours.empty() || others || stuck) continue;
-            Op op;
-            op.name = c;                       /* src "": removed */
-            ops.push_back(op);
-        }
+        for (const char *c : k_program_copies)
+            if (exists(base + c)) {
+                Op op;
+                op.name = c;                   /* src "": removed */
+                ops.push_back(op);
+            }
     /* The launcher last: the rest is in place before it changes. */
     std::stable_partition(ops.begin(), ops.end(), [](const Op &o) { return lower(o.name) != lower(k_launcher); });
     return ops;
@@ -760,10 +477,7 @@ bool ot_unzip(const std::string &zip, const std::string &dir, std::string &error
 
 std::string ot_program_dir(const std::string &base)
 {
-    /* The interface decides, not the game: with SSX Tricky.exe gone from bin\ (an
-     * antivirus took it, a partial unzip) the pages load from bin\ui\ all the same, and
-     * PLAY says the game is missing, instead of a window with nothing in it. */
-    return is_dir(base + k_bin + "\\ui") ? base + k_bin + "\\" : base;
+    return has_game(base + k_bin) ? base + k_bin + "\\" : base;
 }
 
 bool ot_install_writable(const std::string &base)
@@ -810,136 +524,19 @@ bool ot_install_has_backup(const std::string &base, std::string &version)
     return true;
 }
 
-void ot_install_tidy_root(const std::string &base, std::vector<std::string> &removed, std::vector<std::string> &kept,
-                          std::vector<std::string> &failed)
+void ot_install_tidy_root(const std::string &base, std::vector<std::string> &removed, std::vector<std::string> &failed)
 {
-    if (!has_game(base + k_bin)) return;               /* the game is not in bin\: nothing to tidy */
+    if (ot_program_dir(base) == base) return;          /* the game is not in bin\: nothing to tidy */
     for (const char *c : k_program_copies) {
-        std::vector<std::string> ours;
-        int others = 0, stuck = 0;
-        copy_011(base, c, ours, others, stuck);
-        if (ours.empty()) {
-            if (stuck) failed.push_back(c);                 /* cannot tell now: the next start looks again */
-            else if (others) kept.push_back(std::string(c) + ": not the old OpenTricky's");
-            continue;
-        }
-        if (!remove_011(base, c, ours, stuck)) failed.push_back(c);
-        else if (others) kept.push_back(std::string(c) + ": " + std::to_string(others) + (others == 1 ? " entry in it is" : " entries in it are") +
-                                        " not the old OpenTricky's (" + std::to_string(ours.size()) + " of its files removed)");
-        else if (kind_of(base + c) != 0) failed.push_back(c);
-        else removed.push_back(c);
+        if (!exists(base + c)) continue;
+        if (remove_any(base + c)) removed.push_back(c);
+        else failed.push_back(c);
     }
-}
-
-std::vector<std::string> ot_install_plan(const std::string &stage, const std::string &base)
-{
-    std::vector<std::string> out;
-    for (const Op &op : stage_ops(stage, base)) out.push_back((op.src.empty() ? "- " : "+ ") + op.name);
-    return out;
-}
-
-OtRecovery ot_install_recover(const std::string &base)
-{
-    OtRecovery r;
-    std::string j;
-    if (!exists(journal_path(base))) return r;
-    r.found = true;
-    if (!ot_read_file(journal_path(base), j, 1 << 16) || j.compare(0, sizeof k_journal_magic - 1, k_journal_magic) != 0) {
-        r.detail = "the install journal cannot be read: removed";
-        journal_remove(base);
-        return r;
-    }
-    const std::string kind = text_value(j, "kind"), leaf = text_value(j, "backup"), state = text_value(j, "state");
-    const int tries = atoi(text_value(j, "tries").c_str());
-    r.kind = kind;
-    if ((kind != "update" && kind != "restore") || (leaf != "backup" && leaf != "undo") || (state != "applying" && state != "applied")) {
-        r.detail = "the install journal is not one of this version's: removed";
-        journal_remove(base);
-        return r;
-    }
-    const std::string bdir = base + "update-tmp\\" + leaf;
-    struct Ent { std::string name; bool had; };
-    std::vector<Ent> ents;
-    std::string m;
-    bool have_manifest = ot_read_file(bdir + "\\manifest.txt", m, 1 << 20);
-    r.version = have_manifest ? text_value(m, "version") : "";
-    for (size_t p = 0; p < m.size();) {
-        size_t q = m.find('\n', p);
-        if (q == std::string::npos) q = m.size();
-        std::string line = m.substr(p, q - p);
-        p = q + 1;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        bool had = line.rfind("had ", 0) == 0;
-        if (!had && line.rfind("new ", 0) != 0) continue;
-        Ent e{ line.substr(4), had };
-        if (manifest_name_ok(e.name)) ents.push_back(e);
-    }
-
-    /* Applying, and the launcher (always the last entry) already the new
-     * one: every entry is in place, so the install is finished instead. */
-    bool finish = state == "applied";
-    for (const Ent &e : ents)
-        if (!finish && e.had && lower(e.name) == lower(k_launcher)) {
-            std::string now = ot_sha256_file(base + k_launcher), was = ot_sha256_file(bdir + "\\" + k_launcher);
-            finish = !now.empty() && !was.empty() && now != was;
-        }
-
-    bool ok = true;
-    if (finish) {
-        if (kind == "update") {
-            /* The backup becomes old\ (done already when it is not there any more). */
-            if (is_dir(bdir)) {
-                remove_any(base + "old");
-                if (!move_any(bdir, base + "old") && !copy_any(bdir, base + "old")) r.detail = "finished, but the previous version could not be kept in old\\";
-            }
-        } else {
-            remove_any(base + "old");
-            remove_any(bdir);
-            restore_tidy_bin(base, r.detail);
-        }
-    } else if (!have_manifest) {
-        ok = false;                     /* written before the journal: nothing to go back with */
-        r.detail = "no backup manifest";
-    } else {
-        /* Back: each entry as the backup has it, the last first. The running
-         * launcher is the one from before (its entry was not reached). */
-        for (size_t i = ents.size(); i-- > 0;) {
-            const Ent &e = ents[i];
-            if (lower(e.name) == lower(k_launcher)) continue;
-            std::string cur = base + e.name;
-            bool gone = remove_any(cur);
-            if (e.had) {
-                if (!parent_of(e.name).empty()) mkdirs(base + parent_of(e.name));
-                if ((gone || is_dir(cur)) && copy_any(bdir + "\\" + e.name, cur)) continue;
-                ok = false;
-                r.detail = "cannot put back " + e.name + " (in use?)";
-            } else if (!gone) {
-                ok = false;
-                r.detail = "cannot remove " + e.name + " (in use?)";
-            }
-        }
-#ifdef _WIN32
-        /* Only when empty: a bin\ the cut install made; never a junction or a link (apply_ops). */
-        if (kind_of(base + k_bin) == 2) RemoveDirectoryW(W(base + k_bin).c_str());
-#endif
-    }
-    r.finished = finish;
-    r.ok = ok;
-    if (ok) {
-        journal_remove(base);
-    } else if (tries + 1 >= k_recover_tries) {
-        r.gave_up = true;               /* never a loop: the player reinstalls (the notice says how) */
-        journal_remove(base);
-    } else {
-        journal_write(base, kind, leaf, state.c_str(), tries + 1);
-    }
-    return r;
 }
 
 void ot_install_cleanup(const std::string &base)
 {
-    /* An install that could not be put right yet keeps its backup (ot_install_recover). */
-    if (exists(base + "update-tmp") && !exists(journal_path(base))) remove_any(base + "update-tmp");
+    if (exists(base + "update-tmp")) remove_any(base + "update-tmp");
     /* The launcher that installed us may still be closing: a few tries. */
     std::string old = base + k_launcher + std::string(".old");
     for (int i = 0; i < 30 && exists(old); i++) {
@@ -953,15 +550,10 @@ void ot_install_update(const OtInstallRequest &req, OtInstallState &st)
     const std::string tmp = req.base + "update-tmp", stage = tmp + "\\stage", backup = tmp + "\\backup";
     auto finish = [&](bool ok) {
         if (ok) { std::lock_guard<std::mutex> lk(st.m); st.ok = true; st.fail.clear(); }
-        else if (st.cancel && st.step < 3) set_fail(st, "cancel", "cancelled by the player");   /* whatever stopped the download */
-        if (!ok && !exists(journal_path(req.base))) remove_any(tmp);   /* nothing of a stopped update stays, but a way back */
+        else remove_any(tmp);           /* nothing of a stopped update stays */
         st.done = true;
     };
     st.step = 1;
-    if (exists(journal_path(req.base))) {
-        set_fail(st, "install", "an interrupted install is not put right yet (next start)");
-        return finish(false);
-    }
     remove_any(tmp);
     if (!mkdirs(tmp)) { set_fail(st, "folder", "cannot make " + tmp); return finish(false); }
 
@@ -1011,7 +603,6 @@ void ot_install_update(const OtInstallRequest &req, OtInstallState &st)
         if (total > 0) st.total = total;
     };
     OtHttp z = ot_http_get(q);
-    if (st.cancel) { set_fail(st, "cancel", "cancelled by the player"); return finish(false); }
     if (z.status != 200 || !z.error.empty() || (req.zip_size > 0 && z.received != req.zip_size)) {
         set_fail(st, "download", req.zip_name + ": " + (!z.error.empty() ? z.error : z.status != 200 ? "HTTP " + std::to_string(z.status) : "size differs"));
         return finish(false);
@@ -1028,25 +619,20 @@ void ot_install_update(const OtInstallRequest &req, OtInstallState &st)
         return finish(false);
     }
 
-    /* 3. In place. The player's Cancel counts until here: nothing changed yet. */
+    /* 3. In place. */
     st.step = 3;
-    if (st.cancel) { set_fail(st, "cancel", "cancelled by the player"); return finish(false); }
     if (ot_install_game_running(req.base)) { set_fail(st, "busy", "the game is running"); return finish(false); }
-    flush_tree(stage);                  /* the new files on the disk before the old ones go */
     std::string detail;
-    if (!apply_ops(req.base, stage_ops(stage, req.base), backup, req.version_now, req.fail_at, req.kill_at, "update", detail)) {
-        set_fail(st, exists(journal_path(req.base)) ? "partial" : "install", detail);
+    if (!apply_ops(req.base, stage_ops(stage, req.base), backup, req.version_now, req.fail_at, detail)) {
+        set_fail(st, "install", detail);
         return finish(false);
     }
-    /* The backup becomes old\ (the previous version, for Restore); then the
-     * journal goes: the install is over. */
+    /* The backup becomes old\ (the previous version, for Restore). */
     remove_any(req.base + "old");
-    test_kill(req.kill_at, "@old");
     if (!move_any(backup, req.base + "old") && !copy_any(backup, req.base + "old")) {
         std::lock_guard<std::mutex> lk(st.m);
         st.detail = "installed, but the previous version could not be kept in old\\";
     }
-    journal_remove(req.base);
     remove_any(stage);
     remove_any(zip);
     st.step = 4;
@@ -1105,27 +691,23 @@ void ot_install_restore(const OtInstallRequest &req, OtInstallState &st)
     }
     std::stable_partition(ops.begin(), ops.end(), [](const Op &o) { return lower(o.name) != lower(k_launcher); });
     if (ot_install_game_running(req.base)) { set_fail(st, "busy", "the game is running"); return finish(false); }
-    if (exists(journal_path(req.base))) {
-        set_fail(st, "install", "an interrupted install is not put right yet (next start)");
-        return finish(false);
-    }
     mkdirs(tmp);
     std::string detail;
-    if (!apply_ops(req.base, ops, undo, req.version_now, req.fail_at, req.kill_at, "restore", detail)) {
-        set_fail(st, exists(journal_path(req.base)) ? "partial" : "install", detail);
+    if (!apply_ops(req.base, ops, undo, req.version_now, req.fail_at, detail)) {
+        set_fail(st, "install", detail);
         return finish(false);
     }
     remove_any(old);
     remove_any(tmp + "\\undo");
-    {
-        std::string tidy;
-        restore_tidy_bin(req.base, tidy);
-        if (!tidy.empty()) {
+    /* bin\ goes when nothing is left in it; with a file of the player's it stays
+     * (an older version does not look at it). A restored version in bin\ keeps it. */
+    if (is_dir(req.base + k_bin) && !has_game(req.base + k_bin)) {
+        if (list_dir(req.base + k_bin).empty()) remove_any(req.base + k_bin);
+        else {
             std::lock_guard<std::mutex> lk(st.m);
-            st.detail = tidy;
+            st.detail = "bin\\ kept: it holds files that are not the program's";
         }
     }
-    journal_remove(req.base);
     st.step = 4;
     finish(true);
 }

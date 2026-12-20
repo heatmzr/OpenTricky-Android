@@ -15,8 +15,29 @@
 extern int d3d8_pump_cache_on(void);
 extern int d3d8_pump_alt_off(void);     /* XBOX_FIX_PUMP_ALT frame */
 #include <time.h>
+#if defined(_WIN32)
 #include <intrin.h>
+#elif defined(__x86_64__) || defined(__i386__)
+#include <x86intrin.h>
+#elif defined(__aarch64__)
+/* __rdtsc (profiling counters only): the ARM generic timer. */
+static inline unsigned long long __rdtsc(void)
+{
+    unsigned long long v;
+    __asm__ __volatile__("mrs %0, cntvct_el0" : "=r"(v));
+    return v;
+}
+#elif defined(__arm__)
+/* __rdtsc (profiling counters only) on 32-bit ARM: nanoseconds. */
+static inline unsigned long long __rdtsc(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (unsigned long long)ts.tv_sec * 1000000000ull + (unsigned long long)ts.tv_nsec;
+}
+#endif
 #include "nv2a_pgraph_d3d11.h"
+#include "nv2a_designs.h"
 #include "nv2a_regs.h"
 #include <stdio.h>
 #include <string.h>
@@ -260,6 +281,7 @@ static struct {
         IDirect3DTexture8 *d3d;   /* Uploaded texture, if any */
         int light;                /* fork: a light texture (d3d8_lights.h) */
         uint64_t lkey;            /* fork: its key (nv2a_hdtex.h), 0 = not computed */
+        float wide;               /* fork: an HD "menuwide" picture's shape, else 0 (wide menus) */
         uint32_t d3d_offset;      /* The (offset, format) this was built from, */
         uint32_t d3d_format;      /* so a rebind with the same pair is free */
         uint32_t bump[6];         /* SET_BUMP_ENV_MAT 00 01 10 11, SCALE, OFFSET (0x1B28..0x1B3C, floats) */
@@ -732,6 +754,11 @@ static struct {
     float kboxed;                       /* (4/3) / the frame's shape: 0.75 (16:9 frame), 1 (4:3 frame); 0 = 0.75 */
     float k169;                         /* (16/9) / shape for frame tag 4, 0 = none */
     int   on;                           /* the last box tag frames */
+    int   full;                         /* the last box tag: a full-screen quad of a wide menu (5) */
+    float size;                         /* the last box tag 1: MenuSize, bits 8-15 in 1/256, 0 = as is */
+    unsigned long long full_pics, full_wide;    /* such draws: pictures at 4:3, "menuwide" pictures */
+    int   img_mw;                       /* this image is drawn outside RenderFrame and holds a "menuwide" picture */
+    unsigned long long mw_images;       /* such images, shown full width */
     int   img_wide;                     /* the image being drawn is wide */
     int   next_wide;                    /* the last frame tag */
     int   img_169, next_169;            /* the same: wide, shown in a 16:9 frame (tag 4) */
@@ -776,7 +803,7 @@ static void panel_tag_seen(uint32_t p)
         return;
     }
     g_hud.on = 0;
-    g_box.on = 0;
+    g_box.on = 0; g_box.full = 0;
     g_panel.on = 1;
     g_panel.wide_only = (p & 0x8000u) != 0;
     g_panel.scale_only = (p & 0x4000u) != 0;
@@ -789,6 +816,13 @@ static void box_tag_seen(uint32_t p)
     switch (p & 7u) {
     case 0: case 1:
         g_box.on = (int)(p & 1u);
+        g_box.size = (float)((p >> 8) & 0xFFu) / 256.0f;
+        g_box.full = 0;
+        g_hud.on = 0;
+        break;
+    case 5:                             /* wide menus: a full-screen quad (hud_element) */
+        g_box.on = 0;
+        g_box.full = 1;
         g_hud.on = 0;
         break;
     default:
@@ -805,11 +839,16 @@ static void box_tag_seen(uint32_t p)
  * 16:9 frame for a wide one of tag 4. */
 static void box_image_done(void)
 {
-    int boxed, w169;
+    int boxed, w169, mw = g_box.img_mw;
+    g_box.img_mw = 0;
     if (!(g_box.k > 0.0f)) return;
     boxed = !(g_box.tagged && g_box.img_wide);
     w169 = !boxed && g_box.img_169;
     g_box.tagged = 0;
+    if (mw) {                           /* a wide boot or loading card: the full screen (hud_element) */
+        boxed = w169 = 0;
+        g_box.mw_images++;
+    }
     if (boxed) g_box.boxed_images++; else if (w169) g_box.wide169_images++; else g_box.wide_images++;
     d3d8_SetPresentBox(boxed ? D3D8_PRESENT_BOX_FRAME : w169 ? D3D8_PRESENT_BOX_169 : D3D8_PRESENT_BOX_OFF);
 }
@@ -826,7 +865,7 @@ static void hud_tag_seen(uint32_t p)
         box_tag_seen(p);
         return;
     }
-    g_box.on = 0;
+    g_box.on = 0; g_box.full = 0;
     if ((p >> 16) == PGRAPH_HUD_TAG_MAGIC) {
         g_hud.on = (p & 0x8000u) != 0;
         g_hud.ax = (float)(p & 0x7FFFu) / 16.0f;
@@ -858,7 +897,7 @@ static void hud_image_done(void)
 {
     if (!fix_hud3d()) return;
     g_hud.on = 0;
-    g_box.on = 0;
+    g_box.on = 0; g_box.full = 0;
     g_panel.on = 0;
 }
 
@@ -908,6 +947,9 @@ static struct {
 void pgraph_d3d11_set_pass_phase_callback(pgraph_pass_phase_fn fn) { g_ph.cb = fn; }
 int  pgraph_d3d11_pass_phase(void) { return g_ph.phase; }
 
+static pgraph_image_end_fn g_image_end_cb;     /* fork: hook of an optional module (nv2a_pgraph_d3d11.h) */
+void pgraph_d3d11_set_image_end_callback(pgraph_image_end_fn fn) { g_image_end_cb = fn; }
+
 static void phase_set(int ph, uint32_t tag)
 {
     {   /* XBOX_CULLSTAT group (cheap; read only in sampled frames) */
@@ -936,7 +978,7 @@ static void pass_tag_seen(uint32_t p)
     uint32_t f = p & 0x1FFFu;
     g_ph.tags++;
     g_hud.on = 0;                       /* a HUD tag holds until the next pass tag */
-    g_box.on = 0;                       /* and a box tag */
+    g_box.on = 0; g_box.full = 0;                       /* and a box tag */
     g_panel.on = 0;                     /* and a panel tag */
     switch ((p >> 14) & 3u) {
     case 0:                                         /* FRAME_BEGIN */
@@ -1195,6 +1237,20 @@ static struct {
     const uint8_t *patch;           /* va_fetch4: read the block from snap */
 } g_plag;
 void pgraph_d3d11_set_plag_check(pgraph_plag_fn fn) { g_plag.check = fn; }
+/* Headset stereo (port/src/vr_stereo.c): NOP 0x5E000000 | n at the start of
+ * each eye's render; the pump calls the port with n, in stream order, so the
+ * eye is known at that frame's present (which runs on this thread). */
+typedef void (*pgraph_eye_fn)(uint32_t n);
+static pgraph_eye_fn g_eye_note;
+static int32_t g_eye_pending = -1;
+void pgraph_d3d11_set_eye_note(pgraph_eye_fn fn) { g_eye_note = fn; }
+static void eye_after_present(void)
+{
+    if (g_eye_pending >= 0 && g_pg.draws_since_present == 0) {
+        if (g_eye_note) g_eye_note((uint32_t)g_eye_pending);
+        g_eye_pending = -1;
+    }
+}
 /* Draw fence: the last NOP 0x5C000000 | n translated (XBOX_FIX_CONSTWAIT, pumplag.c). */
 volatile uint32_t pgraph_d3d11_fork_fence;
 
@@ -1204,6 +1260,14 @@ static void nop_note(uint32_t param)
     g_nop.total++;
     if ((param >> 24) == 0x5Cu) {   /* fork draw fence (port/src/pumplag.c): passed */
         pgraph_d3d11_fork_fence = param & 0xFFFFFFu;
+        return;
+    }
+    if ((param >> 24) == 0x5Eu) {   /* the headset's eye of the frame that follows (port/src/vr_stereo.c) */
+        /* The title's previous image is presented only when it changes
+         * surface, which comes after this marker in the stream: its draws
+         * still waiting, the eye waits for that present (eye_after_present). */
+        if (g_pg.draws_since_present > 0) g_eye_pending = (int32_t)(param & 0xFFFFFFu);
+        else if (g_eye_note) g_eye_note(param & 0xFFFFFFu);
         return;
     }
     if ((param >> 24) == 0x5Du && g_plag.check) {
@@ -1550,6 +1614,7 @@ typedef struct {
     IDirect3DTexture8 *hd_tex;  /* such an entry's HD copy, kept beside its own picture (tex) */
     int      light;             /* fork: a light texture (light_draw) */
     uint64_t lkey;              /* fork: its key, 0 = not computed */
+    float    wide;              /* fork: its HD copy is a "menuwide" picture of this shape, else 0 */
 } TcEntry;
 static TcEntry g_tc[TC_POOL];
 static int g_tc_head[TC_BUCKETS];
@@ -1560,6 +1625,7 @@ static uint32_t g_sig_gen = 1;  /* pump tick, see tex_sig */
 static int g_tc_found_light;    /* fork: the light flag of texcache_find's hit */
 static uint64_t g_tc_found_lkey;
 static int g_tc_found_index = -1;   /* the entry of texcache_find's hit, -1 after a miss */
+static float g_tc_found_wide;       /* fork: the wide shape of texcache_find's hit (TcEntry.wide) */
 /* +1 whenever an entry is added or removed or its texture changes (an HD
  * copy arriving): an earlier hit stays the hit while it is unchanged (the
  * lookup memo of tex_upload_impl). */
@@ -1684,7 +1750,9 @@ static IDirect3DTexture8 *texcache_find(uint32_t offset, uint32_t format, uint32
             if (g_tc[i].hd_job) {              /* its HD copy is ready? */
                 IDirect3DTexture8 *hd;
                 uint32_t bytes;
+                float wide = hdtex_job_wide(g_tc[i].hd_job);
                 if (hdtex_collect(g_tc[i].hd_job, &hd, &bytes)) {
+                    if (hd) g_tc[i].wide = wide;   /* drawn at its own shape from now on */
                     g_tc_gen++;                /* the entry changes (or loses its job) */
                     g_tc[i].hd_job = NULL;
                     if (hd && g_tc[i].hd_gate >= 0) {
@@ -1703,6 +1771,7 @@ static IDirect3DTexture8 *texcache_find(uint32_t offset, uint32_t format, uint32
             }
             g_tc_found_light = g_tc[i].light;
             g_tc_found_lkey = g_tc[i].lkey;
+            g_tc_found_wide = g_tc[i].hd_tex && !hdtex_gate_now(g_tc[i].hd_gate) ? 0.0f : g_tc[i].wide;
             g_tc_found_index = i;
             if (g_tc[i].hd_tex && hdtex_gate_now(g_tc[i].hd_gate)) return g_tc[i].hd_tex;
             return g_tc[i].tex;
@@ -1739,6 +1808,7 @@ static void texcache_put(uint32_t offset, uint32_t format, uint32_t sig, IDirect
     g_tc[i].hd_tex   = NULL;
     g_tc[i].light    = light;
     g_tc[i].lkey     = lkey;
+    g_tc[i].wide     = 0.0f;
     g_tc[i].next     = g_tc_head[b];
     g_tc_head[b]     = i;
     g_tc_live++;
@@ -1974,6 +2044,7 @@ static IDirect3DTexture8 *tex_upload_impl(IDirect3DDevice8 *dev, int stage)
                 g_tc_found_index = e;
                 g_pg.tex[stage].light = g_tc[e].light;
                 g_pg.tex[stage].lkey = g_tc[e].lkey;
+                g_pg.tex[stage].wide = g_tc[e].wide;
                 g_pg.tex[stage].d3d = g_tm[m].tex;
                 g_pg.tex[stage].d3d_offset = offset;
                 g_pg.tex[stage].d3d_format = fmt;
@@ -2037,11 +2108,13 @@ static IDirect3DTexture8 *tex_upload_impl(IDirect3DDevice8 *dev, int stage)
         if (linear) sig ^= g_pg.tex[stage].image_rect * 0x9E3779B1u;   /* same bytes, other shape */
         g_tc_found_light = 0;
         g_tc_found_lkey = 0;
+        g_tc_found_wide = 0.0f;
         hit = fresh ? hd_alt_memo_find(offset, fmt, sig) : texcache_find(offset, fmt, sig);
         if (hit) {
             int e = g_tc_found_index;
             g_pg.tex[stage].light = g_tc_found_light;
             g_pg.tex[stage].lkey = g_tc_found_lkey;
+            g_pg.tex[stage].wide = g_tc_found_wide;
             g_pg.tex[stage].d3d = hit;
             g_pg.tex[stage].d3d_offset = offset;
             g_pg.tex[stage].d3d_format = fmt;
@@ -2248,6 +2321,16 @@ static IDirect3DTexture8 *tex_upload_impl(IDirect3DDevice8 *dev, int stage)
                     tex = icons;
                 }
             }
+            if (!icons && !linear && designs_on()) {
+                /* Your designs (XBOX_DESIGNS, nv2a_designs.c): drawn instead,
+                 * and no HD lookup for that texture. */
+                uint32_t n0 = tex_level_bytes(color, w, h, 0);
+                IDirect3DTexture8 *mine = designs_texture(va_ptr(offset, n0), n0, w, h, levels, xfmt, dec);
+                if (mine) {
+                    tex->lpVtbl->Release(tex);
+                    tex = icons = mine;
+                }
+            }
             if (!icons && !linear && hdtex_on()) {
                 uint32_t n0 = tex_level_bytes(color, w, h, 0);
                 job = hdtex_request(va_ptr(offset, n0), n0, w, h, levels, &gate);
@@ -2261,6 +2344,7 @@ static IDirect3DTexture8 *tex_upload_impl(IDirect3DDevice8 *dev, int stage)
                 }
                 g_pg.tex[stage].light = light;
                 g_pg.tex[stage].lkey = lkey;
+                g_pg.tex[stage].wide = 0.0f;
                 texcache_put(offset, fmt, sig, tex, job, gate, light, lkey);
             }
         }
@@ -3514,7 +3598,11 @@ static void wclip_update(void)
  * programs that write constant registers, attribute formats or alignments
  * the input assembler cannot read. XBOX_VSH_GPU=0 keeps everything on the
  * CPU, for comparison. */
+#ifdef _WIN32
 #include <dxgiformat.h>
+#else
+#include "nv2a_dxgi_shim.h"   /* the DXGI_FORMAT numbers, for the (D3D11-only) GPU vertex path */
+#endif
 #include "../d3d/d3d8_nv2a_vsh.h"
 int d3d8_nv2a_vsh_ready(const Nv2aVshDraw *d);
 unsigned int d3d8_GetBackbufferWidth(void);    /* d3d8_internal.h: the title's 640x480 */
@@ -3541,7 +3629,9 @@ static int gpu_attr_format(uint32_t type, uint32_t size, uint32_t *fmt, uint8_t 
     *kind = (uint8_t)(size == 3 && type != NV2A_VA_TYPE_F ? NV2A_VSH_IN_W1 : 0);
     switch (type) {
     case NV2A_VA_TYPE_F:      *fmt = f32[size]; *bytes = 4 * size; break;
-    case NV2A_VA_TYPE_UB_D3D: *fmt = ubd[size]; *bytes = size == 3 ? 4 : size; break;
+    case NV2A_VA_TYPE_UB_D3D: *fmt = ubd[size]; *bytes = size == 3 ? 4 : size;
+                              if (size >= 3) *kind |= NV2A_VSH_IN_BGRA;
+                              break;
     case NV2A_VA_TYPE_UB_OGL: *fmt = ubo[size]; *bytes = size == 3 ? 4 : size; break;
     case NV2A_VA_TYPE_S1:     *fmt = s1[size];  *bytes = size == 3 ? 8 : 2 * size; break;
     case NV2A_VA_TYPE_S32K:   *fmt = s32k[size]; *bytes = size == 3 ? 8 : 2 * size;
@@ -4669,11 +4759,28 @@ static unsigned g_primlog_wide, g_primlog_ff[2];
 
 /* The scale of the current HUD element, in the draw's pixels; 0 when
  * the draw is not part of one. */
+/* Headset (port/src/vr_stereo.c): in an eye drawn in the scene, the whole
+ * HUD scaled by k about an anchor (ax, ay), in the draw's pixels; 0 = as is. */
+/* ex: the current race HUD element's own anchor x (hud_anchor.c: its left
+ * edge, centre or right edge, 640 wide), -1 for none: the headset moves the
+ * side elements outward at their own size. */
+typedef int (*pgraph_vr_hud_fn)(float sw, float sh, float ex, float *k, float *ax, float *ay);
+static pgraph_vr_hud_fn g_vr_hud;
+void pgraph_d3d11_set_vr_hud(pgraph_vr_hud_fn fn) { g_vr_hud = fn; }
+
 static int hud_element(float *kx, float *ax, float *ky, float *ay)
 {
     float sw = (float)d3d8_GetBackbufferWidth(), sh = (float)d3d8_GetBackbufferHeight();
     if (sw <= 0.0f) sw = 640.0f;
     if (sh <= 0.0f) sh = 480.0f;
+    if (g_vr_hud && g_ph.phase == PGRAPH_PHASE_HUD) {
+        float k;
+        if (g_vr_hud(sw, sh, g_hud.on ? g_hud.ax : -1.0f, &k, ax, ay)) {
+            *kx = *ky = k;
+            g_hud.draws++;
+            return 1;
+        }
+    }
     /* With the 16:9 frame, the mode of the image (its 3D is the frame
      * before's); without it (16:9, 16:10) only the 2D changes: the mode of
      * the frame being drawn (its frame tag comes first). */
@@ -4681,6 +4788,30 @@ static int hud_element(float *kx, float *ax, float *ky, float *ay)
     /* a wide image shown in a 16:9 frame (tag 4): the x-scales of a 16:9
      * screen, the host squeezing the image by k169 */
     float k169 = g_box.k > 0.0f && wide && g_box.img_169 && g_box.k169 > 0.0f ? g_box.k169 : 1.0f;
+    if (g_box.k > 0.0f && !g_box.tagged &&
+        (g_ph.phase == PGRAPH_PHASE_UNTAGGED || g_ph.phase == PGRAPH_PHASE_END)) {
+        /* Wide menus (docs/WIDE-MENUS.md): an image drawn outside
+         * RenderFrame (the boot card, the loading cards) is framed at 4:3 by
+         * the host. One that draws a "menuwide" picture is shown full width
+         * instead (box_image_done): the picture at the shape it was drawn at,
+         * about the centre, and whatever the image draws after it at the
+         * title's 4:3. Only "menuwide" textures start this, and they load
+         * only with Menus=Wide. */
+        float shape = sw / sh;
+        if (g_pg.tex[0].enabled && g_pg.tex[0].d3d && g_pg.tex[0].wide > 0.0f) {
+            g_box.img_mw = 1;
+            *kx = g_pg.tex[0].wide / shape;
+        } else if (g_box.img_mw) {
+            *kx = (4.0f / 3.0f) / shape;
+        } else {
+            return 0;
+        }
+        *ky = 1.0f;
+        *ax = 0.5f * sw;
+        *ay = 0.0f;
+        g_hud.draws++;
+        return 1;
+    }
     if (g_panel.on && g_ph.phase == PGRAPH_PHASE_HUD) {
         /* a panel: x at the 4:3 proportions of the image (k2d; in a
          * framed image, kboxed: 0.75 when it is shown at 16:9, 1 when at
@@ -4709,6 +4840,23 @@ static int hud_element(float *kx, float *ax, float *ky, float *ay)
         g_hud.draws++;
         return 1;
     }
+    if (g_box.full && wide && g_ph.phase == PGRAPH_PHASE_HUD) {
+        /* Wide menus (docs/WIDE-MENUS.md): a quad over the whole screen.
+         * Untextured (a fade): stretched, as drawn. A picture: at its own
+         * shape about the centre -- an HD "menuwide" one at the shape it
+         * was drawn at (wider than the screen: cut at the sides), any other
+         * at the title's 4:3. */
+        float shape = sw / sh, a;
+        if (!(g_pg.tex[0].enabled && g_pg.tex[0].d3d)) return 0;
+        a = g_pg.tex[0].wide > 0.0f ? g_pg.tex[0].wide : 4.0f / 3.0f;
+        if (g_pg.tex[0].wide > 0.0f) g_box.full_wide++; else g_box.full_pics++;
+        *kx = a / shape;
+        *ky = 1.0f;
+        *ax = 0.5f * sw;
+        *ay = 0.0f;
+        g_hud.draws++;
+        return 1;
+    }
     if (g_box.on && wide && (g_box.k2d > 0.0f || g_box.k > 0.0f) &&
         g_ph.phase == PGRAPH_PHASE_HUD) {
         /* framed: the title's 4:3 proportions, else the centred 16:9 */
@@ -4716,6 +4864,11 @@ static int hud_element(float *kx, float *ax, float *ky, float *ay)
         *ky = 1.0f;
         *ax = 0.5f * sw;
         *ay = 0.0f;
+        if (g_box.size > 0.0f) {        /* MenuSize (a wide menu's 2D): smaller, about the centre */
+            *kx *= g_box.size;
+            *ky = g_box.size;
+            *ay = 0.5f * sh;
+        }
         g_hud.draws++;
         return 1;
     }
@@ -6412,7 +6565,11 @@ static void draw_program(const uint32_t *indices, uint32_t start, uint32_t count
         if (ps_state < 0)               /* failed on its one try; */
             return;                     /* its draws are skipped, as then */
         if (!ps_state) {
+#ifdef _WIN32
             int len = nv2a_psh_generate(&ps, hlsl, (int)sizeof hlsl);
+#else       /* the OpenGL backend (d3d8_gl_*.c) takes GLSL 330 */
+            int len = nv2a_psh_generate_glsl(&ps, hlsl, (int)sizeof hlsl);
+#endif
             {
                 /* XBOX_NV2A_PSH_DUMP=<dir> (diagnostic): write each new pixel
                  * shader's HLSL as <dir>/psh_<key>.hlsl. */
@@ -7717,6 +7874,7 @@ int pgraph_d3d11_method(int subchannel, uint32_t method, uint32_t param)
                 pass_phase_image_done();
                 box_image_done();
                 hud_image_done();
+                if (g_image_end_cb) g_image_end_cb();
                 /* A video frame flipped after draws as well (the first frame
                  * of eabig, at every start) is a video frame all the same: the
                  * GPU check applies to it too (else the pump presents it). */
@@ -7724,6 +7882,7 @@ int pgraph_d3d11_method(int subchannel, uint32_t method, uint32_t param)
                     d3d8_NoteRenderedFrame();
                     d3d8_PresentFrame();
                 } else if (d3d8_VideoPresentReady()) d3d8_PresentFrame();
+                eye_after_present();
             } else if (video && d3d8_VideoPresentReady()) {
                 /* A video frame has no draws. Never while the GPU
                  * is still on the previous one -- the pump then presents it
@@ -7794,8 +7953,10 @@ int pgraph_d3d11_method(int subchannel, uint32_t method, uint32_t param)
             pass_phase_image_done();
             box_image_done();
             hud_image_done();
+            if (g_image_end_cb) g_image_end_cb();
             d3d8_NoteRenderedFrame();     /* the title's draws, not a video frame */
             d3d8_PresentFrame();
+            eye_after_present();
         }
         if (dev) {
             uint32_t flags = 0;

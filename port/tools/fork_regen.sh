@@ -157,6 +157,7 @@ PASSES=(
   "fork_widetemp|$PY \"$FORK/fix_widetemp.py\" \"$GEN\""
   "fork_pushorder|$PY \"$FORK/fix_pushorder.py\" \"$GEN\""
   "fork_hudreads|$PY \"$FORK/fix_hudreads.py\" \"$GEN\""
+  "fork_stack_access|$PY \"$FORK/fix_stack_access.py\" \"$GEN\""
 )
 i=0
 for p in "${PASSES[@]}"; do

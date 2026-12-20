@@ -1,0 +1,99 @@
+# SSX Tricky env.txt -- settings for the Meta Quest build, read when the game starts.
+#
+# This file is in the game's folder on the headset:
+#   Android/data/com.opentricky.quest/files/SSX Tricky env.txt
+# One KEY=VALUE per line; a line that starts with # is ignored. A line here
+# wins over the same setting in settings.ini. The game writes what it read at
+# the top of SSX Tricky.log (also in logcat, tag OpenTricky).
+
+# ── Headset ─────────────────────────────────────────────────────────
+# 0: no OpenXR (the game in a flat window, for testing).
+#OT_XR=1
+# Display rate to ask for: auto, 72, 80, 90 or 120. The game itself runs
+# and draws at 60. auto: 120 where the headset offers it (each game frame
+# shown exactly twice, no judder on the screen), else 72 (one frame in five
+# shown twice). 72 saves a little battery.
+OT_XR_REFRESH=auto
+# The virtual screen: distance and width in metres, and height above your
+# eyes (at the last recentre: hold the Meta button to recentre).
+OT_XR_SCREEN_DIST=2.5
+OT_XR_SCREEN_WIDTH=2.8
+OT_XR_SCREEN_Y=0.0
+
+# View mode: screen (flat screen), screen3d (the screen in 3D), chase (in the
+# scene behind the rider), pov (in the scene at the rider's head).
+# Hold BOTH thumbsticks clicked for 1 second to switch modes while playing.
+# Menus, pauses and lesson text show on the 3D screen in every mode but screen.
+# Until the 3D views are checked in the headset, the flat screen.
+OT_XR_MODE=screen
+# In the scene: 1 = life size; 2 = you feel twice as big (weaker 3D)
+#OT_XR_WORLD_SCALE=1
+# Keep the horizon level (the camera only turns left/right; you look up/down)
+#OT_XR_LEVEL=1
+# pov: metres from the rider's hips up to the eyes, and forward of that
+#OT_XR_POV_HEAD=0.55
+#OT_XR_POV_FORWARD=0.1
+# 3D screen: the game depth (metres) that sits on the screen; the strength
+#OT_XR_CONVERGE=3
+#OT_XR_DEPTH=0.03
+# Stereo notes in the log
+#OT_XR_LOG=1
+
+# ── Controllers (docs/quest/DESIGN-STATUS.md has the full map) ──────
+# Stick deadzone, 0..0.9.
+#OT_VR_DEADZONE=0.15
+# Right stick spins and flips: "window" (while A is held, for a moment
+# after the jump, or while a grab is held), "always" or "off".
+#OT_VR_ROTATE=window
+#OT_VR_AIR_WINDOW_MS=1500
+#OT_VR_ROTATE_THRESHOLD=0.35
+# Grip and trigger: pressed at / released below.
+#OT_VR_GRAB_ON=0.60
+#OT_VR_GRAB_OFF=0.40
+# Hold Y this long (ms) for Select.
+#OT_VR_RESET_HOLD_MS=600
+# 1: press Start once when the headset loses focus (system menu, boundary,
+# headset taken off), so a race pauses.
+#OT_VR_PAUSE_ON_FOCUS_LOSS=1
+
+# ── Speed and troubleshooting ───────────────────────────────────────
+# 1: the frame rate in the top-left corner of the picture; 0 hides it.
+XBOX_SHOW_FPS=0
+# 1: a timing summary in the log every 2 seconds.
+#XBOX_PERF=1
+# 1: report OpenGL errors in the log.
+#XBOX_GL_DEBUG=1
+# 0: hand vertex data to the GPU the old way instead of buffers that stay mapped.
+#XBOX_GL_PERSIST=1
+# Lens flares: how many pixels a visible flare counts as (OpenGL ES can only
+# tell visible from hidden).
+#XBOX_GLES_OCC_VISIBLE=256
+
+# ── Picture ─────────────────────────────────────────────────────────
+#XBOX_FPS_CAP=60
+#XBOX_DRAW_DISTANCE=original
+#XBOX_ANISO=0
+#XBOX_SMAA=0
+#XBOX_SOFT_SHADOWS=0
+
+# ── Sound ───────────────────────────────────────────────────────────
+#XBOX_AUDIO_QUEUE=8
+
+# ── Your designs (outfits, boards, colours) ─────────────────────────
+# The "designs" folder beside this file. 1: write every texture the game
+# loads, once, to designs/export/<key>_<w>x<h>.png. Copy one to designs/,
+# edit it, and the game draws yours. designs/colours.txt recolours one:
+# "<key> RRGGBB [percent]". See docs/quest/DESIGNS.md.
+#XBOX_DESIGNS_EXPORT=1
+
+# ── HD textures (Bl4ckH4nd's PS2 pack, your own copy) ──────────────
+# Put the pack's .dds files in an "hd" folder beside this file and remove
+# the # below. The index mapping them to the game's textures is built in.
+#XBOX_HD_TEXTURES=/storage/emulated/0/Android/data/com.opentricky.quest/files/hd
+# Memory for HD textures, MB (default 1024).
+#XBOX_HD_TEXTURES_MB=1024
+
+# Button pictures in menus, lessons and trick text: the Touch controller's
+# button that does each thing (quest), or modern / playstation / ps2.
+XBOX_BUTTON_ICONS=quest
+OT_HD_AUTO=1

@@ -107,18 +107,22 @@ void fork_riderlist_note(uint32_t kind, uint32_t race, uint32_t tick, uint32_t r
 #include "frame_clock.h"
 #include "aspect.h"
 #include "drawdist.h"
+#include "distfog.h"            /* fork (perf): distance fog, off by default */
 #include "terrain_seams.h"
 #include "lightmap_map.h"
 #include "ctlscheme.h"
 #include "smooth_stick.h"
 #include "ps2legend.h"
+#include "alttracks.h"
+#include "riderfiles.h"
 #include "speedfx.h"
 #include "fullfade.h"
 #include "strmwalk.h"
 #include "chantfix.h"
 #include "riderlod.h"
-#include "rider_solid.h"
+#include "tvthin.h"
 #include "weather.h"
+#include "netplay/np_net.h"
 #include "hud_anchor.h"
 #include "nv2a/nv2a_hdtex.h"
 #include "d3d/d3d8_shprewarm.h"
@@ -141,7 +145,7 @@ void d3d8_SetAnisotropy(int n);
 void d3d8_SetShowFps(int on);
 int  d3d8_bloom_wanted(void);
 int  d3d8_temporal_wanted(void);       /* fork: d3d8_temporal.h */
-static void sdl_pads_exit(void) { padsdl_quit(200); }     /* run by d3d8_HostExit (pad_sdl.h) */
+static void ps_pads_exit(void) { padsdl_quit(200); }     /* run by d3d8_HostExit (pad_sdl.h) */
 
 /* Where this run's log goes (empty: no log), and whether a crash should be
  * explained in a message box -- only for the player, never in a test run,
@@ -207,6 +211,19 @@ static BOOL log_buffered(DWORD every_ms)
  * writing: two streams written at the same moment could land at the same
  * place, one over the other (about a tenth of the bytes lost in a load test
  * of both streams; none this way). The pattern of crashreport_set_output. */
+#ifndef _WIN32
+static BOOL log_open_shared(const char *path)
+{
+    /* POSIX: one descriptor opened to append, duplicated onto both streams. */
+    int fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0644);
+    if (fd < 0) return FALSE;
+    fflush(stdout);
+    fflush(stderr);
+    if (dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) { close(fd); return FALSE; }
+    close(fd);
+    return TRUE;
+}
+#else
 static BOOL log_open_shared(const char *path)
 {
     HANDLE h = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
@@ -223,6 +240,7 @@ static BOOL log_open_shared(const char *path)
     _close(fd);                         /* the two duplicates stay open */
     return TRUE;
 }
+#endif
 
 /*
  * If xboxrecomp.h is not an umbrella header in your setup, include
@@ -240,9 +258,13 @@ static BOOL log_open_shared(const char *path)
  * code below reads whichever thread's state it runs on, which is correct: a
  * crash is always reported from the thread that actually faulted. */
 
+#ifndef XBOX_GUEST_REGS_IN_CPU /* else CPU registers: xbox_guest_regs.h */
 extern __thread uint32_t g_eax, g_ecx, g_edx, g_esp;
 extern __thread uint32_t g_ebx, g_esi, g_edi;
+#endif
+#ifndef XBOX_GUEST_REGS_IN_CPU /* else fields of xbox_gtls: xbox_guest_regs.h */
 extern __thread uint32_t g_seh_ebp;
+#endif
 void recomp_probe_init_from_env(void);
 extern ptrdiff_t g_xbox_mem_offset;
 
@@ -346,8 +368,13 @@ static int open_launcher_instead(const char *why)
     }
     {
         char msg[768];
+#ifdef _WIN32
         snprintf(msg, sizeof msg, "%s\n\nChoose your SSX Tricky (USA) Xbox disc image in OpenTricky.exe, "
                  "the game's launcher.", why);
+#else
+        snprintf(msg, sizeof msg, "%s\n\nPut your SSX Tricky (USA) Xbox disc image (.iso) in the game's "
+                 "folder, or name it as DiscImage in settings.ini there.", why);
+#endif
         MessageBoxA(NULL, msg, "SSX Tricky", MB_ICONWARNING);
     }
     return 0;
@@ -399,14 +426,24 @@ static BOOL load_xbe_from_iso(const char *rel_path, void **out_data, size_t *out
     void    *data;
 
     if (!xdvdfs_find(rel_path, &sector, &size, &attrs) ||
-        (attrs & XDVDFS_ATTR_DIRECTORY) || size == 0)
+        (attrs & XDVDFS_ATTR_DIRECTORY) || size == 0) {
+        fprintf(stderr, "  %s: not found on the disc image (sector %u, %u bytes, attributes 0x%02X)\n",
+                rel_path, sector, size, attrs);
         return FALSE;
+    }
 
     data = malloc(size);
-    if (!data) return FALSE;
+    if (!data) {
+        fprintf(stderr, "  %s: no memory for %u bytes\n", rel_path, size);
+        return FALSE;
+    }
 
     got = xdvdfs_read(sector, size, 0, data, size);
-    if (got != size) { free(data); return FALSE; }
+    if (got != size) {
+        fprintf(stderr, "  %s: read %u of %u bytes at sector %u\n", rel_path, got, size, sector);
+        free(data);
+        return FALSE;
+    }
 
     *out_data = data;
     *out_size = size;
@@ -426,6 +463,9 @@ static void resolve_from_exe(const char *rel, char *out, size_t out_sz);
 static void resolve_from_exe_or_absolute(const char *p, char *out, size_t out_sz)
 {
     BOOL absolute = (p[0] && p[1] == ':') || (p[0] == '\\' && p[1] == '\\');
+#ifndef _WIN32
+    if (p[0] == '/' || strstr(p, ":/")) absolute = TRUE;           /* "/home/..", "sdmc:/.." */
+#endif
     if (absolute) {
         strncpy(out, p, out_sz - 1);
         out[out_sz - 1] = '\0';
@@ -447,7 +487,7 @@ static void resolve_from_exe(const char *rel, char *out, size_t out_sz)
         return;
     }
 
-    slash = strrchr(exe, '\\');
+    slash = path_last_sep(exe);
     if (slash) *slash = '\0'; else exe[0] = '\0';
 
     snprintf(joined, sizeof(joined), "%s\\%s", exe, rel);
@@ -472,7 +512,7 @@ static void resolve_from_exe_u8(const char *rel, char *out, size_t out_sz)
         snprintf(out, out_sz, "%s", rel);
         return;
     }
-    slash = wcsrchr(exe, L'\\');
+    slash = path_last_sep_w(exe);
     if (slash) *slash = L'\0'; else exe[0] = L'\0';
     _snwprintf(joined, MAX_PATH * 2, L"%ls\\%ls", exe, wrel);
     joined[MAX_PATH * 2 - 1] = 0;
@@ -504,6 +544,7 @@ extern size_t recomp_dispatch_init(void);
  *   - Add dumps of game-specific globals (heap handles, state flags)
  *   - Add SEH simulation if your game uses __try/__except
  */
+#ifdef _WIN32
 /* End of the stack scan below: 8 KB above the faulting rsp, but never past
  * the top of the thread's stack. A fault near the top of a shallow stack (a
  * thread that just started) otherwise faulted again inside this handler,
@@ -734,6 +775,8 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+#endif /* _WIN32: on other hosts host_fault traps the registers */
+
 /*
  * Who reads guest VA 8 / 0xC?
  *
@@ -864,8 +907,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      * not one the desktop scales up and blurs. */
     launcher_enable_dpi_awareness();
 
+#ifdef _WIN32
     /* Install VEH handler (first handler in chain) */
     AddVectoredExceptionHandler(1, veh_handler);
+#endif
 
 
 
@@ -916,12 +961,43 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     launcher_config_load(&launch_cfg);
     {
         const char *cli = find_iso_argument();
+#if defined(__ANDROID__)
+        /* stdout is always a pipe here (the log, quest/ot_android.c): not a test run */
+        BOOL direct = has_flag(L"--direct") || cli != NULL;
+#else
         BOOL direct = has_flag(L"--direct") || cli != NULL ||
                       (output_is_redirected() && !has_flag(L"--play"));
+#endif
         use_config = !direct;
+#ifndef _WIN32
+        BOOL use_config_folder = FALSE;
+#endif
 
+#ifndef _WIN32
+        /* No launcher here to choose a disc. Without DiscImage in
+         * settings.ini: the extracted disc in "game" beside the game (as the
+         * other Switch ports of Xbox games use), else the first .iso there. */
+        /* OT_DISC_IMAGE: a disc image chosen by the app (the TV build's
+         * USB drive, TvActivity.java) when settings.ini names none. */
+        if (use_config && !launch_cfg.iso[0] && getenv("OT_DISC_IMAGE") && getenv("OT_DISC_IMAGE")[0])
+            snprintf(launch_cfg.iso, sizeof launch_cfg.iso, "%s", getenv("OT_DISC_IMAGE"));
+        if (use_config && !launch_cfg.iso[0]) {
+            char xbe[MAX_PATH];
+            FILE *f;
+            resolve_from_exe(YOUR_GAME_XBE_PATH, xbe, sizeof xbe);
+            if ((f = fopen(xbe, "rb")) != NULL) {
+                fclose(f);
+                use_config_folder = TRUE;
+                printf("Game disc: the extracted files in %s\n", xbe);
+            } else {
+                ot_find_iso(launch_cfg.iso, sizeof launch_cfg.iso);
+            }
+        }
+        if (use_config && !use_config_folder) {
+#else
         if (use_config) {
             launcher_mark_running();    /* a player's game (never a test run): PLAY in the launcher sees it */
+#endif
             /* A relative DiscImage is relative to the install root, as in the
              * launcher: not to the working folder (bin\ on a double-click). */
             char why[512], iso[MAX_PATH];
@@ -934,7 +1010,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
             if (!xdvdfs_mount(iso))
                 return open_launcher_instead("The disc image could not be opened.");
             printf("Game disc: %s (ISO)\n", iso);
-        } else {
+        } else if (!use_config) {
             char iso_path[MAX_PATH];
             BOOL mounted = FALSE;
 
@@ -975,8 +1051,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     /* The log file, if the player asked for one: everything the game reports
      * goes to "<exe name>.log" beside settings.ini, replacing the previous run's. The
-     * executable has no console, so without this a crash leaves nothing. */
+     * executable has no console, so without this a crash leaves nothing.
+     * The Switch build always logs, from its first line (ot_host_init). */
+#if defined(__SWITCH__)
+    if (0) {
+#else
     if (use_config && launch_cfg.log_file) {
+#endif
         FILE *t;
         launcher_log_path(s_log_path, sizeof s_log_path);
         t = fopen(s_log_path, "w");
@@ -1024,6 +1105,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         int wide;
         aspect_set_fov(launch_cfg.wide_fov);    /* XBOX_WIDE_FOV wins */
         aspect_set_menus(launch_cfg.menus);     /* XBOX_WIDE_MENUS wins */
+        aspect_set_staged(launch_cfg.staged_wide);  /* XBOX_WIDE_STAGED wins */
+        aspect_set_cinema(launch_cfg.cinema_zoom);  /* XBOX_CINEMA_ZOOM wins */
+        aspect_set_loading_bars(launch_cfg.loading_bars);   /* XBOX_LOADING_BARS wins */
+        aspect_set_menu_zoomout(launch_cfg.menu_zoomout);   /* XBOX_MENU_ZOOMOUT wins */
+        aspect_set_menu_2d(launch_cfg.menu_2d);             /* XBOX_MENU_2D_SIZE wins */
         wide = aspect_init(shape);
         d3d8_SetHostDisplay((unsigned)launch_cfg.width, (unsigned)launch_cfg.height,
                             wide, launch_cfg.fullscreen);
@@ -1055,6 +1141,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         shape = aspect_from_env(rw, rh);        /* XBOX_ASPECT */
         aspect_set_fov(ASPECT_FOV_NOSTRETCH);   /* XBOX_WIDE_FOV */
         aspect_set_menus(ASPECT_MENUS_DEFAULT); /* XBOX_WIDE_MENUS */
+        aspect_set_staged(0);                   /* XBOX_WIDE_STAGED */
+        aspect_set_cinema(0);                   /* XBOX_CINEMA_ZOOM */
+        aspect_set_loading_bars(0);             /* XBOX_LOADING_BARS */
+        aspect_set_menu_zoomout(1.0f);          /* XBOX_MENU_ZOOMOUT */
+        aspect_set_menu_2d(1.0f);               /* XBOX_MENU_2D_SIZE */
         if (shape > 0.0) wide = aspect_init(shape);
         else if (wide && g_aspect_menus43)      /* XBOX_WIDESCREEN=1 alone, menus at 4:3 */
             aspect_init(shape = 16.0 / 9.0);    /* need the x-scale hook, as with XBOX_ASPECT=16:9 */
@@ -1070,6 +1161,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         /* The menu is there in every mode; only launcher starts save to the
          * .ini, so a test run never rewrites the player's settings. */
         hostui_install(NULL, FALSE);
+    }
+    {   /* XBOX_SHOW_FPS=1/0 wins over ShowFrameRate (the Switch's env.txt) */
+        const char *sf = getenv("XBOX_SHOW_FPS");
+        if (sf && sf[0]) d3d8_SetShowFps(sf[0] == '1');
     }
 
     /* The fork options of the launcher ([Fork] in the .ini) become
@@ -1096,9 +1191,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
             launcher_fork_apply(&launch_cfg, NULL);     /* report only */
         }
     }
-    /* The controllers read through SDL (pad_sdl.h): their motors stopped and
-     * the controllers given back when the window closes the game. */
-    if (padsdl_on()) d3d8_SetHostExitHook(sdl_pads_exit);
+    /* PlayStation controllers (experimental, XBOX_PS_PADS=1 just above;
+     * pad_sdl.h): their motors stopped when the window closes the game.
+     * Off: nothing. */
+    if (padsdl_on()) d3d8_SetHostExitHook(ps_pads_exit);
     d3d8_SetGpuFailHook(gpu_failed);
 
     /* Pass tags (XBOX_PASS_TAGS). Off by default, and then
@@ -1114,6 +1210,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Draw distance (XBOX_DRAW_DISTANCE, or DrawDistance in the
      * .ini through the launcher above). Original by default: no hook. */
     drawdist_init();
+    /* fork (perf): distance fog following the draw radius (distfog.h);
+     * XBOX_DIST_FOG unset: no hook. */
+    distfog_init();
     /* Texture seams between terrain patches (terrain_seams.h): PC options,
      * off by default, and then nothing is hooked. */
     terrain_seams_init();
@@ -1127,6 +1226,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* and the loading screens' pad legend in the same layout (ps2legend.h);
      * the Basic Controls splash is always skipped. */
     ps2legend_init();
+    /* Track packs (alttracks.h): AltTracks=<folder> (alttracks/<folder>);
+     * off by default, and then nothing is hooked. */
+    alttracks_init();
+    /* Custom rider models (riderfiles.h): XBOX_RIDER_FILES=<folder> serves
+     * data\char\ files found there; off (unset) by default, nothing hooked. */
+    riderfiles_init();
     /* Stick dead zone (smooth_stick.h): Original by default, the reader as the
      * game has it; Smooth only touches the Player's steering. */
     smooth_stick_init();
@@ -1145,10 +1250,31 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Riders always drawn with their most detailed model set
      * (XBOX_RIDER_LOD_MAX, on by default; see riderlod.h). */
     riderlod_init();
+    /* TV-only race-tick savings (OT_TV_CRT / OT_TV_THIN, off by default; see
+     * tvthin.h): the Chromecast's env.txt turns them on. */
+    tvthin_init();
+    /* Your designs (xboxrecomp/src/nv2a/nv2a_designs.c, docs/characters/):
+     * custom rider outfits, faces and colours from the "designs" folder
+     * beside the executable, when there is one (XBOX_DESIGNS names another;
+     * "0" = off). Nothing is read without the folder. Android sets it
+     * in quest/ot_android.c. */
+#ifdef _WIN32
+    if (!getenv("XBOX_DESIGNS")) {
+        char d[MAX_PATH];
+        DWORD a;
+        resolve_from_exe("designs", d, sizeof d);
+        a = GetFileAttributesA(d);
+        if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY))
+            _putenv_s("XBOX_DESIGNS", d);
+    }
+#endif
     /* Weather PS2: the snowfall without the Xbox's fog, as in the PS2 version
      * (XBOX_WEATHER=ps2, or Weather in the .ini through the launcher above);
      * unset, the original game (see weather.h). */
     weather_init();
+    /* In-room multiplayer (XBOX_NET, see netplay/np_net.h): off by default,
+     * and then recomp_lookup_manual() hands out none of its hooks. */
+    np_net_init();
     /* HD textures (XBOX_HD_TEXTURES, or HdTextures + HdTexturesPath
      * in the .ini through the launcher above). Off by default: the translator
      * never looks at the index. The index the game carries is a resource. */
@@ -1671,6 +1797,7 @@ static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
  * ------------------------------------------------------------------ */
 extern volatile unsigned g_last_loc;
 
+#ifdef _WIN32
 static LONG WINAPI recomp_crash_filter(EXCEPTION_POINTERS *ep)
 {
     extern void d3d8_test_display_hz_restore(void);   /* d3d8_sync.h: test mode, no-op if unused */
@@ -1741,12 +1868,54 @@ static LONG WINAPI recomp_crash_filter(EXCEPTION_POINTERS *ep)
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
-int main(int argc, char **argv)
+#endif /* _WIN32 */
+
+static int ot_main(int argc, char **argv)
 {
+#ifndef _WIN32
+    ot_set_args(argc, argv);    /* the command line, the executable's folder */
+    ot_host_init();             /* the Switch's file systems, controllers */
+#endif
     crashreport_install();      /* XBOX_CRASH_REPORT=0: nothing */
+#ifdef _WIN32
     SetUnhandledExceptionFilter(recomp_crash_filter);
+#endif
 
     (void)argc;
     (void)argv;
+#ifdef __SWITCH__
+    {
+        int rc = WinMain(GetModuleHandle(NULL), NULL, GetCommandLineA(), SW_SHOW);
+        printf("The game returned %d\n", rc);
+        return rc;
+    }
+#else
     return WinMain(GetModuleHandle(NULL), NULL, GetCommandLineA(), SW_SHOW);
+#endif
+}
+
+#ifdef XBOX_GUEST_REGS_IN_CPU
+/* The guest registers are CPU registers here (xbox_guest_regs.h): start them
+ * at 0, as the __thread copies did, and give the C runtime its own back. */
+struct ot_main_args { int argc; char **argv; };
+static void *ot_main_entry(void *p)
+{
+    struct ot_main_args *a = (struct ot_main_args *)p;
+    return (void *)(intptr_t)ot_main(a->argc, a->argv);
+}
+#endif
+
+#if defined(__ANDROID__)
+/* SDLActivity calls SDL_main, from the app's shared library. */
+#include <SDL_main.h>
+#endif
+
+int main(int argc, char **argv)
+{
+#ifdef XBOX_GUEST_REGS_IN_CPU
+    struct ot_main_args a = { argc, argv };
+    return (int)(intptr_t)xbox_guest_regs_call(ot_main_entry, &a);
+#else
+    return ot_main(argc, argv);
+#endif
 }

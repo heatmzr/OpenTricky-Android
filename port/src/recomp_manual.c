@@ -35,6 +35,7 @@
 #include "fps_cap.h"
 #include "aspect.h"
 #include "drawdist.h"
+#include "distfog.h"            /* fork (perf) */
 #include "hud_anchor.h"
 #include "fullfade.h"
 #include "ps2legend.h"
@@ -43,15 +44,20 @@
 #include "chantfix.h"
 #include "riderlod.h"
 #include "shadowvb.h"
-#include "rider_solid.h"
 #include "weather.h"
+#include "netplay/np_net.h"
+#include "tvthin.h"
+#include "rider_solid.h"
+#include "alttracks.h"
 #include "../../xboxrecomp/src/kernel/xbox_perf.h"
 extern void (*perf_lookup(unsigned int xbox_va))(void);
 extern void (*frame_clock_lookup(unsigned int xbox_va))(void);
 
 /* Per-thread SSE / MMX register files (see recomp_types.h). */
+#ifndef XBOX_GUEST_REGS_IN_CPU /* else fields of xbox_gtls: xbox_guest_regs.h */
 __thread recomp_xmm_t g_xmm[8];
 __thread uint64_t g_mm[8];
+#endif
 
 
 
@@ -78,7 +84,9 @@ typedef void (*recomp_func_t)(void);
 
 /* ── Register state (defined in xbox_memory_layout.c) ──────── */
 
+#ifndef XBOX_GUEST_REGS_IN_CPU /* else CPU registers: xbox_guest_regs.h */
 extern __thread uint32_t g_eax;
+#endif
 extern ptrdiff_t g_xbox_mem_offset;
 
 /* ── Manual function overrides ─────────────────────────────── */
@@ -220,6 +228,13 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         if (fn) return fn;
     }
 
+    /* fork (perf): distance fog (XBOX_DIST_FOG, see distfog.h). Off: none
+     * is handed out. */
+    {
+        recomp_func_t fn = distfog_lookup(xbox_va);
+        if (fn) return fn;
+    }
+
     /* Mesh parts drawn after their constant block was rewritten
      * (XBOX_PUMPLAG, diagnostic; see pumplag.h). Off: none is handed out. */
     {
@@ -279,9 +294,24 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 
     /* A rider behind a see-through surface: the solid texels of their parts
      * are drawn with the opaque ones, added once a view's list is sorted
-     * (XBOX_FIX_RIDERSOLID, default 1; see rider_solid.h). */
+     * (XBOX_FIX_RIDERSOLID, default 1; see rider_solid.h). From upstream 0.1.9. */
     {
         recomp_func_t fn = rider_solid_lookup(xbox_va);
+        if (fn) return fn;
+    }
+
+    /* TV-only race-tick savings (OT_TV_CRT / OT_TV_THIN, see tvthin.h). Off by
+     * default: none is handed out, and the direct calls the regen pass routes
+     * to them pass straight through to the original. */
+    {
+        recomp_func_t fn = tvthin_lookup(xbox_va);
+        if (fn) return fn;
+    }
+
+    /* In-room multiplayer (XBOX_NET, see netplay/np_net.h): rider command,
+     * level load and roster hooks. Off by default: none is handed out. */
+    if (g_np_net_on) {
+        recomp_func_t fn = np_net_lookup(xbox_va);
         if (fn) return fn;
     }
 
@@ -298,6 +328,18 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
      * (frame_clock.h). Off (XBOX_FRAME_CLOCK=0): none is handed out. */
     {
         recomp_func_t fn = frame_clock_lookup(xbox_va);
+        if (fn) return fn;
+    }
+
+    /* Track pack lifts (XBOX_ALTTRACKS_LIFTRIDE=1, alttracks.h): the race tick
+     * 0x0AD4A0 (lift to lift; it then calls whichever of the hooks below would
+     * have taken it) and the venue screen's Build / pick (the lift picker).
+     * Off by default: none is handed out. */
+    {
+        recomp_func_t next = 0, fn;
+        if (xbox_va == 0x000AD4A0u && g_perf_on) next = perf_lookup(xbox_va);
+        if (xbox_va == 0x000AD4A0u && !next && g_fps_cap_on) next = fps_cap_lookup(xbox_va);
+        fn = alttracks_lookup(xbox_va, next);
         if (fn) return fn;
     }
 
@@ -332,8 +374,15 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
  * XBOX_FIX_ICALL_CACHE=0: no cache (the old lookup on every call). Off until
  * the title starts (recomp_icall_cache_start), so nothing resolved during
  * start-up, before the hook flags are set, can stay cached. */
+#ifdef XBOX_GUEST_REGS_IN_CPU
+/* Called by guest code only, so x26 holds this thread's xbox_gtls: one load
+ * instead of a call for the thread pointer on every indirect call. */
+#define ICALL_CACHE_SIZE XBOX_GTLS_ICALL_N
+#define t_icall_cache (g_xbox_gtls->icall)
+#else
 #define ICALL_CACHE_SIZE 2048u
 static __thread struct { uint32_t va; recomp_func_t fn; } t_icall_cache[ICALL_CACHE_SIZE];
+#endif
 static int g_icall_cache_on;            /* 0 until recomp_icall_cache_start() */
 
 /* Called by main just before the title's entry point: every hook decision

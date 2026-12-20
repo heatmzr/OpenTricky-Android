@@ -92,6 +92,16 @@ static inline uint64_t muldiv64(uint64_t a, uint32_t b, uint32_t c) {
     /* For our use case (timer math), overflow is unlikely */
     return (uint64_t)(((double)a * b) / c);
 }
+#elif !defined(__SIZEOF_INT128__)
+/* 32-bit hosts (armeabi-v7a, the Chromecast GTV): no __int128. a*b is at most
+ * 96 bits: split it into 32-bit digits and divide digit by digit (exact). */
+static inline uint64_t muldiv64(uint64_t a, uint32_t b, uint32_t c) {
+    uint64_t lo = (a & 0xFFFFFFFFu) * b;            /* < 2^64 */
+    uint64_t mid = (a >> 32) * b + (lo >> 32);      /* the top 64 of 96 bits */
+    uint64_t qh = mid / c, r = mid % c;             /* r < c < 2^32 */
+    uint64_t ql = ((r << 32) | (lo & 0xFFFFFFFFu)) / c;
+    return (qh << 32) + ql;
+}
 #else
 static inline uint64_t muldiv64(uint64_t a, uint32_t b, uint32_t c) {
     return (uint64_t)(((unsigned __int128)a * b) / c);

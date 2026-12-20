@@ -169,6 +169,13 @@ typedef void (*pgraph_pass_phase_fn)(int old_phase, int new_phase, uint32_t tag)
 void pgraph_d3d11_set_pass_phase_callback(pgraph_pass_phase_fn fn);
 int  pgraph_d3d11_pass_phase(void);
 
+/* Image end (fork, hook of an optional module): called on the pump thread at each
+ * presented image, after the title's last draw of that image and before the
+ * present, so what it draws on the default render target lies over the HUD
+ * and the menus. NULL (the default) = nothing called. */
+typedef void (*pgraph_image_end_fn)(void);
+void pgraph_d3d11_set_image_end_callback(pgraph_image_end_fn fn);
+
 /* Race HUD in its own proportions (the title side is
  * port/src/hud_anchor.c, which groups the HUD into elements and picks an
  * anchor for each). With the pass markers on, the title writes two HUD tags
@@ -192,6 +199,10 @@ void pgraph_d3d11_set_hud_scale(float kx, float ky);
  * its 2D as in a wide image on a 16:9 screen (pgraph_d3d11_set_box169).
  * k = (16/9) / screen shape; 0 (default) = off, nothing changes. */
 #define PGRAPH_BOX_TAG_MAGIC   0x4857u
+/* 5 = wide menus (Menus=Wide): the record that follows covers the whole
+ * screen: untextured as drawn, a picture at 4:3 about the centre, an HD
+ * "menuwide" picture at its own shape (nv2a_hdtex.h hdtex_job_wide). */
+#define PGRAPH_BOX_TAG_FULL    5u
 
 /* Panels edge to edge (fork; the title side is port/src/hud_anchor.c,
  * "Panels edge to edge"). Two tags before the records of a panel's end

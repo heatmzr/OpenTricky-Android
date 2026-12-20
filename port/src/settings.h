@@ -103,7 +103,7 @@ enum {
     S_LIGHTMAP_SMOOTH, S_LOOK_LIKE_XBOX,
     /* AUDIO */
     S_SPEAKERS, S_AUDIO_DELAY, S_LAUNCHER_MUSIC, S_LAUNCHER_SOUNDS,
-    /* CONTROLS */
+    /* CONTROLS (and S_PS_CONTROLLERS below) */
     S_BUTTON_STYLE,
     S_KEY_FIRST,
     S_PAD_FIRST = S_KEY_FIRST + SETTINGS_KEY_CONTROLS,
@@ -115,8 +115,19 @@ enum {
     /* hidden */
     S_SMOOTH_MOTION, S_HD_TEXTURES_MENUS, S_FIX_CULL_WINDING, S_FIX_OCCLUSION,
     S_FIX_TEX_PASSTHROUGH, S_FIX_GAMMA, S_FIX_KICKWAIT, S_TC_GHOST_OPACITY,
-    /* hidden, the last one so that no other id moves */
+    /* CONTROLS, added last so that no other id moves (a tab shows its
+     * settings in the order of their ids, the file writes each section's
+     * keys together) */
     S_PS_CONTROLLERS,
+    S_STAGED_SHOTS,                     /* DISPLAY: staged shots wide (aspect_set_staged) */
+    S_ALT_TRACKS,                       /* hidden: alternate tracks (alttracks.h) */
+    S_ALT_TRACKS_LIFT,                  /* hidden: track pack, the lift the run starts from (alttracks.h) */
+    S_ALT_TRACKS_LIFTRIDE,              /* hidden: track pack, lift to lift at the bottom stations (alttracks.h) */
+    S_VIDEOS,                           /* DISPLAY: movies without the game's black border (d3d8_video_fit.h) */
+    S_CINEMA_BARS,                      /* DISPLAY: race intro letterbox: original or full screen (aspect_set_cinema) */
+    S_MENU_ZOOMOUT,                     /* DISPLAY: Menus=Wide 3D view angle x k (aspect_set_menu_zoomout) */
+    S_MENU_2D_SIZE,                     /* DISPLAY: Menus=Wide 2D size, percent (aspect_set_menu_2d) */
+    S_LOADING_BARS,                     /* DISPLAY: Menus=Wide loading screen bars to the edges (aspect_set_loading_bars) */
     SETTINGS_COUNT
 };
 

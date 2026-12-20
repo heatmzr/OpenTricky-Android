@@ -61,6 +61,9 @@ unsigned d3d8_ShotBurstCount(void);
 void d3d8_SetShotInfoHook(void (*fn)(char *buf, size_t n));
 void d3d8_SetPngEncoder(void *(*fn)(const unsigned char *rgb, unsigned w, unsigned h, size_t *len));
 
+#ifdef _WIN32
+/* Screenshots (F12, with their .txt of settings): Windows only. Linux, the
+ * Switch and the Quest keep the F11 key alone. */
 #define APP_GLOBAL  0x001E3C7Cu
 #define TRACK_ID    0x001DEC90u     /* the race's track */
 
@@ -355,14 +358,20 @@ static int take_screenshot(unsigned n)
     return 1;
 }
 
+#else
+static BOOL s_ini_run;
+static char s_test_ini[MAX_PATH];
+#endif
 
 static int on_key(HWND h, UINT vk)
 {
     (void)h;
+#ifdef _WIN32
     if (vk == VK_F12) {
         take_screenshot(GetKeyState(VK_SHIFT) < 0 ? d3d8_ShotBurstCount() : 1);
         return 1;
     }
+#endif
     if (vk == VK_F11) { d3d8_HostSetFullscreen(!d3d8_HostIsFullscreen()); return 1; }
     return 0;
 }
@@ -379,8 +388,10 @@ void hostui_install(LauncherConfig *cfg, BOOL persist_changes)
     (void)cfg;
     s_ini_run = persist_changes;
     d3d8_SetHostUiHooks(&hooks);
+#ifdef _WIN32
     d3d8_SetShotInfoHook(shot_info);
     d3d8_SetPngEncoder(shot_png);
+#endif
 }
 
 void hostui_test_ini(const char *ini)

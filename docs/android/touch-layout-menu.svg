@@ -1,0 +1,28 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2340 1080' width='1170' height='540' font-family='sans-serif'>
+<rect width='2340' height='1080' fill='#5d7896'/>
+<rect width='2340' height='540' fill='#e8f0f8' y='540'/>
+<circle cx='324' cy='734' r='173' fill='#111' fill-opacity='0.4' stroke='#fff' stroke-width='4' stroke-opacity='0.5'/>
+<text x='324' y='734' font-size='242' fill='#fff' text-anchor='middle' dominant-baseline='middle'>&#x271A;</text>
+<circle cx='2048' cy='886' r='76' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2048' y='886' font-size='76' fill='#7da8ff' text-anchor='middle' dominant-baseline='central'>&#x2715;</text>
+<circle cx='2200' cy='734' r='76' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2200' y='734' font-size='76' fill='#ff6173' text-anchor='middle' dominant-baseline='central'>&#x25CB;</text>
+<circle cx='1897' cy='734' r='76' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='1897' y='734' font-size='76' fill='#ff8fd1' text-anchor='middle' dominant-baseline='central'>&#x25A1;</text>
+<circle cx='2048' cy='583' r='76' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2048' y='583' font-size='76' fill='#33d99e' text-anchor='middle' dominant-baseline='central'>&#x25B3;</text>
+<circle cx='130' cy='346' r='65' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='130' y='346' font-size='39' fill='#fff' text-anchor='middle' dominant-baseline='central'>L1</text>
+<circle cx='2210' cy='346' r='65' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2210' y='346' font-size='39' fill='#fff' text-anchor='middle' dominant-baseline='central'>R1</text>
+<circle cx='130' cy='173' r='65' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='130' y='173' font-size='39' fill='#fff' text-anchor='middle' dominant-baseline='central'>L2</text>
+<circle cx='2210' cy='173' r='65' fill='#111' fill-opacity='0.45' stroke='#fff' stroke-width='4' stroke-opacity='0.6'/>
+<text x='2210' y='173' font-size='39' fill='#fff' text-anchor='middle' dominant-baseline='central'>R2</text>
+<rect x='2138' y='476' width='146' height='63' rx='32' fill='#111' fill-opacity='0.5'/>
+<text x='2210' y='508' font-size='27' fill='#fff' text-anchor='middle' dominant-baseline='middle'>START</text>
+<rect x='57' y='476' width='146' height='63' rx='32' fill='#111' fill-opacity='0.5'/>
+<text x='130' y='508' font-size='27' fill='#fff' text-anchor='middle' dominant-baseline='middle'>SELECT</text>
+<rect x='300' y='51' width='91' height='49' rx='25' fill='#111' fill-opacity='0.5'/>
+<text x='346' y='76' font-size='21' fill='#fff' text-anchor='middle' dominant-baseline='middle'>EDIT</text>
+</svg>

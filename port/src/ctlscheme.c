@@ -138,6 +138,21 @@ static int same_tokens(const char *a, const char *b)
     }
 }
 
+static int stick_tricks(void)
+{
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("XBOX_CTL_STICK_TRICKS");
+#if defined(__ANDROID__)
+        v = !(e && e[0] == '0');
+#else
+        v = e && e[0] == '1';
+#endif
+        if (v) fprintf(stderr, "[CTLSCHEME] spins and flips: D-pad or left stick (XBOX_CTL_STICK_TRICKS)\n");
+    }
+    return v;
+}
+
 /* New "pressed" / "observed" text for one entry, or NULL to keep it. */
 static void entry_rule(int map, int section, int index, const char *name, const char *pressed,
                        char *np, const char **pp, const char **po, size_t n, int *missed)
@@ -155,6 +170,22 @@ static void entry_rule(int map, int section, int index, const char *name, const 
     if (section == SEC_BOOL && !_stricmp(name, "RandomGrab")) {
         *po = SHOULDER_MASK;                            /* never active; observes the grabs' buttons */
         return;
+    }
+    /* Stick tricks (XBOX_CTL_STICK_TRICKS, on by default on Android): Touch
+     * controllers have no D-pad. Spin and Flip keep the Xbox file's D-pad OR
+     * left stick (the PS2 layout puts them on the D-pad alone: no flip or spin
+     * at all on Quest), and prewinding takes the stick too, as the disc's
+     * second configuration (btnmap1.dat) does; config 1 prewinds with the
+     * D-pad alone and turns with the stick while crouched.
+     * The stick also keeps turning while crouched (PrewindTurn, half rate as
+     * the game clamps it): without it, holding jump on the ground froze the
+     * rider's heading until take-off (see
+     * docs/re/notes/crouch-steer.md). */
+    if (section == SEC_ANALOG && stick_tricks()) {
+        if (!_stricmp(name, "Spin") || !_stricmp(name, "Flip")) return;
+        if (!_stricmp(name, "PrewindSpin")) { *pp = "ANALOG_PAD_X | ANALOG_JOY_L_X"; return; }
+        if (!_stricmp(name, "PrewindFlip")) { *pp = "ANALOG_PAD_Y | ANALOG_JOY_L_Y"; return; }
+        if (!_stricmp(name, "PrewindTurn")) { *pp = "ANALOG_JOY_L_X"; return; }
     }
     for (r = 0; r < N_RULES; r++) {
         const Rule *u = &k_rules[r];

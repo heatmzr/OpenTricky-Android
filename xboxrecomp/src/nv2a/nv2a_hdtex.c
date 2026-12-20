@@ -7,7 +7,12 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "platform/xbox_winnt.h"
+#include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +35,7 @@ typedef struct {
     uint8_t  font;              /* a font rebuilt glyph by glyph (glyph lines) */
     uint8_t  soft;              /* a font: edge softening (fontsoft line), in passes at x2 */
     uint8_t  shipped;           /* a file of the HD HUD the game ships (g_hud_dir, below) */
+    float    wide;              /* "menuwide:<aspect>": a full-screen picture drawn at that shape, else 0 */
     const char *file;
 } HdEnt;
 
@@ -74,6 +80,7 @@ void hdtex_set_frame_gate(int on) { g_frame_gate = on ? 1 << HDTEX_GATE_HUD : -1
 void hdtex_frame_gate(unsigned bits) { if (g_frame_gate >= 0) g_frame_gate = (int)(bits & 3u); }
 int hdtex_gate_now(int kind) { return g_frame_gate < 0 || (g_frame_gate >> kind & 1); }
 static uint64_t g_budget;
+static uint32_t g_maxdim;       /* XBOX_HD_TEXTURES_MAXDIM: textures at most this wide/high (0: as the pack) */
 
 /* Statistics, for the [HDTEX] lines (pump thread, except the worker times). */
 static unsigned g_hits, g_misses, g_fail, g_evicted, g_evicted_budget, g_cancelled;
@@ -99,6 +106,62 @@ static double now_ms(void)
     QueryPerformanceCounter(&t);
     return (double)t.QuadPart * 1000.0 / (double)f.QuadPart;
 }
+
+#ifdef _WIN32
+/* Tests only (off unless set): XBOX_HD_SHOT_ON=<key>[:<ms>[:<n>]] with
+ * XBOX_ALTTRACKS_SHOTS=<path prefix>. When that replacement is first used,
+ * n screenshots (default 6) are taken <ms> apart (default 500), the first
+ * <ms> after the hit: "<prefix>hd_<key>_<i>.png". Whatever the boot timing,
+ * a run that reaches the texture shows how it is drawn. */
+void d3d8_RequestScreenshot(const wchar_t *path);
+int  d3d8_ScreenshotPending(void);
+static int g_shot_state = -1;              /* -1 unread, 0 armed, 1 fired or off */
+static unsigned long long g_shot_key;
+static int g_shot_ms = 500, g_shot_n = 6;
+
+static DWORD WINAPI hd_shot_thread(LPVOID arg)
+{
+    const char *pre = getenv("XBOX_ALTTRACKS_SHOTS");
+    int i;
+    (void)arg;
+    for (i = 0; i < g_shot_n; i++) {
+        wchar_t path[MAX_PATH];
+        Sleep((DWORD)g_shot_ms);
+        while (d3d8_ScreenshotPending()) Sleep(10);
+        _snwprintf(path, MAX_PATH, L"%hshd_%016llx_%d.png", pre, g_shot_key, i);
+        path[MAX_PATH - 1] = 0;
+        d3d8_RequestScreenshot(path);
+    }
+    return 0;
+}
+
+static void hd_shot_check(uint64_t key)
+{
+    if (g_shot_state < 0) {
+        const char *v = getenv("XBOX_HD_SHOT_ON"), *pre = getenv("XBOX_ALTTRACKS_SHOTS");
+        char *end;
+        g_shot_state = 1;
+        if (v && v[0] && pre && pre[0]) {
+            g_shot_key = strtoull(v, &end, 16);
+            if (end != v) {
+                if (*end == ':') g_shot_ms = atoi(end + 1);
+                if (*end == ':' && (end = strchr(end + 1, ':')) != NULL) g_shot_n = atoi(end + 1);
+                if (g_shot_ms < 0 || g_shot_ms > 60000) g_shot_ms = 500;
+                if (g_shot_n < 1 || g_shot_n > 50) g_shot_n = 6;
+                g_shot_state = 0;
+                fprintf(stderr, "[HDTEX] test shots armed: %016llx, %d shots %d ms apart\n",
+                        g_shot_key, g_shot_n, g_shot_ms);
+            }
+        }
+    }
+    if (g_shot_state == 0 && key == g_shot_key) {
+        HANDLE h;
+        g_shot_state = 1;
+        fprintf(stderr, "[HDTEX] test shots: %016llx used, taking %d\n", g_shot_key, g_shot_n);
+        if ((h = CreateThread(NULL, 0, hd_shot_thread, NULL, 0, NULL)) != NULL) CloseHandle(h);
+    }
+}
+#endif
 
 static uint64_t fnv64(const uint8_t *p, uint32_t n)
 {
@@ -193,7 +256,11 @@ static int add_ent(const HdEnt *e)
     return 1;
 }
 
-/* Parse "<key> <w>x<h> <factors> <3d|menu|hud> <file>" lines in place; '#' = comment.
+/* Wide menus (hdtex_set_menuwide): the "menuwide" lines are read. */
+static int g_menuwide;
+void hdtex_set_menuwide(int on) { g_menuwide = on != 0; }
+
+/* Parse "<key> <w>x<h> <factors> <3d|menu|menuwide:<aspect>|hud> <file>" lines in place; '#' = comment.
  * Without a pack (the shipped HD HUD alone), the glyph and fontsoft lines only. */
 static void parse_index(char *text)
 {
@@ -202,7 +269,7 @@ static void parse_index(char *text)
     for (; line && *line; line = next) {
         unsigned long long k;
         unsigned w, h;
-        char fac[16], cat[8];
+        char fac[16], cat[24];
         int used = 0;
         HdEnt e;
         next = strchr(line, '\n');
@@ -235,7 +302,7 @@ static void parse_index(char *text)
             g_nglyph++;
             continue;
         }
-        if (sscanf(line, "%llx %ux%u %15s %7s %n", &k, &w, &h, fac, cat, &used) != 5 || !used ||
+        if (sscanf(line, "%llx %ux%u %15s %23s %n", &k, &w, &h, fac, cat, &used) != 5 || !used ||
             w == 0 || h == 0 || w > 4096 || h > 4096 || !parse_factors(fac, &e.kr, &e.ka)) {
             skipped++;
             continue;
@@ -254,6 +321,15 @@ static void parse_index(char *text)
         e.font = strcmp(cat, "font") == 0;
         e.soft = 0;
         e.shipped = 0;
+        e.wide = 0.0f;
+        if (!strncmp(cat, "menuwide:", 9)) {
+            /* a full-screen menu picture redrawn wider (docs/WIDE-MENUS.md):
+             * only with the wide menus, which draw it at its own shape */
+            double a = atof(cat + 9);
+            if (!(a >= 1.0 && a <= 5.0)) { skipped++; continue; }
+            if (!g_menuwide) continue;
+            e.wide = (float)a;
+        }
         if (!g_pack) continue;
         if (e.menu && !g_menus) continue;
         if ((e.hud || e.font) && (!g_hud || g_hud_dir[0])) continue;   /* the shipped HUD has them */
@@ -425,6 +501,7 @@ int hdtex_on(void)
     v = getenv("XBOX_HD_TEXTURES_MB");
     g_budget = (uint64_t)((v && atoi(v) >= 64) ? atoi(v) : 1024) << 20;
     v = getenv("XBOX_HD_TEXTURES_SYNC");   g_sync = v && v[0] == '1';
+    v = getenv("XBOX_HD_TEXTURES_MAXDIM"); g_maxdim = (v && atoi(v) >= 64) ? (uint32_t)atoi(v) : 0;
 
     v = getenv("XBOX_HD_TEXTURES_INDEX");
     if (v && v[0]) {
@@ -464,13 +541,15 @@ int hdtex_on(void)
     }
     finish_index();
     if (!g_sync && !start_workers()) g_sync = 1;
+    char maxdim_txt[24];
+    snprintf(maxdim_txt, sizeof maxdim_txt, "at most %u", (unsigned)g_maxdim);
     if (g_pack)
         fprintf(stderr, "[HDTEX] on: %d textures listed (index %s, menus %s, hud %s%s x%d, %d glyphs), pack %s, "
-                        "budget %u MB, %s\n",
+                        "budget %u MB, size %s, %s\n",
                 pack_entries, from, g_menus ? "on" : "off",
                 g_hud_dir[0] ? "shipped" : g_hud ? "on" : "off", g_hud_only ? " only" : "",
                 g_hud_half ? 2 : 4, g_nglyph, g_dir,
-                (unsigned)(g_budget >> 20),
+                (unsigned)(g_budget >> 20), g_maxdim ? maxdim_txt : "as the pack",
                 g_sync ? "loaded at first use (synchronous)" : "loaded by worker threads");
     if (g_hud_dir[0])
         fprintf(stderr, "[HDTEX] HD HUD: %d of %d files from %s (%d textures, x2)%s\n",
@@ -793,8 +872,19 @@ static IDirect3DTexture8 *build(const HdEnt *e, const uint8_t *orig, uint32_t ow
         /* XBOX_HD_HUD_SCALE=2: start at the box-filtered half (level 1); the shipped HUD is at x2 already. */
         if (SUCCEEDED(d3d8_CreateTextureFromLevels(W > 1 ? W / 2 : 1, H > 1 ? H / 2 : 1, levels - 1, bits + 1, &tex)) && tex)
             *gpu_bytes = (uint32_t)(total - (size_t)W * H * 4);
-    } else if (SUCCEEDED(d3d8_CreateTextureFromLevels(W, H, levels, bits, &tex)) && tex)
-        *gpu_bytes = (uint32_t)total;
+    } else {
+        /* XBOX_HD_TEXTURES_MAXDIM (phones, tablets): start at the first level
+         * that fits, so a 1024 texture takes the memory of a 512 one. The
+         * levels under it are the same, so the far look doesn't change. */
+        uint32_t s = 0;
+        size_t skipped = 0;
+        while (g_maxdim && s + 1 < levels && ((W >> s) > g_maxdim || (H >> s) > g_maxdim)) {
+            skipped += (size_t)(W >> s ? W >> s : 1) * (H >> s ? H >> s : 1) * 4;
+            s++;
+        }
+        if (SUCCEEDED(d3d8_CreateTextureFromLevels(W >> s ? W >> s : 1, H >> s ? H >> s : 1, levels - s, bits + s, &tex)) && tex)
+            *gpu_bytes = (uint32_t)(total - skipped);
+    }
 done:
     free(pix);
     free(file);
@@ -864,11 +954,19 @@ static DWORD WINAPI worker(LPVOID arg)
 
 static int start_workers(void)
 {
-    SYSTEM_INFO si;
     int i, n;
     const char *v = getenv("XBOX_HD_TEXTURES_THREADS");
+#ifdef _WIN32
+    SYSTEM_INFO si;
     GetSystemInfo(&si);
     n = v && atoi(v) > 0 ? atoi(v) : (int)si.dwNumberOfProcessors / 4;   /* the game and the pump keep theirs */
+#else
+    long ncpu = 4;
+#if defined(_SC_NPROCESSORS_ONLN) && !defined(__SWITCH__)
+    ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+    n = v && atoi(v) > 0 ? atoi(v) : (int)ncpu / 4;
+#endif
     if (n < 1) n = 1;
     if (n > 8) n = 8;
     InitializeCriticalSection(&g_qlock);
@@ -943,6 +1041,11 @@ HdJob *hdtex_request(const uint8_t *level0, uint32_t n0, uint32_t w, uint32_t h,
     return j;
 }
 
+float hdtex_job_wide(const HdJob *j)
+{
+    return j && j->e ? j->e->wide : 0.0f;
+}
+
 int hdtex_collect(HdJob *j, IDirect3DTexture8 **tex, uint32_t *gpu_bytes)
 {
     double wait;
@@ -969,6 +1072,9 @@ int hdtex_collect(HdJob *j, IDirect3DTexture8 **tex, uint32_t *gpu_bytes)
         if (g_log)
             fprintf(stderr, "[HDTEX] hit %016llx %ux%u -> %s (%.1f ms work, %.1f ms until used, %u KB)\n",
                     (unsigned long long)j->e->key, j->e->w, j->e->h, j->e->file, j->ms, wait, *gpu_bytes >> 10);
+#ifdef _WIN32
+        hd_shot_check(j->e->key);
+#endif
         if (g_log || g_hits % 100 == 1)
             fprintf(stderr, "[HDTEX] %u loaded (%.0f MB made, %.0f MB alive, %.0f MB most), %u misses, %u failed, "
                             "%u dropped (%u over budget), %u cancelled; work %.1f ms mean, %.1f ms max, %.0f ms total; "

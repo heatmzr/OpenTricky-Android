@@ -55,5 +55,11 @@ int xa2_queued(void);
 #define XA2_QUEUE_MAX 20
 int xa2_target_queued(void);
 
+/* SDL backend: if set, called on the device thread with each finished block
+ * of interleaved 16-bit samples (frames x channels) just before it is played,
+ * to change it in place. NULL (the default) in every build but the Android
+ * phone's, which balances the game against a music app (ot_audio_mix.c). */
+extern void (*xa2_output_hook)(int16_t *samples, int frames, int channels);
+
 
 #endif /* APU_XAUDIO2_H */

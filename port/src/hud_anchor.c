@@ -20,9 +20,11 @@ void pgraph_d3d11_set_hud_scale(float kx, float ky);   /* nv2a_pgraph_d3d11.h */
 void pgraph_d3d11_set_box(float k);                    /* nv2a_pgraph_d3d11.h */
 void d3d8_SetPresentBoxShape(double shape);           /* d3d8_xbox.h */
 extern int g_aspect_menus43;                          /* aspect.h */
+extern int g_aspect_menus_wide, g_aspect_staged_wide;  /* aspect.h */
 void pgraph_d3d11_set_box_race2d(float k2d);           /* nv2a_pgraph_d3d11.h */
 void pgraph_d3d11_set_box_frame(float kboxed);          /* nv2a_pgraph_d3d11.h */
 void pgraph_d3d11_set_box169(float k169);              /* nv2a_pgraph_d3d11.h */
+void hdtex_set_menuwide(int on);                       /* nv2a_hdtex.h */
 void sub_000D2D80(void);    /* finish banner overlay, vtable 0x19C600 [1] (thiscall, ret) */
 
 #define GFX_GLOBAL      0x001BA7A0u     /* the GfxContext (RenderFrame's this) */
@@ -54,6 +56,7 @@ static int   s_gauge = 1;           /* XBOX_FIX_HUD_GAUGE=0: the Tricky gauge's 
 static int   s_banner_watch;        /* the 0xD2D80 hook looks at what the banner draws */
 static int   s_panel_log;           /* XBOX_PANEL_LOG=1 (diagnostic) */
 static int   s_panel_backing = 1;   /* XBOX_FIX_PANEL_BACKING=0: a backing inset from one end keeps that side (tests) */
+static float s_zone = 1.0f;         /* XBOX_HUD_ZONE: the share of the screen's width the race HUD keeps to (1 = all of it) */
 
 static const char *const k_mode_name[HUD_SHAPE_COUNT] = { "Proportional", "Xbox" };
 static const int k_size[HUD_SIZE_COUNT] = { 100, 90, 85, 80, 70 };
@@ -104,6 +107,14 @@ void hud_anchor_set(double shape, int mode, int size)
     s_slide = !(e && e[0] == '0');
     s_side = s_slide && !(e && e[0] == '2');
     if (!(shape > 1.0)) shape = 4.0 / 3.0;
+    e = getenv("XBOX_HUD_ZONE");      /* 16:9, 2.0 ...: the race HUD's anchors kept to that centred shape */
+    {
+        double z = 0.0; unsigned zw, zh;
+        if (e && sscanf(e, "%u:%u", &zw, &zh) == 2 && zh) z = (double)zw / zh;
+        else if (e) z = atof(e);
+        s_zone = z > 1.0 && shape > z + 0.005 ? (float)(z / shape) : 1.0f;
+        if (s_zone < 1.0f) printf("HUD:        kept to the centred %.2f:1 (%.0f%% of the width)\n", z, s_zone * 100.0);
+    }
     ky = (float)s_size / 100.0f;
     kx = shape > 4.0 / 3.0 + 0.005 ? (float)((4.0 / 3.0) / shape) * ky : ky;
     g_hud_anchor_on = s_mode == HUD_SHAPE_PROPORTIONAL && (kx < 0.999f || ky < 0.999f);
@@ -111,7 +122,9 @@ void hud_anchor_set(double shape, int mode, int size)
     e = getenv("XBOX_WIDE_MENUS");
     {   /* menus at 4:3 (aspect_set_menus): the menus whole at 4:3 from 16:9 up */
         /* the 4:3 frame needs the title's 4:3 x-scale out of a race (aspect.c) */
-        int m43 = g_aspect_menus43 && g_aspect_hook_on;
+        /* the wide menus too: their loading screens and videos (no frame
+         * tag) in a centred 4:3 frame, their own images wide (frame_mode) */
+        int m43 = (g_aspect_menus43 || g_aspect_menus_wide) && g_aspect_hook_on;
         double fr = m43 ? 4.0 / 3.0 : 16.0 / 9.0;
         g_box_on = shape > fr + 0.005 && !(e && e[0] == '0');
         d3d8_SetPresentBoxShape(fr);
@@ -119,6 +132,8 @@ void hud_anchor_set(double shape, int mode, int size)
         pgraph_d3d11_set_box_frame(m43 ? 1.0f : 0.75f);     /* the panels' content in a framed image */
         /* the shots the title stages in a race, wider than 16:9: at 16:9 */
         s_box169 = g_box_on && shape > 16.0 / 9.0 + 0.005;
+        /* the wide menus' pictures of an HD pack ("menuwide" index lines) */
+        hdtex_set_menuwide(g_box_on && g_aspect_menus_wide && g_aspect_hook_on);
         pgraph_d3d11_set_box169(s_box169 ? (float)((16.0 / 9.0) / shape) : 0.0f);
     }
     /* The race's own 2D outside the race HUD (finish banner, pause, end
@@ -142,9 +157,13 @@ void hud_anchor_set(double shape, int mode, int size)
     if (g_panel_on)
         printf("Panels:     edge to edge, their content %s\n",
                g_race2d_on ? "at 4:3 proportions" : "as drawn");
-    if (g_box_on)
+    if (g_box_on && g_aspect_menus_wide && g_aspect_hook_on)
+        printf("Menus:      wide (Hor+), their 2D at 4:3 in the centre, x %.4f\n", (4.0 / 3.0) / shape);
+    else if (g_box_on)
         printf("Menus:      in a centred %s frame, x %.4f\n", g_aspect_menus43 && g_aspect_hook_on ? "4:3" : "16:9",
                (g_aspect_menus43 && g_aspect_hook_on ? 4.0 / 3.0 : 16.0 / 9.0) / shape);
+    if (g_box_on && g_aspect_staged_wide && g_aspect_hook_on)
+        printf("Staged:     wide (Hor+), from the title's eye\n");
     e = getenv("XBOX_HUD_BANNER_SHOTS");
     s_banner_watch = g_race2d_on || s_trlog || s_diag || (e && e[0]);
     if (g_race2d_on)
@@ -173,6 +192,12 @@ static unsigned s_nbuf, s_gen, s_seg;
 
 typedef struct { float x, y, w, h; } View;      /* the player's view, 640x480 pixels */
 static const View k_full = { 0.0f, 0.0f, 640.0f, 480.0f };
+/* XBOX_HUD_ZONE=16:9 on a wider screen: the view's left and right anchors move in
+ * to the centred 16:9 (a curved screen in a headset: the sides stay in sight). */
+static void zone_view(View *v)
+{
+    if (s_zone < 0.999f) { v->x += v->w * (1.0f - s_zone) * 0.5f; v->w *= s_zone; }
+}
 
 #define NTAG 4096u              /* power of two */
 static struct {
@@ -300,6 +325,7 @@ static void hud_call(void (*body)(void), int has_view)
             }
         }
     }
+    zone_view(&vw);
     seg = ++s_seg;
     if (body == sub_000C44E0) {     /* the gauge's block of this call (hud_anchor_gauge) */
         memset(s_gauge_rng, 0, sizeof s_gauge_rng);
@@ -331,6 +357,7 @@ static void hud_call(void (*body)(void), int has_view)
             /* the method: what its inner calls did not mark takes the view
              * of the next marked record */
             View next = k_full;
+            zone_view(&next);
             for (r = e1; r > e0[i]; ) {
                 int h;
                 r -= 0x18u;
@@ -830,14 +857,18 @@ int hud_anchor_image_wide(void)
 }
 
 static int s_frame_wide;            /* this RenderFrame is a race on screen */
+static int s_frame_menuwide;        /* this RenderFrame is a menu shown wide (Menus=Wide) */
 static int s_frame_state = -1;      /* its race state, -1 out of a level */
 
 /* The frame of an image from the race state st: ASPECT_FRAME_*. */
 static int frame_mode(int st)
 {
     int wide = frame_in_race(st), staged = g_box_on && wide && !image_wide(st);
-    return !g_box_on ? ASPECT_FRAME_WIDE : !wide ? ASPECT_FRAME_MENUS :
-           staged && s_box169 ? ASPECT_FRAME_169 : ASPECT_FRAME_WIDE;
+    int horplus = g_aspect_hook_on;     /* the x-scale hook: Hor+ needs it */
+    if (!g_box_on) return ASPECT_FRAME_WIDE;
+    if (!wide) return g_aspect_menus_wide && horplus ? ASPECT_FRAME_HORPLUS : ASPECT_FRAME_MENUS;
+    if (staged && g_aspect_staged_wide && horplus) return ASPECT_FRAME_HORPLUS;
+    return staged && s_box169 ? ASPECT_FRAME_169 : ASPECT_FRAME_WIDE;
 }
 
 /* One frame per render, chosen before any of its projections. The race's
@@ -884,6 +915,7 @@ uint32_t hud_anchor_frame(void)
     int wide, mode;
     s_frame++;
     s_frame_wide = 0;
+    s_frame_menuwide = 0;
     s_frame_state = -1;
     if (!g_box_on && !g_race2d_on) {
         if (g_panel_on) s_frame_state = race_state();   /* 4:3: the panels only */
@@ -903,6 +935,8 @@ uint32_t hud_anchor_frame(void)
         mode = frame_mode(s_frame_state);
     }
     s_frame_wide = wide = frame_in_race(s_frame_state);
+    s_frame_menuwide = !wide && mode == ASPECT_FRAME_HORPLUS;
+    if (mode == ASPECT_FRAME_HORPLUS) wide = 1;     /* shown wide: its 2D tagged as a race's */
     if (g_box_on) aspect_frame(mode);   /* 16:9 or 16:10: the race's 2D only, the image as before */
     if (s_diag) {
         static uint32_t last[5];
@@ -915,7 +949,8 @@ uint32_t hud_anchor_frame(void)
         if (memcmp(cur, last, sizeof cur)) {
             fprintf(stderr, "[HUDDIAG] frame %u state vt %08X level %u race %u race state %u -> %s\n",
                     s_frame, cur[0], cur[1], cur[2], cur[3],
-                    mode == ASPECT_FRAME_169 ? "staged, 16:9 frame" : wide ? "wide" : "menus' frame");
+                    mode == ASPECT_FRAME_169 ? "staged, 16:9 frame" : mode == ASPECT_FRAME_HORPLUS ? "wide, Hor+" :
+                    wide ? "wide" : "menus' frame");
             memcpy(last, cur, sizeof cur);
         }
     }
@@ -1257,11 +1292,39 @@ static void list_drawn(uint32_t base)
     s_buf[b].calls_at_draw = s_buf[b].calls;
 }
 
+/* XBOX_LOADBAR_LOG=1 (diagnostic): while a loading screen is up (a loader
+ * pending, app+8), every record of its list in every 120th frame: object,
+ * vtable, the buffer its world quads draw from (alt: the second, untextured)
+ * and its box there. */
+static void loadbar_log(uint32_t view)
+{
+    static int on = -1, dumps;
+    static unsigned last;
+    uint32_t app = MEM32(0x001E3C7Cu), gfx = MEM32(GFX_GLOBAL), r, end;
+    int n = 0;
+    if (on < 0) { const char *e = getenv("XBOX_LOADBAR_LOG"); on = e && e[0] == '1'; }
+    if (!on || app < 0x1000u || MEM32(app + 8u) < 0x1000u || (s_frame % 120u) != 0u) return;
+    if (last == s_frame || dumps >= 4) return;
+    dumps++;
+    last = s_frame;
+    end = MEM32(view + VIEW_LIST_END);
+    for (r = view + VIEW_LIST; r < end && n < MAX_REC; r += 0x18u, n++) {
+        uint32_t obj = MEM32(r), vt = obj >= 0x1000u ? MEM32(obj) : 0u;
+        int alt = (int16_t)MEM16(r + 0x10u) < 0;
+        Box q = { 1e30f, -1e30f, 1e30f, -1e30f };
+        if (vt == VT_WORLD_QUADS) q = box_from(gfx, obj, vt, alt ? VB_2D_ALT : VB_2D);
+        else if (vt == VT_RACE_QUADS) q = record_box(gfx, obj);
+        fprintf(stderr, "[LOADBAR] frame %u loader vt %08X rec %d obj %08X vt %08X alt %d box %.1f..%.1f x %.1f..%.1f\n",
+                s_frame, MEM32(MEM32(app + 8u)), n, obj, vt, alt, q.x0, q.x1, q.y0, q.y1);
+    }
+}
+
 uint32_t hud_anchor_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
 {
     uint32_t base = view + VIEW_LIST;
     int h;
     *tag_y = 0;
+    loadbar_log(view);
     list_drawn(base);
     h = mark_find(obj, base);
     if (h < 0) {
@@ -1270,7 +1333,17 @@ uint32_t hud_anchor_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
         /* without the 16:9 frame, only the race's own 2D is tagged: out of
          * a race the push buffer stays the title's */
         if (!g_box_on && !(g_race2d_on && s_frame_wide)) return 0;
-        return (HUD_TAG_MAGIC_BOX << 16) | (full_width(obj) ? HUD_BOX_OFF : HUD_BOX_ON);
+        /* a menu shown wide: a full-screen quad is a fade (stretched) or a
+         * picture (at 4:3, or a "menuwide" picture of an HD pack at its own
+         * shape): the translator tells them apart by their texture */
+        if (!full_width(obj)) {
+            /* MenuSize: a wide menu's 2D smaller about the centre, its size
+             * in bits 8-15 (1/256; 0 = as is) */
+            uint32_t sz = s_frame_menuwide && g_aspect_menu_2d < 1.0f ?
+                          (uint32_t)(g_aspect_menu_2d * 256.0f + 0.5f) & 0xFFu : 0u;
+            return (HUD_TAG_MAGIC_BOX << 16) | (sz << 8) | HUD_BOX_ON;
+        }
+        return (HUD_TAG_MAGIC_BOX << 16) | (s_frame_menuwide ? HUD_BOX_FULL : HUD_BOX_OFF);
     }
     if (!g_hud_anchor_on && !g_box_on) return 0;     /* 4:3 at 100 %: marked for the panels only */
     if (!g_hud_anchor_on) return (HUD_TAG_MAGIC_BOX << 16) | HUD_BOX_OFF;     /* race HUD like the Xbox */

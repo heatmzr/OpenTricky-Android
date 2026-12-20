@@ -10,3 +10,7 @@
 0x000AD4A0 perf_hooks.c:hook_tick
 0x000AB610 perf_hooks.c:hook_render fps_cap.c:hook_AB610
 
+
+# SceneRenderer_RenderFrame: the pass tags (XBOX_PASS_TAGS, consulted first)
+# and the distance fog (XBOX_DIST_FOG) -- only one is consulted per run.
+0x00105CE0 pass_tags.c:hook_105CE0 distfog.c:hook_distfog_00105CE0

@@ -18,7 +18,9 @@ enum {
     NV2A_VSH_IN_INT   = 1,   /* int4 (S32K: shorts taken as integers) */
     NV2A_VSH_IN_CMP   = 2,   /* one uint: the packed 11:11:10 normal */
     NV2A_VSH_IN_CONST = 3,   /* no array: the attribute's constant value */
-    NV2A_VSH_IN_W1    = 0x10 /* flag: a 3-component element read as 4; w is 1 */
+    NV2A_VSH_IN_W1    = 0x10, /* flag: a 3-component element read as 4; w is 1 */
+    NV2A_VSH_IN_BGRA  = 0x20  /* flag: a B8G8R8A8 colour (GL: read as RGBA where the
+                                 API has no BGRA arrays, swapped in the shader) */
 };
 
 /* points != 0: the shader also hands the point's centre and half

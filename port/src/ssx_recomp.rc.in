@@ -56,6 +56,26 @@ BTN_P_DDOWN     RCDATA "@SSX_BTNICONS_DRAWN@/ps_dpad_down.png"
 BTN_P_DPAD      RCDATA "@SSX_BTNICONS_DRAWN@/ps_dpad_full.png"
 BTN_P_LSTICK    RCDATA "@SSX_BTNICONS@/T_P4_L_Retro.png"
 BTN_P_RSTICK    RCDATA "@SSX_BTNICONS@/T_P4_R_Retro.png"
+/* Quest Touch controllers (XBOX_BUTTON_ICONS=quest, the VR build): drawn
+ * for this fork (assets/btnicons/drawn/draw_quest.py). */
+BTN_Q_A         RCDATA "@SSX_BTNICONS_DRAWN@/quest_a.png"
+BTN_Q_B         RCDATA "@SSX_BTNICONS_DRAWN@/quest_b.png"
+BTN_Q_X         RCDATA "@SSX_BTNICONS_DRAWN@/quest_x.png"
+BTN_Q_X_MENU    RCDATA "@SSX_BTNICONS_DRAWN@/quest_x_menu.png"
+BTN_Q_Y         RCDATA "@SSX_BTNICONS_DRAWN@/quest_y.png"
+BTN_Q_LG        RCDATA "@SSX_BTNICONS_DRAWN@/quest_lg.png"
+BTN_Q_RG        RCDATA "@SSX_BTNICONS_DRAWN@/quest_rg.png"
+BTN_Q_LT        RCDATA "@SSX_BTNICONS_DRAWN@/quest_lt.png"
+BTN_Q_RT        RCDATA "@SSX_BTNICONS_DRAWN@/quest_rt.png"
+BTN_Q_BACK      RCDATA "@SSX_BTNICONS_DRAWN@/quest_back.png"
+BTN_Q_MENU      RCDATA "@SSX_BTNICONS_DRAWN@/quest_menu.png"
+BTN_Q_DLEFT     RCDATA "@SSX_BTNICONS_DRAWN@/quest_dleft.png"
+BTN_Q_DRIGHT    RCDATA "@SSX_BTNICONS_DRAWN@/quest_dright.png"
+BTN_Q_DUP       RCDATA "@SSX_BTNICONS_DRAWN@/quest_dup.png"
+BTN_Q_DDOWN     RCDATA "@SSX_BTNICONS_DRAWN@/quest_ddown.png"
+BTN_Q_DPAD      RCDATA "@SSX_BTNICONS_DRAWN@/quest_dpad.png"
+BTN_Q_LSTICK    RCDATA "@SSX_BTNICONS_DRAWN@/quest_lstick.png"
+BTN_Q_RSTICK    RCDATA "@SSX_BTNICONS_DRAWN@/quest_rstick.png"
 
 /* The trick tutorial's pads of the modern styles: DualShock 4 and Xbox One
  * drawings (CC0) and their gold markers, see assets/btnicons/pads/make_pads.py

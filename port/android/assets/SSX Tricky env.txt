@@ -1,0 +1,90 @@
+# SSX Tricky env.txt -- settings for the Android phone build, read when the game starts.
+#
+# This file is in the game's folder on the phone:
+#   Android/data/com.opentricky.phone/files/SSX Tricky env.txt
+# One KEY=VALUE per line; a line that starts with # is ignored. A line here
+# wins over the same setting in settings.ini. The game writes what it read at
+# the top of SSX Tricky.log (also in logcat, tag OpenTricky).
+
+# ── Screen ──────────────────────────────────────────────────────────
+# Display rate: 60 (default; each game frame shown once, less battery) or
+# 120 (the game still makes 60 pictures a second).
+OT_PHONE_REFRESH=60
+
+# ── Touch controls (docs/android/TOUCH-CONTROLS.md) ─────────────────
+# auto: hidden while a controller is connected (touch the screen to bring
+# them back; using the controller hides them again). on: always. off: never.
+OT_TOUCH=auto
+# How solid the buttons are, 0.1 .. 1 (the EDIT button at the top changes it).
+#OT_TOUCH_OPACITY=0.5
+# A tap on the phone for each button press. 0: none.
+#OT_TOUCH_HAPTICS=1
+# The game's rumble (landings, crashes) on the phone while you play by
+# touch: 0 (none) .. 1 (full).
+#OT_TOUCH_RUMBLE=0.6
+# The stick's dead zone, 0 .. 0.6.
+#OT_TOUCH_DEADZONE=0.12
+# The stick also presses the D-pad when pushed past half way (prewind, late
+# and rail spins read the D-pad only). 0: off.
+#OT_TOUCH_STICK_DPAD=1
+# Tilt steering: turn the phone like a wheel to steer (centres at each
+# race start; the stick wins). 1: on from the start. The EDIT button's
+# TILT ON/OFF switches it too, and remembers.
+#OT_TOUCH_TILT=0
+# The touch buttons' names: ps (✕ ○ □ △, L1 R1 L2 R2), xbox (A B X Y, LB RB
+# LT RT) or gc (GameCube: A jump, B boost, L R Z). The EDIT button's NAMES
+# switches it too, and remembers.
+#OT_TOUCH_BUTTONS=ps
+# Spins and flips from the left stick as well as the D-pad (on by default
+# on Android).
+#XBOX_CTL_STICK_TRICKS=1
+
+# ── Troubleshooting ─────────────────────────────────────────────────
+# 1: the frame rate in the top-left corner of the picture.
+XBOX_SHOW_FPS=0
+# 1: logs every change of what player 1's pad sends ([PAD] lines).
+#OT_PAD_TRACE=1
+# The race HUD's pieces and where they are, every N-th frame (to check
+# that the touch buttons leave them free).
+#XBOX_HUD_TRLOG=600
+# 1: a timing summary in the log every 2 seconds.
+#XBOX_PERF=1
+
+# ── Picture ─────────────────────────────────────────────────────────
+#XBOX_FPS_CAP=60
+#XBOX_DRAW_DISTANCE=original
+
+# ── Sound ───────────────────────────────────────────────────────────
+#XBOX_AUDIO_QUEUE=8
+# Music from another app (Spotify, YouTube Music...): docs/android/MUSIC-MIXING.md
+# auto: the game's music fades out while another app plays music (effects,
+# speech, announcer stay). mine: always. game: the game's music; a music app is paused.
+#OT_MUSIC_MODE=auto
+# How much of the game's music stays under yours, 0 .. 1.
+#OT_MUSIC_GAME_LEVEL=0
+# Going Tricky: duck (your music turns down for the Tricky run), pause, or off.
+#OT_TRICKY_MUSIC=duck
+#OT_TRICKY_DUCK_MAX=12
+# Your music in the menus: play (keeps playing) or pause (paused in the menus,
+# where the game's menu music plays; it plays again at the next race).
+#OT_MUSIC_MENUS=play
+# How far the game's effects, speech and announcer may be raised in a race
+# while your music plays (one phone volume for both), 0 .. 18 dB; 0 = never.
+#OT_MUSIC_BOOST_DB=12
+
+# ── HD textures (your own copy of a pack) ───────────────────────────
+# Put the pack's files in an "hd" folder beside this file, then remove the
+# # before OT_HD_AUTO (off by default: not yet tried on a real phone). The
+# memory for it is chosen from the phone's RAM (1024 MB with 9 GB or more);
+# XBOX_HD_TEXTURES_MB sets it yourself (docs/android/TEXTURE-PACKS.md).
+#OT_HD_AUTO=1
+#XBOX_HD_TEXTURES_MB=1024
+# Each texture at most this wide (0: the pack's own size; set to 512 under 9 GB of RAM).
+#XBOX_HD_TEXTURES_MAXDIM=0
+
+# ── In-room multiplayer (docs/netplay/) ─────────────────────────────
+# Every player on the same Wi-Fi. One device hosts, the others join; remove
+# the # on one line. join finds the host by itself; join:<IP> names it.
+# Not yet tried on a phone.
+#XBOX_NET=host
+#XBOX_NET=join
