@@ -86,3 +86,6 @@ port/launcher/app/ui/previews/HdHud-*.png
 # The default settings each build packs into its app.
 !port/**/assets/settings.ini
 !port/**/assets/**/settings.ini
+
+# Build folders
+port/build-*/

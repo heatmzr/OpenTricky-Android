@@ -4,7 +4,8 @@
 # OpenTricky on Android TV and the Chromecast with Google TV: install
 
 For personal use only. The APK holds code translated from **your own** SSX Tricky (USA) Xbox disc.
-Never share it or the game files, and never upload them anywhere.
+Never share or upload the game files. Please don't share your own builds either: point people to the
+[Releases page](https://github.com/heatmzr/OpenTricky-Android/releases) instead.
 
 ## Install a release
 
