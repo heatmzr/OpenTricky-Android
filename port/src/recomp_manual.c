@@ -48,7 +48,6 @@
 #include "weather.h"
 #include "netplay/np_net.h"
 #include "tvthin.h"
-#include "rider_solid.h"
 #include "alttracks.h"
 #include "../../xboxrecomp/src/kernel/xbox_perf.h"
 extern void (*perf_lookup(unsigned int xbox_va))(void);
