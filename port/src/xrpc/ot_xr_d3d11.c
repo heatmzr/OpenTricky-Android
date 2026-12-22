@@ -12,14 +12,14 @@
  * and nothing on the system changes (_tools/run_xrsim.sh does that).
  *
  * Threads, as on the Quest:
- *   pump thread   at each present (d3d8_SetPresentImageOverlay) copies the
- *                 finished picture into one of six frame slots: textures
+ *   pump thread   at each present (d3d8_SetShownOverlay, 0.1.9) copies the
+ *                 picture as shown in the window into one of six frame slots: textures
  *                 shared with the XR thread's own device, each guarded by a
  *                 keyed mutex (the GPU order between the two devices).
  *   XR thread     its own D3D11 device on the game's adapter; the OpenXR
  *                 frame loop at the runtime's rate, the newest pair (or
  *                 plain picture) into the swapchains.
- * The window keeps showing the picture as always (the overlay returns 0).
+ * The window keeps showing the picture as always (the overlay draws nothing).
  *
  * Input stays the PC's (keyboard, the Xbox pad): the headset's controllers
  * are the Quest's business (ot_vr_input.c), not this bench's.
@@ -44,8 +44,11 @@
 
 #include "quest/ot_xr.h"
 
-void d3d8_SetPresentImageOverlay(int (*fn)(ID3D11Texture2D *img, ID3D11Texture2D **out,
-                                           ID3D11ShaderResourceView **out_srv));
+/* d3d8_internal.h (0.1.9): called once the image is in the window's back buffer; x, y, w, h:
+ * the whole picture, its bars included. Also called on the copy a screenshot is made from. */
+typedef void (*D3D8ShownOverlay)(ID3D11RenderTargetView *rtv, UINT x, UINT y, UINT w, UINT h,
+                                 const float white[3]);
+void d3d8_SetShownOverlay(D3D8ShownOverlay fn);
 
 #define LOG(...) do { fprintf(stderr, "[XR] " __VA_ARGS__); fputc('\n', stderr); fflush(stderr); } while (0)
 
@@ -99,15 +102,15 @@ static double env_d(const char *n, double def)
 }
 
 static DWORD WINAPI xr_thread(LPVOID arg);
-static int present_overlay(ID3D11Texture2D *img, ID3D11Texture2D **out, ID3D11ShaderResourceView **out_srv);
+static void shown_overlay(ID3D11RenderTargetView *rtv, UINT x, UINT y, UINT w, UINT h, const float white[3]);
 
-/* Registered before main: the renderer calls present_overlay at its first
+/* Registered before main: the renderer calls shown_overlay at its first
  * present, which starts the XR thread with the game's device. */
 __attribute__((constructor)) static void ot_xr_pc_register(void)
 {
     const char *e = getenv("OT_XR");
     if (e && e[0] == '0') return;
-    d3d8_SetPresentImageOverlay(present_overlay);
+    d3d8_SetShownOverlay(shown_overlay);
 }
 
 int ot_xr_start(void)
@@ -180,41 +183,68 @@ static int gslots_create(unsigned w, unsigned h, DXGI_FORMAT fmt)
 
 /* The pump thread, at each present: the picture into a free slot, tagged
  * with what vr_stereo.c said it is (as ot_xr_end_present on the Quest). */
-static int present_overlay(ID3D11Texture2D *img, ID3D11Texture2D **out, ID3D11ShaderResourceView **out_srv)
+/* Is this the window's back buffer? Only a swap chain's buffer has one as its
+ * parent: the copy a screenshot is made from has none, and is left alone. */
+static int is_back_buffer(ID3D11Texture2D *t)
 {
+    IDXGISurface *sf = NULL;
+    IDXGISwapChain *sc = NULL;
+    int yes;
+    if (FAILED(ID3D11Texture2D_QueryInterface(t, &IID_IDXGISurface, (void **)&sf))) return 0;
+    yes = SUCCEEDED(IDXGISurface_GetParent(sf, &IID_IDXGISwapChain, (void **)&sc));
+    if (sc) IDXGISwapChain_Release(sc);
+    IDXGISurface_Release(sf);
+    return yes;
+}
+
+static void shown_overlay(ID3D11RenderTargetView *rtv, UINT x, UINT y, UINT w, UINT h, const float white[3])
+{
+    ID3D11Resource *res = NULL;
+    ID3D11Texture2D *img = NULL;
     D3D11_TEXTURE2D_DESC td;
+    D3D11_BOX box;
     int i, pick = -1;
-    (void)out; (void)out_srv;
-    if (!img) return 0;
+    (void)white;                        /* the palette is already in the picture */
+    if (!rtv || !w || !h) return;
+    ID3D11RenderTargetView_GetResource(rtv, &res);
+    if (!res) return;
+    if (FAILED(ID3D11Resource_QueryInterface(res, &IID_ID3D11Texture2D, (void **)&img)) || !is_back_buffer(img)) {
+        if (img) ID3D11Texture2D_Release(img);
+        ID3D11Resource_Release(res);
+        return;
+    }
+    ID3D11Resource_Release(res);
     if (!s_gdev) {
         ID3D11Texture2D_GetDevice(img, &s_gdev);
         ID3D11Device_GetImmediateContext(s_gdev, &s_gctx);
         ot_xr_start();
     }
-    if (!s_running) return 0;
+    if (!s_running) { ID3D11Texture2D_Release(img); return; }
     ID3D11Texture2D_GetDesc(img, &td);
+    td.Width = w; td.Height = h;        /* the slots hold the picture, not the whole window */
+    box.left = x; box.top = y; box.front = 0; box.right = x + w; box.bottom = y + h; box.back = 1;
     LOCK();
     if (!s_gslot[0] || s_slot_w != td.Width || s_slot_h != td.Height || s_slot_fmt != td.Format) {
-        if (s_slot_reading[0] >= 0 || s_slot_reading[1] >= 0) { UNLOCK(); return 0; }
+        if (s_slot_reading[0] >= 0 || s_slot_reading[1] >= 0) { UNLOCK(); ID3D11Texture2D_Release(img); return; }
         gslots_release();
         s_slot_latest = s_eye_latest[0] = s_eye_latest[1] = -1;
         s_pair_slot[0] = s_pair_slot[1] = -1;
-        if (!gslots_create(td.Width, td.Height, td.Format)) { UNLOCK(); InterlockedExchange(&s_running, 0); return 0; }
+        if (!gslots_create(td.Width, td.Height, td.Format)) {
+            UNLOCK(); ID3D11Texture2D_Release(img); InterlockedExchange(&s_running, 0); return;
+        }
     }
     for (i = 0; i < NSLOT; i++)
         if (i != s_slot_latest && i != s_eye_latest[0] && i != s_eye_latest[1] &&
             i != s_pair_slot[0] && i != s_pair_slot[1] &&
             i != s_slot_reading[0] && i != s_slot_reading[1]) { pick = i; break; }
-    if (pick < 0) { s_tag.eye = -1; s_tag.world = 0; UNLOCK(); return 0; }
+    if (pick < 0) { s_tag.eye = -1; s_tag.world = 0; UNLOCK(); ID3D11Texture2D_Release(img); return; }
     s_slot_writing = pick;
     UNLOCK();
 
     if (IDXGIKeyedMutex_AcquireSync(s_gmx[pick], 0, 200) == S_OK) {
-        if (td.SampleDesc.Count > 1)
-            ID3D11DeviceContext_ResolveSubresource(s_gctx, (ID3D11Resource *)s_gslot[pick], 0,
-                                                   (ID3D11Resource *)img, 0, td.Format);
-        else
-            ID3D11DeviceContext_CopyResource(s_gctx, (ID3D11Resource *)s_gslot[pick], (ID3D11Resource *)img);
+        /* the back buffer is never multisampled (the scene is resolved before it) */
+        ID3D11DeviceContext_CopySubresourceRegion(s_gctx, (ID3D11Resource *)s_gslot[pick], 0, 0, 0, 0,
+                                                  (ID3D11Resource *)img, 0, &box);
         IDXGIKeyedMutex_ReleaseSync(s_gmx[pick], 0);
         ID3D11DeviceContext_Flush(s_gctx);
     } else {
@@ -244,7 +274,7 @@ static int present_overlay(ID3D11Texture2D *img, ID3D11Texture2D **out, ID3D11Sh
     s_tag.eye = -1;
     s_tag.world = 0;
     UNLOCK();
-    return 0;                           /* the window shows the picture as always */
+    ID3D11Texture2D_Release(img);       /* the window shows the picture as always */
 }
 
 /* The GLES entry points have no use here: the renderer is Direct3D. */

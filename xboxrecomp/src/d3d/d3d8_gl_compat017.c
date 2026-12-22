@@ -203,7 +203,7 @@ void d3d8_sync_set_frame_clock(void (*shift)(double ms)) { (void)shift; }
 /* ── PlayStation controller layer (SDL3, Windows): off; the XInput path
  * (ot_pad.c on POSIX) reads every pad ─────────────────────────────── */
 int  padsdl_on(void) { return 0; }
-void padsdl_list(DWORD id[4]) { if (id) memset(id, 0, 4 * sizeof *id); }
+int  padsdl_list(DWORD id[4]) { if (id) memset(id, 0, 4 * sizeof *id); return 0; }
 void padsdl_name(int slot, DWORD id, char *buf, size_t size) { (void)slot; (void)id; if (buf && size) buf[0] = 0; }
 BOOL padsdl_state(int slot, DWORD id, void *out) { (void)slot; (void)id; (void)out; return FALSE; }
 void padsdl_rumble(int slot, DWORD id, WORD l, WORD r) { (void)slot; (void)id; (void)l; (void)r; }

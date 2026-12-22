@@ -44,6 +44,7 @@
 #include "chantfix.h"
 #include "riderlod.h"
 #include "shadowvb.h"
+#include "rider_solid.h"
 #include "weather.h"
 #include "netplay/np_net.h"
 #include "tvthin.h"
