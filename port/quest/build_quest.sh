@@ -15,7 +15,7 @@
 # the first build. QUEST_JOBS sets how many files compile at once.
 #
 # Result: dist/quest/OpenTricky-Quest.apk, signed with a debug key made on the
-# first build (build/quest-debug.keystore). It contains code translated from
+# first build ($HOME/.android/opentricky-quest.keystore, or OT_QUEST_KEYSTORE). It contains code translated from
 # your copy of the game: keep it to yourself.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -153,7 +153,12 @@ with zipfile.ZipFile(apk, "a", zipfile.ZIP_DEFLATED) as z:
 EOF
 
 echo "== [5/5] signing"
-KS="$ROOT/build/quest-debug.keystore"
+# Outside build/, so a clean build keeps it: an update signed with another key doesn't install.
+KS="${OT_QUEST_KEYSTORE:-$HOME/.android/opentricky-quest.keystore}"
+mkdir -p "$(dirname "$KS")"
+if [ ! -f "$KS" ] && [ -f "$ROOT/build/quest-debug.keystore" ]; then
+    cp "$ROOT/build/quest-debug.keystore" "$KS"            # keep the key the headset already has
+fi
 if [ ! -f "$KS" ]; then
     "$JBIN/keytool" -genkeypair -keystore "$(winpath "$KS")" -storepass android -keypass android \
         -alias opentricky -keyalg RSA -keysize 2048 -validity 10000 \
