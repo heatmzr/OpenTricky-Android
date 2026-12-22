@@ -115,7 +115,7 @@ enum {
     /* hidden */
     S_SMOOTH_MOTION, S_HD_TEXTURES_MENUS, S_FIX_CULL_WINDING, S_FIX_OCCLUSION,
     S_FIX_TEX_PASSTHROUGH, S_FIX_GAMMA, S_FIX_KICKWAIT, S_TC_GHOST_OPACITY,
-    /* hidden, the last one so that no other id moves */
+    /* hidden, upstream's last id; the fork's rows follow, so no upstream id moves */
     S_PS_CONTROLLERS,
     S_STAGED_SHOTS,                     /* DISPLAY: staged shots wide (aspect_set_staged) */
     S_ALT_TRACKS,                       /* hidden: alternate tracks (alttracks.h) */

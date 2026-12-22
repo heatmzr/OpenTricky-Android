@@ -1227,7 +1227,7 @@ static void test_ps_controllers(void)
     const SettingDef *d = settings_def(S_PS_CONTROLLERS);
     int p, bad = 0;
     CHECK(settings_find("Controls", "PlayStationControllers") == S_PS_CONTROLLERS);
-    CHECK(S_PS_CONTROLLERS == SETTINGS_COUNT - 1);          /* the last id: no other one moved */
+    CHECK(S_PS_CONTROLLERS + 1 == S_STAGED_SHOTS);   /* upstream's last id; ours follow it, so none of theirs moved */
     CHECK((d->flags & SETTING_HIDDEN) && d->tab == SETTINGS_TAB_NONE && !d->env);
     for (p = 0; p < SETTINGS_PRESET_COUNT; p++) CHECK(d->preset[p] == NULL);
     CHECK(settings_parse(&B, f_off, sizeof f_off - 1, &bad) == SETTINGS_LOAD_OK && bad == 0);

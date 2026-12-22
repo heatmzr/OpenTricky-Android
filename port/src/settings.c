@@ -285,7 +285,7 @@ static const SettingDef k_reg[SETTINGS_COUNT] = {
     [S_BUTTON_STYLE] = { "Controls", "ButtonStyle", T_CONTROLS, "LOOK", "Button style",
         "How buttons are drawn in the game's menus and help. Auto shows the Xbox modern buttons, or the PlayStation ones when you play with a PlayStation controller.",
         CHOICE(k_button_style, "auto"), "XBOX_BUTTON_ICONS", 0, NOP },
-    /* 0.1.5 to 0.1.8: every controller is read now (pad_sdl.h). Its id is the last one (settings.h). */
+    /* 0.1.5 to 0.1.8: every controller is read now (pad_sdl.h). Its id is upstream's last one (settings.h). */
     [S_PS_CONTROLLERS] = { "Controls", "PlayStationControllers", T_NONE, NULL, "PlayStation controllers",
         "Ignored: PlayStation controllers always work.",
         BOOL_("0"), NULL, SETTING_HIDDEN, NOP },
