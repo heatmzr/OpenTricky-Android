@@ -1302,9 +1302,11 @@ static void loadbar_log(uint32_t view)
     static unsigned last;
     uint32_t app = MEM32(0x001E3C7Cu), gfx = MEM32(GFX_GLOBAL), r, end;
     int n = 0;
-    if (on < 0) { const char *e = getenv("XBOX_LOADBAR_LOG"); on = e && e[0] == '1'; }
-    if (!on || app < 0x1000u || MEM32(app + 8u) < 0x1000u || (s_frame % 120u) != 0u) return;
-    if (last == s_frame || dumps >= 4) return;
+    /* XBOX_LOADBAR_LOG=1: loading screens, 4 dumps; =2: every wide menu frame, 16 dumps (the menus' frames) */
+    if (on < 0) { const char *e = getenv("XBOX_LOADBAR_LOG"); on = e && (e[0] == '1' || e[0] == '2') ? e[0] - '0' : 0; }
+    if (!on || app < 0x1000u || (s_frame % 120u) != 0u) return;
+    if (on == 1 ? MEM32(app + 8u) < 0x1000u : !s_frame_menuwide) return;
+    if (last == s_frame || dumps >= (on == 1 ? 4 : 16)) return;
     dumps++;
     last = s_frame;
     end = MEM32(view + VIEW_LIST_END);
@@ -1314,9 +1316,91 @@ static void loadbar_log(uint32_t view)
         Box q = { 1e30f, -1e30f, 1e30f, -1e30f };
         if (vt == VT_WORLD_QUADS) q = box_from(gfx, obj, vt, alt ? VB_2D_ALT : VB_2D);
         else if (vt == VT_RACE_QUADS) q = record_box(gfx, obj);
-        fprintf(stderr, "[LOADBAR] frame %u loader vt %08X rec %d obj %08X vt %08X alt %d box %.1f..%.1f x %.1f..%.1f\n",
-                s_frame, MEM32(MEM32(app + 8u)), n, obj, vt, alt, q.x0, q.x1, q.y0, q.y1);
+        fprintf(stderr, "[LOADBAR] frame %u loader vt %08X rec %d obj %08X vt %08X alt %d key %04X box %.1f..%.1f x %.1f..%.1f\n",
+                s_frame, MEM32(app + 8u) >= 0x1000u ? MEM32(MEM32(app + 8u)) : 0u, n, obj, vt, alt,
+                (unsigned)MEM16(r + 0x10u), q.x0, q.x1, q.y0, q.y1);
     }
+}
+
+/* ── LoadingBars=wide: the loading screen's bars to the screen's edges ──
+ *
+ * With Menus=Wide a loading screen's 2D is drawn at 4:3 proportions in the
+ * centre, so its black title and "loading..." bars (and their shadows and
+ * rim lines) stop at the 4:3 edges. They are untextured world quads drawn
+ * from x = 0 (the shadows 8) to 640 (648), the loading screen's 2D
+ * transform putting them at 30..610 of the 640x480 screen (x 0.906, measured
+ * on the screen), in the top and bottom rows; the
+ * slanted end caps are small textured quads ending at 640 or 648. Here
+ * those pieces become panel end pieces (as the race's panels, above): the
+ * translator draws the vertices at their outer ends at the screen's edges,
+ * the texture keeping its density. The background (over the whole height)
+ * and the card, the text and the pictures inside are left as they are. Only while
+ * a loader is up (app+8) in a wide menu frame. Game thread. */
+#define LB_PIECES   48
+#define LB_TOP_Y1   100.0f              /* the title bar's rows: y1 at most this */
+#define LB_BOT_Y0   380.0f              /* the "loading..." bar's rows: y0 at least this */
+#define LB_RIGHT_X  612.0f              /* the bars' right end: the last piece ends at 616 or 624, the cap 640 or 648 */
+#define LB_SNAP     4.0f                /* a vertex this close to a piece's outer end goes to the screen's edge */
+static struct {
+    uint32_t base, frame;
+    int      n;
+    uint32_t obj[LB_PIECES];
+    float    l[LB_PIECES], r[LB_PIECES];
+} s_lb;
+
+/* A loading screen's world quad x on the 640x480 screen. */
+static float lb_screen_x(float x)
+{
+    return 30.4f + x * 0.9063f;
+}
+
+static int loader_up(void)
+{
+    uint32_t app = MEM32(0x001E3C7Cu);
+    return app >= 0x1000u && MEM32(app + 8u) >= 0x1000u;
+}
+
+static void loadbar_scan(uint32_t view)
+{
+    uint32_t gfx = MEM32(GFX_GLOBAL), base = view + VIEW_LIST, end = MEM32(view + VIEW_LIST_END), r;
+    int nrec = 0;
+    s_lb.base = base;
+    s_lb.frame = s_frame;
+    s_lb.n = 0;
+    for (r = base; r < end && nrec < MAX_REC && s_lb.n < LB_PIECES; r += 0x18u, nrec++) {
+        uint32_t obj = MEM32(r);
+        Box q;
+        int left, right;
+        if (obj < 0x1000u || MEM32(obj) != VT_WORLD_QUADS) continue;
+        q = box_from(gfx, obj, VT_WORLD_QUADS, (int16_t)MEM16(r + 0x10u) < 0 ? VB_2D_ALT : VB_2D);
+        if (!box_valid(&q)) continue;
+        if (!(q.y1 <= LB_TOP_Y1 || q.y0 >= LB_BOT_Y0)) continue;
+        if (q.y0 <= 2.0f && q.y1 >= 478.0f) continue;     /* the background, over the whole height */
+        left = q.x0 <= 8.5f;
+        right = q.x1 >= LB_RIGHT_X;
+        if (!left && !right) continue;
+        s_lb.obj[s_lb.n] = obj;
+        s_lb.l[s_lb.n] = left ? lb_screen_x(q.x0) + LB_SNAP : 0.0f;
+        /* The right end: the bar's last piece (ending at 616 or 624) runs to
+         * the edge; the slanted cap after it (from 616 or 624 on) folds away
+         * there, its vertices all past r: the bar runs off the screen. */
+        s_lb.r[s_lb.n++] = !right ? 1023.0f
+                         : q.x0 >= LB_RIGHT_X ? lb_screen_x(q.x0) - LB_SNAP
+                         : lb_screen_x(q.x1) - LB_SNAP;
+    }
+}
+
+static uint32_t loadbar_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
+{
+    int i;
+    if (!g_aspect_loading_bars || !s_frame_menuwide || !loader_up()) return 0;
+    if (s_lb.base != view + VIEW_LIST || s_lb.frame != s_frame) loadbar_scan(view);
+    for (i = 0; i < s_lb.n; i++)
+        if (s_lb.obj[i] == obj) {
+            *tag_y = (HUD_TAG_MAGIC_PANEL_R << 16) | q14(s_lb.r[i]);
+            return (HUD_TAG_MAGIC_PANEL << 16) | q14(s_lb.l[i]);
+        }
+    return 0;
 }
 
 uint32_t hud_anchor_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
@@ -1328,7 +1412,9 @@ uint32_t hud_anchor_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
     list_drawn(base);
     h = mark_find(obj, base);
     if (h < 0) {
-        uint32_t t = panel_tag(obj, view, tag_y);
+        uint32_t t = loadbar_tag(obj, view, tag_y);
+        if (t) return t;
+        t = panel_tag(obj, view, tag_y);
         if (t) return t;
         /* without the 16:9 frame, only the race's own 2D is tagged: out of
          * a race the push buffer stays the title's */
