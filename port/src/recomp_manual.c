@@ -209,7 +209,7 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 
     /* Display shapes wider than 16:9 -- only then is the hook on
      * Renderer_SetScreenMode handed out (see aspect.h). */
-    if (g_aspect_hook_on || aspect_cam_hooks()) {     /* fork: also the camera's own FOV / distance */
+    if (g_aspect_hook_on || g_aspect_cinema_zoom || aspect_cam_hooks()) {     /* fork: also CinemaBars=zoom and the camera's own FOV / distance */
         recomp_func_t fn = aspect_lookup(xbox_va);
         if (fn) return fn;
     }

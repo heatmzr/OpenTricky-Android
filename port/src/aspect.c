@@ -34,6 +34,7 @@ float g_aspect_menu_zoomout = 1.0f; /* aspect_set_menu_zoomout */
 float g_aspect_menu_2d = 1.0f;      /* aspect_set_menu_2d */
 static volatile float s_view_hfov;  /* aspect_view_hfov_rad */
 static unsigned long s_cinema_n;    /* letterbox blocks set to the full screen */
+static int   s_cinema_pz;           /* the particles' size was changed for it */
 static float s_cinema_f = 1.0f;     /* the 3D's zoom for it: tangent x f (1 = none) */
 static uint32_t s_xscale_bits;      /* (4/3) / A as a float */
 static uint32_t s_renderer;         /* Renderer_SetScreenMode's this, in mode 2 */
@@ -206,7 +207,11 @@ int aspect_init(double a)
     g_aspect_hook_on = 1;
     e = getenv("XBOX_WIDE_CAMERA");
     if (e && e[0] == '0') g_aspect_camera = 0;
-    if (g_aspect_camera && g_aspect_fov == ASPECT_FOV_NOSTRETCH) s_cam_zoom = (float)(a * 9.0 / 16.0);
+    /* Wider than 16:9 only: between 4:3 and 16:9 (16:10, 3:2) the view is not
+     * narrowed (hook_fov_0017770D), and A / (16/9) < 1 moved the camera in
+     * (x0.90 at 16:10: the rider 11% bigger than in the original). */
+    if (g_aspect_camera && g_aspect_fov == ASPECT_FOV_NOSTRETCH && a > 16.0 / 9.0 + 0.005)
+        s_cam_zoom = (float)(a * 9.0 / 16.0);
     printf("Aspect:     %.4f, renderer x-scale %.4f, field of view %s, follow camera x%.3f\n",
            a, k, aspect_fov_name(g_aspect_fov), s_cam_zoom);
     return 1;
@@ -441,6 +446,11 @@ void hook_fov_0017770D(void)
         double t0 = tan(0.5 * (double)MEMF(g_esp + 8u));
         MEMF(g_esp + 8u) = (float)(2.0 * atan(t0 * s_cinema_f));
         zoom = (zoom > 0.0f ? zoom : 1.0f) / s_cinema_f;
+        s_cinema_pz = 1;
+    } else if (s_cinema_pz) {
+        /* the bars are gone: the particles' own size again (16:9 / 4:3, where nothing else sets it) */
+        if (!(zoom > 0.0f)) zoom = 1.0f;
+        s_cinema_pz = 0;
     }
     if (zoom > 0.0f) d3d8_SetPointZoom(zoom);
     {
@@ -782,7 +792,7 @@ void (*aspect_lookup(unsigned int xbox_va))(void)
         if (xbox_va == 0x000F9EA0u || xbox_va == 0x00103D40u) return 0;
     }
     if (!g_aspect_hook_on && !aspect_cam_hooks() &&     /* CinemaBars alone */
-        xbox_va != 0x000F9EA0u && xbox_va != 0x00103D40u) return 0;
+        xbox_va != 0x000F9EA0u && xbox_va != 0x00103D40u && xbox_va != 0x0017770Du) return 0;
     if (xbox_va == 0x000F9EA0u) return hook_aspect_000F9EA0;
     if (xbox_va == 0x00103D40u) return hook_aspect_00103D40;
     if (xbox_va == 0x0017770Du) return hook_fov_0017770D;

@@ -9,9 +9,9 @@ All are in the `[Display]` section of the settings file (launcher: Display, "Wid
 | Setting | Values (default first) | Environment | What it does |
 |---|---|---|---|
 | `Menus` | `4:3`, `16:9`, `Wide` | `XBOX_WIDE_MENUS` | `Wide`: the menus' 3D fills the screen (Hor+: more at the sides, nothing stretched). Their text, lists and panels stay at 4:3 proportions in the centre. |
-| `StagedShots` | `16:9`, `Wide` | `XBOX_WIDE_STAGED=1` | The start-gate line-up, the course fly-overs and the scene after the finish. `16:9` shows them as the game framed them; `Wide` fills the screen. |
-| `CinemaBars` | `original`, `zoom` | `XBOX_CINEMA_ZOOM=1` | The black bars that slide in at the start and end of a race. `zoom` keeps the picture full height the whole time. |
-| `MenuZoomOut` | `1`, `1.25`, `1.5`, `1.75`, `2` | `XBOX_MENU_ZOOMOUT` | With `Menus=Wide`: how much wider the menus' 3D view is than the game's. Meant for curved screens, such as a VR headset's 180-degree screen, so the rider and course carousels spread around you. At `1.5` the course select shows its whole ring of five screens. |
+| `StagedShots` | `16:9`, `Wide` | `XBOX_WIDE_STAGED=1` | The start-gate line-up and the scene after the finish, on screens wider than 16:9. `16:9` shows them as the game framed them; `Wide` fills the screen. The fly-overs before the start gate follow `Menus` instead: they fill the screen with `Menus=Wide`. |
+| `CinemaBars` | `original`, `zoom` | `XBOX_CINEMA_ZOOM=1` | The black bars that slide in at the start and end of a race. `zoom` keeps the picture full height the whole time and zooms in by up to 12.5% instead, so you see what the bars would have left visible. Works with any `Menus` setting. |
+| `MenuZoomOut` | `1`, `1.25`, `1.5`, `1.75`, `2` | `XBOX_MENU_ZOOMOUT` | With `Menus=Wide`: how much wider the menus' 3D view is than the game's. Meant for curved screens, such as a VR headset's 180-degree screen, so the rider and course carousels spread around you. At `1.5` the course select shows its whole ring of five screens. It currently also widens the fly-overs, and the scenes that `StagedShots=Wide` fills. |
 | `MenuSize` | `100`, `90`, `80`, `70` (%) | `XBOX_MENU_2D_SIZE` | With `Menus=Wide`: the size of the menus' text, lists and panels, about the centre. For curved screens, where at 100% they reach far to the sides. |
 
 ## How it works
