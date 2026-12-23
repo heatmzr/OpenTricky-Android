@@ -9,7 +9,7 @@ version this tree is based on.
 
 - **The same:** the game itself. It is translated from your own disc by the same tools, and drawn by OpenTricky's
   Direct3D 11 renderer with OpenTricky's fixes and settings.
-- **One picture setting has a different default:** movies fill the screen (below).
+- **Two picture defaults differ:** movies fill the screen, and the race camera is a little further back on 16:10 screens (below).
 - **Everything else this fork adds is off** until you choose it.
 - **Missing:** OpenTricky's online play and the newer versions of its launcher.
 
@@ -18,6 +18,7 @@ version this tree is based on.
 | What | Difference | To get OpenTricky's behaviour |
 |---|---|---|
 | **Movies** | The intro and other movies are enlarged so that the black border the game draws round them is outside the picture. | Settings → Display → Movies → *Original*, or `XBOX_VIDEO_FIT=original`. The *Original Xbox* preset doesn't change this setting. |
+| **Race camera between 4:3 and 16:9** (16:10, 3:2) | OpenTricky moves the camera in on these screens, which shows the rider about 11% bigger at 16:10. Here it stays at the game's own distance. Nothing changes at 4:3, 16:9 or wider. | No switch |
 | **Designs folder** | If you put a folder named `designs` beside `SSX Tricky.exe`, its pictures replace rider textures ([custom riders](custom-riders.md)). Without the folder, nothing is read. | Remove the folder, or `XBOX_DESIGNS=0`. |
 
 The log also has a few more lines, mostly about disc files that can't be read.
@@ -65,6 +66,49 @@ The files are in `port/src/`. `tvthin.c` (speed-ups for Android TV) is compiled 
   are swapped in when a texture is loaded, in `nv2a_pgraph_d3d11.c`.
 - **Translation.** One extra pass, `port/tools/fork/fix_stack_access.py`, marks the game's stack accesses so that other
   platforms can make them faster. On Windows they compile to the same access as before.
+
+## Feature by feature
+
+For anyone who wants to take one feature, or leave one out. "Hook" is a lookup in `recomp_manual.c` plus, usually, a start-up
+call in `main.c`. Every new source file also needs its line in `port/CMakeLists.txt` and, for Android, `port/posix.cmake`.
+"Changes play" means riding, physics, opponents, scoring or timing. File names are in `port/src/` unless a path is given.
+
+| Feature | Its own files | Places in OpenTricky's files | Switch (default) | Changes play | Also needs |
+|---|---|---|---|---|---|
+| Movies fill the screen | `xboxrecomp/src/d3d/d3d8_video_fit.*` | `d3d8_device.c` (present and movie draw), one settings row | `Videos` (**on**) | No | – |
+| 16:10 camera | – | `aspect.c`: one condition | None (**on**) | No, the view only | – |
+| Race intros, race intro bars | – | `aspect.c`, `hud_anchor.c`, `recomp_manual.c`, `launcher.c`, two settings rows | `StagedShots`, `CinemaBars` (off) | No | – |
+| Full-width menus, view angle, text size, loading bars | – | `aspect.c`, `hud_anchor.c`, `launcher.c`, `nv2a_pgraph_d3d11.c`, `nv2a_hdtex.c`, settings rows | `Menus=Wide` (off) | No | The frame mode shared with Race intros |
+| Menu frames (test) | – | `hud_anchor.c` | `XBOX_MENU_FRAMES` (off) | No | Full-width menus |
+| HUD near the centre | – | `hud_anchor.c` | `XBOX_HUD_ZONE` (off) | No | – |
+| Distance fog | `distfog.*` | Hook, placed before the draw-distance hook; `hook_chains.txt` | `XBOX_DIST_FOG` (off) | No | – |
+| Your own rider textures | `xboxrecomp/src/nv2a/nv2a_designs.*` | `nv2a_pgraph_d3d11.c` (texture load), `main.c` | `designs` folder (off without it) | No | – |
+| Your own rider models | `riderfiles.*` | Start-up call | `XBOX_RIDER_FILES` (off) | Not intended; not measured | The larger file hook (`kernel_file.c`, `xbox_file_hook.h`) |
+| More rider model memory (test) | `riderarena.*` | Hook | `XBOX_RIDER_ARENA_EXTRA` (off) | No | – |
+| Your own tracks | `alttracks.*` | Hook on the race tick, `launcher.c`, three settings rows | `AltTracks` (off) | **Yes**: another course | The larger file hook |
+| Local multiplayer | `netplay/np_net.*` | Hook | `XBOX_NET` (off) | **Yes**: other players in the race | The lookup cache reset in `recomp_manual.c` |
+| Multiplayer menu item | `netplay/np_menu.*` | Hook | `XBOX_NET_MENU` (off) | Only by starting a network race | Local multiplayer |
+| Knockdown races | `knockdown.*` | Hook | `XBOX_KNOCKDOWN` (off) | **Yes**: other rules, harder hits | `np_net_mode()` from local multiplayer |
+| Left stick for spins and flips | – | `ctlscheme.c` | `XBOX_CTL_STICK_TRICKS` (off on PC, **on for Android and Quest**) | **Yes**: controls | – |
+| Android TV speed-ups | `tvthin.*` | Hook | `OT_TV_CRT`, `OT_TV_THIN` (off) | Not intended: opponents' poses and lighting are updated less often | `g_np_net_on` from local multiplayer |
+| VR views | `vr_stereo.*`, `xrpc/` or `quest/` | `fps_cap.c` (second eye), `aspect.c` (projection), `nv2a_pgraph_d3d11.c` (eye marker, HUD) | Built in only with `OT_XR` (off on PC) | No, the view only | – |
+
+The translated game has to be made again after adding or removing a hook; the build scripts do it.
+
+On their own, against unchanged 0.1.9 source, `distfog.c`, `riderarena.c`, `ctlscheme.c` and `vr_stereo.c` compile as they
+are. The others need only what the last column says. That is a compile check of single files: the features haven't been built
+into separate games.
+
+### Controls on Android and Quest
+
+These are on by default there and make the controls differ from OpenTricky on a PC. None is active in a PC build.
+
+| What | Where | To turn it off |
+|---|---|---|
+| The left stick does spins, flips and prewinds as well as the D-pad, **on real controllers too** (OpenTricky's layout uses the D-pad alone) | `ctlscheme.c` | `XBOX_CTL_STICK_TRICKS=0` |
+| Bump latch: when a bump, not a jump, throws the rider up, a stick already held forward or back is ignored until it is centred, for half a second at most. Touch and Quest controllers only | `android/ot_touch.c`, `quest/ot_vr_input.c` | `OT_TOUCH_AIR_LATCH=0`, `OT_VR_AIR_LATCH=0` |
+| The touch stick also presses the D-pad, steers from just past the game's dead zone, and sliding the thumb adds grab buttons | `android/ot_touch.c` | `OT_TOUCH_STICK_DPAD=0`, `OT_TOUCH_GAME_DEADZONE=0`; sliding has no switch |
+| The Quest's right stick does spins and flips around a jump or grab | `quest/ot_vr_input.c` | `OT_VR_ROTATE=off` |
 
 ## How much code that is
 
