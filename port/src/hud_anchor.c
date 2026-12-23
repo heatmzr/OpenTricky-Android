@@ -1403,6 +1403,92 @@ static uint32_t loadbar_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
     return 0;
 }
 
+/* ── MenuFrames (test: XBOX_MENU_FRAMES=1): the menus' frame to the screen's edges ──
+ *
+ * With Menus=Wide a menu page's 2D is drawn at 4:3 proportions in the
+ * centre, so the frame that slides in with each page (the title bar at the
+ * top, the help and button bars at the bottom) stops at the 4:3 edges. The
+ * frame is built from sprites (cFEWSprite, vtable 0x197DD8, "f3frmtl"),
+ * drawn by 0x0A5740 in halves: each row a left half from x = 0 and a right
+ * half from x = 320, 320 wide (+0xE0) (measured).
+ * They reach the push buffer as untextured-or-textured world quads exactly
+ * 0..320 and 320..640 wide. Here, in a wide menu frame in which a frame
+ * sprite was drawn, those halves become panel end pieces (as LoadingBars):
+ * the translator draws the left half's left end and the right half's right
+ * end at the screen's edges, the texture stretched along. Their place and
+ * slide are the game's; nothing else is touched. Game thread. */
+#define VT_FRAME_TILE   0x00197DD8u
+#define MF_PIECES       32
+#define MF_ROW_H        64.0f           /* a frame row is about 40 high */
+void sub_000A5740(void);            /* cFEWSprite draw (vt+0x2C, thiscall) */
+
+static unsigned s_mf_seen;          /* s_frame when a frame sprite was last drawn (+1; 0 never) */
+static struct {
+    uint32_t base, frame;
+    int      n;
+    uint32_t obj[MF_PIECES];
+    uint8_t  right[MF_PIECES];
+} s_mf;
+
+static int menu_frames_on(void)
+{
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("XBOX_MENU_FRAMES"); v = e && (e[0] == '1' || e[0] == 'w' || e[0] == 'W'); }
+    return v;
+}
+
+static void hook_fe_000A5740(void)
+{
+    uint32_t obj = g_ecx;
+    if (obj >= 0x1000u && MEM32(obj) == VT_FRAME_TILE) {
+        static int logged;
+        s_mf_seen = s_frame + 1u;
+        if (logged < 4) {
+            logged++;
+            fprintf(stderr, "[MENUFRAME] frame sprite %08X icon %u at %.1f,%.1f size %.1f x %.1f\n",
+                    obj, MEM32(obj + 0xF0u), MEMF(obj + 0x70u), MEMF(obj + 0x74u), MEMF(obj + 0xE0u), MEMF(obj + 0xE4u));
+        }
+    }
+    sub_000A5740();
+}
+
+static void menuframe_scan(uint32_t view)
+{
+    uint32_t gfx = MEM32(GFX_GLOBAL), base = view + VIEW_LIST, end = MEM32(view + VIEW_LIST_END), r;
+    int nrec = 0;
+    s_mf.base = base;
+    s_mf.frame = s_frame;
+    s_mf.n = 0;
+    for (r = base; r < end && nrec < MAX_REC && s_mf.n < MF_PIECES; r += 0x18u, nrec++) {
+        uint32_t obj = MEM32(r);
+        Box q;
+        int left, right;
+        if (obj < 0x1000u || MEM32(obj) != VT_WORLD_QUADS) continue;
+        q = box_from(gfx, obj, VT_WORLD_QUADS, (int16_t)MEM16(r + 0x10u) < 0 ? VB_2D_ALT : VB_2D);
+        if (!box_valid(&q) || q.y1 - q.y0 > MF_ROW_H) continue;
+        left = fabsf(q.x0) < 0.5f && fabsf(q.x1 - 320.0f) < 0.5f;
+        right = fabsf(q.x0 - 320.0f) < 0.5f && fabsf(q.x1 - 640.0f) < 0.5f;
+        if (!left && !right) continue;
+        s_mf.obj[s_mf.n] = obj;
+        s_mf.right[s_mf.n++] = (uint8_t)right;
+    }
+}
+
+static uint32_t menuframe_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
+{
+    int i;
+    if (!s_frame_menuwide || !s_mf_seen || s_frame + 1u - s_mf_seen > 30u || loader_up()) return 0;
+    if (s_mf.base != view + VIEW_LIST || s_mf.frame != s_frame) menuframe_scan(view);
+    for (i = 0; i < s_mf.n; i++)
+        if (s_mf.obj[i] == obj) {
+            float l = s_mf.right[i] ? 0.0f : lb_screen_x(0.0f) + LB_SNAP;
+            float r = s_mf.right[i] ? lb_screen_x(640.0f) - LB_SNAP : 1023.0f;
+            *tag_y = (HUD_TAG_MAGIC_PANEL_R << 16) | q14(r);
+            return (HUD_TAG_MAGIC_PANEL << 16) | q14(l);
+        }
+    return 0;
+}
+
 uint32_t hud_anchor_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
 {
     uint32_t base = view + VIEW_LIST;
@@ -1414,6 +1500,10 @@ uint32_t hud_anchor_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
     if (h < 0) {
         uint32_t t = loadbar_tag(obj, view, tag_y);
         if (t) return t;
+        if (menu_frames_on()) {
+            t = menuframe_tag(obj, view, tag_y);
+            if (t) return t;
+        }
         t = panel_tag(obj, view, tag_y);
         if (t) return t;
         /* without the 16:9 frame, only the race's own 2D is tagged: out of
@@ -1457,6 +1547,8 @@ uint32_t hud_anchor_tag(uint32_t obj, uint32_t view, uint32_t *tag_y)
 
 void (*hud_anchor_lookup(unsigned int xbox_va))(void)
 {
+    if (xbox_va == 0x000A5740u && menu_frames_on() && g_box_on && g_aspect_menus_wide && g_aspect_hook_on)
+        return hook_fe_000A5740;
     /* the frame chosen when the race's render starts: wherever the frame switches (g_box_on), the x-scale with it */
     if (xbox_va == 0x000AB610u && g_box_on && g_aspect_hook_on && !s_render_resolving) return hook_frame_000AB610;
     if (xbox_va == 0x000C6730u) return hook_hud_000C6730;

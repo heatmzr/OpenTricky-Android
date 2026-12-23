@@ -683,7 +683,13 @@ void ps2legend_init(void)
 
 void (*ps2legend_lookup(unsigned int xbox_va))(void)
 {
-    if (xbox_va == 0x00136270u) return hook_splash_00136270;
+    /* XBOX_CONTROLS_CARD=1 (test, off by default): the boot's Basic Controls
+     * card shown, as the original does; with Menus=Wide and a "menuwide" pack
+     * it is shown wide, in the pack's picture (a device's own card). */
+    if (xbox_va == 0x00136270u) {
+        const char *e = getenv("XBOX_CONTROLS_CARD");
+        if (!(e && e[0] == '1')) return hook_splash_00136270;
+    }
     if ((xbox_va == 0x00138700u || xbox_va == 0x001387B0u) && s_hidelegend)
         return hook_rules_hide;
     if (xbox_va == 0x001387B0u && s_on) return hook_legend_001387B0;
