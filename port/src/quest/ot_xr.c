@@ -85,6 +85,11 @@ static unsigned s_frame_seq;            /* bumped per publish */
 
 static OtXrPad  s_pad;
 static int      s_pad_active;
+/* A pause asked for when focus went (headset off, system menu): handed to the
+ * game as Start on its own next pad reads, so it lands even when the XR frame
+ * loop stopped, or the game thread was frozen while the headset was off. */
+static int      s_pause_req, s_pause_polls;
+static uint32_t s_pause_t0;
 static uint16_t s_rumble_l, s_rumble_r;
 
 /* ── EGL ──────────────────────────────────────────────────────────── */
@@ -324,6 +329,19 @@ int ot_xr_get_pad(OtXrPad *pad)
     pthread_mutex_lock(&s_mx);
     on = s_running && s_pad_active;
     if (on) *pad = s_pad; else memset(pad, 0, sizeof *pad);
+    if (s_running && s_pause_req) {
+        /* Start alone, held for 3+ reads and 100+ ms of the game's own time,
+         * then let go: one press, one pause */
+        uint32_t t = now_ms();
+        if (s_pause_polls++ == 0) s_pause_t0 = t;
+        if (s_pause_polls > 3 && t - s_pause_t0 >= 100) {
+            s_pause_req = 0;
+        } else {
+            memset(pad, 0, sizeof *pad);
+            pad->buttons = 0x0010;          /* XINPUT_GAMEPAD_START */
+            on = 1;
+        }
+    }
     pthread_mutex_unlock(&s_mx);
     return on;
 }
@@ -1017,19 +1035,20 @@ static void read_input(XrTime t)
             }
     }
 
-    /* focus lost (system menu, boundary, headset off): release everything,
-     * and press Start once so the race pauses (spec §4, §6) */
-    if (X.had_focus && !X.focused) {
-        ot_vr_adapter_release(&X.adapter);
-        if (env_d("OT_VR_PAUSE_ON_FOCUS_LOSS", 1.0) != 0.0) X.adapter.pulse_start_until = now_ms() + 150;
-    }
-    X.had_focus = X.focused;
-    if (!X.focused) { raw.active[0] = raw.active[1] = 0; }
-
     X.in_race = vrs_in_race();
     /* a menu: the front end, or an in-race menu (pause, record name, points;
      * ot_racemenu.h), where Touch B is cancel and Touch X is X */
     raw.in_menu = !X.in_race || otrm_any_open();
+
+    /* focus lost (system menu, boundary, headset off): release everything,
+     * and press Start once so the race pauses (spec §4, §6). Only while
+     * riding with no menu open: in a menu, or a race already paused, Start
+     * would pick an item or un-pause. The adapter keeps the pulse alive
+     * while both hands are inactive (ot_vr_adapter_step). */
+    if (X.had_focus && !X.focused)
+        ot_vr_adapter_release(&X.adapter);     /* the pause itself: poll_events */
+    X.had_focus = X.focused;
+    if (!X.focused) { raw.active[0] = raw.active[1] = 0; }
     raw.rider = X.in_race ? vrs_rider_state() : 0;
     if (raw.rider == OT_VR_RIDER_CROUCH) vrs_rider_wind(&raw.wind_spin, &raw.wind_flip);   /* F3 buzz */
     raw.recenter = ot_xr_recenter_count();
@@ -1053,8 +1072,6 @@ static void read_input(XrTime t)
         X.pick_seq_seen = X.adapter.pick_seq;
         if (X.adapter.pick_mode != ot_xr_mode()) ot_xr_set_mode(X.adapter.pick_mode);
     }
-    if (!X.focused && (int32_t)(X.adapter.pulse_start_until - now_ms()) > 0)
-        pad.buttons |= 0x0010;          /* the pause press survives the release */
     pthread_mutex_lock(&s_mx);
     s_pad = pad;
     s_pad_active = raw.active[0] || raw.active[1] || pad.buttons;
@@ -1101,6 +1118,17 @@ static int poll_events(void)
         if (xrPollEvent(X.instance, &ev) != XR_SUCCESS) break;
         if (ev.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
             const XrEventDataSessionStateChanged *sc = (const XrEventDataSessionStateChanged *)&ev;
+            /* leaving FOCUSED mid-race with no menu open: queue one Start.
+             * Here, not in read_input, because frames may stop right after */
+            if (X.state == XR_SESSION_STATE_FOCUSED && sc->state != XR_SESSION_STATE_FOCUSED &&
+                vrs_in_race() && !otrm_any_open() &&
+                env_d("OT_VR_PAUSE_ON_FOCUS_LOSS", 1.0) != 0.0) {
+                pthread_mutex_lock(&s_mx);
+                s_pause_req = 1;
+                s_pause_polls = 0;
+                pthread_mutex_unlock(&s_mx);
+                LOG("focus lost mid-race: pausing");
+            }
             X.state = sc->state;
             LOG("session state %d", (int)X.state);
             switch (X.state) {

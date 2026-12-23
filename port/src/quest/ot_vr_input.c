@@ -411,7 +411,14 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
 
     memset(out, 0, sizeof *out);
     if (!in->active[0] && !in->active[1]) {
+        /* keep a pending Start (the pause sent when focus is lost) alive
+         * through the release, or the race would never pause */
+        uint32_t start_until = a->pulse_start_until;
         ot_vr_adapter_release(a);
+        if (time_before(now_ms, start_until)) {
+            a->pulse_start_until = start_until;
+            out->buttons |= PAD_START;
+        }
         return;
     }
 
