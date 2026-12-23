@@ -1,0 +1,82 @@
+# How the PC build differs from OpenTricky
+
+This fork is for Android and Quest, and it publishes no PC builds: to play on a PC, use
+[OpenTricky](https://github.com/GiZcesi/OpenTricky). The shared code still builds on Windows, though, for development
+and for testing VR without a headset. This page says what such a build does differently from **OpenTricky 0.1.9**, the
+version this tree is based on.
+
+## In short
+
+- **The same:** the game itself. It is translated from your own disc by the same tools, and drawn by OpenTricky's
+  Direct3D 11 renderer with OpenTricky's fixes and settings.
+- **One picture setting has a different default:** movies fill the screen (below).
+- **Everything else this fork adds is off** until you choose it.
+- **Missing:** OpenTricky's online play and the newer versions of its launcher.
+
+## On by default
+
+| What | Difference | To get OpenTricky's behaviour |
+|---|---|---|
+| **Movies** | The intro and other movies are enlarged so that the black border the game draws round them is outside the picture. | Settings → Display → Movies → *Original*, or `XBOX_VIDEO_FIT=original`. The *Original Xbox* preset doesn't change this setting. |
+| **Designs folder** | If you put a folder named `designs` beside `SSX Tricky.exe`, its pictures replace rider textures ([custom riders](custom-riders.md)). Without the folder, nothing is read. | Remove the folder, or `XBOX_DESIGNS=0`. |
+
+The log also has a few more lines, mostly about disc files that can't be read.
+
+## Added, off by default
+
+| Addition | Turn it on with | Where it is |
+|---|---|---|
+| **Full-width menus** ([guide](WIDE-MENUS.md)), with menu view angle, menu text size and loading bars | Display → Menus → *Wide*, then the settings beside it | `aspect.c`, `hud_anchor.c` |
+| **Race intros across the whole screen**, instead of a 16:9 frame | Display → Race intros → *Wide* | `aspect.c`, `hud_anchor.c` |
+| **No sliding black bars** at the start and end of a race | Display → Race intro bars → *Fill the screen* | `aspect.c` |
+| **HUD kept near the centre** of a very wide screen | `XBOX_HUD_ZONE=16:9` | `hud_anchor.c` |
+| **Distance fog** ([notes](perf/README.md)) | `XBOX_DIST_FOG=1` | `distfog.c` |
+| **Your own tracks** ([guide](custom-tracks.md)) | `AltTracks` in `settings.ini` | `alttracks.c` |
+| **Your own rider models** ([guide](custom-riders.md)) | `XBOX_RIDER_FILES=<folder>` | `riderfiles.c` |
+| **Local multiplayer** ([plan](netplay/PLAN.md)) | `XBOX_NET=host` or `XBOX_NET=join` | `netplay/np_net.c` |
+| **Spins and flips on the left stick** as well as the D-pad | `XBOX_CTL_STICK_TRICKS=1` | `ctlscheme.c` |
+| **VR test bench**: the Quest's stereo views through a PC OpenXR runtime | Build with `-DOT_XR_PC=ON`, then set `OT_XR_MODE` | `vr_stereo.c`, `xrpc/ot_xr_d3d11.c` |
+
+The files are in `port/src/`. `tvthin.c` (speed-ups for Android TV) is compiled into the PC build too, and stays off.
+
+## What a PC build from here lacks
+
+- **Online play.** OpenTricky's online play isn't in its public source, so it can't be built from here or from
+  OpenTricky's repository. Local multiplayer above is separate and doesn't connect to it.
+- **OpenTricky's current launcher.** `port/launcher/` is still the one from OpenTricky 0.1.3, unchanged. The game code
+  was brought up to 0.1.9 and the launcher wasn't, so its later improvements are missing. It hasn't been tested with the
+  0.1.9 game: our Windows tests started `SSX Tricky.exe` directly. Its update check looks at OpenTricky's releases,
+  not this fork's.
+
+## How the additions connect to the original code
+
+- **Hooks.** The translated game calls many of its functions through a lookup, `recomp_lookup_manual()` in
+  `port/src/recomp_manual.c`. OpenTricky uses it to put its own version of a function in place of the game's, and this
+  fork's additions do the same. An addition that is off gives the lookup nothing, so the game's own function runs.
+- **Existing files.** The wide-screen options extend OpenTricky's `aspect.c` and `hud_anchor.c`, the VR views need a
+  second picture per frame from `fps_cap.c`, and the new settings are rows in `settings.c`.
+- **Files read from the disc.** Track packs and rider models replace a file as the game reads it. The disc image isn't changed.
+- **Renderer.** Movies are fitted in `d3d8_video_fit.c`, called from `d3d8_device.c`. Designs and wide menu pictures
+  are swapped in when a texture is loaded, in `nv2a_pgraph_d3d11.c`.
+- **Translation.** One extra pass, `port/tools/fork/fix_stack_access.py`, marks the game's stack accesses so that other
+  platforms can make them faster. On Windows they compile to the same access as before.
+
+## How much code that is
+
+Counted against OpenTricky 0.1.9, ignoring line endings and the translated game code:
+
+| | Shared files changed | Lines | New files |
+|---|---|---|---|
+| Game side, `port/src/` | 17 of 68 | +941 / −47 | 53 |
+| Engine, `xboxrecomp/src/` | 42 of 141 | +3304 / −508 | 28 |
+
+These totals cover every platform, and **much of it isn't this fork's work or isn't used on Windows**:
+
+- About four in five of the lines added to the engine's shared files, and 20 of its 28 new files, are also in
+  [OpenTrickyNX](https://github.com/DevCrashDay/OpenTrickyNX), the Switch port this tree started from. They are mainly
+  its Linux and Switch support, with the OpenGL and Vulkan renderers.
+- Local multiplayer was developed from OpenTrickyNX's prototype.
+- Most new files on the game side are for Android, Quest, Linux or the Switch. A normal Windows build adds six:
+  `vr_stereo.c`, `distfog.c`, `tvthin.c`, `alttracks.c`, `riderfiles.c` and `netplay/np_net.c` (about 4,250 lines).
+
+To see the exact differences, compare this tree with OpenTricky's `v0.1.9` tag.

@@ -35,7 +35,7 @@ Please don't share your own builds: point people to the Releases page instead.
 This repo is for Android and Quest. For the PC game, use [OpenTricky](https://github.com/GiZcesi/OpenTricky);
 for the Switch, use [OpenTrickyNX](https://github.com/DevCrashDay/OpenTrickyNX). The shared code still builds on
 Windows, for development and the PC VR test bench ([docs/building.md](docs/building.md)), but there are
-no PC or Switch releases here.
+no PC or Switch releases here. [How the PC build differs from OpenTricky](docs/pc-differences.md).
 
 ### Phone: what you need
 

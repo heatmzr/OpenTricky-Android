@@ -1,5 +1,7 @@
 # Building OpenTricky from source
 
+This is the Windows build, which this fork uses for development. [What it does differently from OpenTricky](pc-differences.md).
+
 OpenTricky is built from three parts:
 
 - **The translated game.** SSX Tricky's Xbox executable (`default.xbe`) is turned into C by
