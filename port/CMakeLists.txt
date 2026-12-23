@@ -208,6 +208,7 @@ set(GAME_SOURCES
     src/strmwalk.c
     src/chantfix.c
     src/riderlod.c
+    src/riderarena.c
     src/tvthin.c       # TV-only race-tick savings, off unless OT_TV_CRT / OT_TV_THIN
     src/shadowvb.c
     src/rider_solid.c

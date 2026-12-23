@@ -151,6 +151,7 @@ set(GAME_SOURCES
     src/netplay/np_menu.c
     src/frame_clock.c
     src/riderlod.c
+    src/riderarena.c
     src/tvthin.c       # TV-only race-tick savings, off unless OT_TV_CRT / OT_TV_THIN
     src/shadowvb.c
     src/weather.c

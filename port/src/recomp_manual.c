@@ -44,6 +44,7 @@
 #include "strmwalk.h"
 #include "chantfix.h"
 #include "riderlod.h"
+#include "riderarena.h"
 #include "shadowvb.h"
 #include "rider_solid.h"
 #include "weather.h"
@@ -283,6 +284,13 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
      * is read (XBOX_FIX_CHANT, default 1; see chantfix.h). */
     {
         recomp_func_t fn = chantfix_lookup(xbox_va);
+        if (fn) return fn;
+    }
+
+    /* More model memory per rider, for custom rider models (test option,
+     * XBOX_RIDER_ARENA_EXTRA=<KB>, default off; see riderarena.c). */
+    {
+        recomp_func_t fn = riderarena_lookup(xbox_va);
         if (fn) return fn;
     }
 
