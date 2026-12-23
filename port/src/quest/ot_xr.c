@@ -1020,7 +1020,8 @@ static void read_input(XrTime t)
             gi.action = X.a_menu; xrGetActionStateBoolean(X.session, &gi, &s); raw.menu = s.currentState;
         }
         /* the hands, for the motion controls (OT_VR_MOTION_*) */
-        if (X.adapter.cfg.motion_steer || X.adapter.cfg.motion_spin)
+        if (X.adapter.cfg.motion_steer || X.adapter.cfg.motion_spin ||
+            X.adapter.cfg.tilt_grab || X.adapter.cfg.tilt_brake)
             for (k = 0; k < 2; k++) {
                 XrSpaceLocation loc = { XR_TYPE_SPACE_LOCATION };
                 const XrSpaceLocationFlags need = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
