@@ -450,7 +450,7 @@ void sub_00150D70(void);            /* Arena_Alloc(name, size, flags) cdecl -> e
 #define ARENA_TAG    0x00198100u    /* "f3stopt", a tag the FE already uses */
 
 static int s_saved, s_skinned;
-static uint32_t s_desc_buf;         /* guest copies of the descriptions, 128 bytes per item */
+static uint32_t s_desc_buf;         /* guest copies of the descriptions, UTF-16, 128 chars per item */
 static void desc_apply(uint32_t state, uint32_t item);
 static uint8_t s_map0[10];
 static uint32_t s_video0[10], s_script0[20];
@@ -525,13 +525,13 @@ static void hook_alttracks_venue_build(void)
         MEM32(VENUE_SCRIPT + 8u * i + 4u) = s_script0[2 * u + 1];
     }
     s_skinned = 1;
-    if (!s_desc_buf) s_desc_buf = guest_call_alloc(10 * 128u);
+    if (!s_desc_buf) s_desc_buf = guest_call_alloc(10 * 256u);
     if (s_desc_buf)
         for (i = 0; i < 10; i++) {
             size_t k;
             const char *d = i < s_nlifts ? s_desc[i] : "";
-            for (k = 0; k < 127 && d[k]; k++) MEM8(s_desc_buf + 128u * i + k) = (uint8_t)d[k];
-            MEM8(s_desc_buf + 128u * i + k) = 0;
+            for (k = 0; k < 127 && d[k]; k++) MEM16(s_desc_buf + 256u * i + 2u * k) = (uint8_t)d[k];
+            MEM16(s_desc_buf + 256u * i + 2u * k) = 0;
         }
     {
         uint32_t sv[7] = { g_eax, g_ecx, g_edx, g_ebx, g_esi, g_edi, g_seh_ebp }, esp0 = g_esp;
@@ -648,7 +648,14 @@ static void put_str(uint32_t at, const char *t, size_t cap)
 
 /* The venue's text box [state+0x44] (cFEHelpText): the game puts the course's
  * description there (0x098A40: Untracked's, for every lift item); then the lift's
- * own, as an 8-bit literal (vt+0xA8), for an item that is open. */
+ * own, for an item that is open. The box only takes string ids (0x0A67E0): its
+ * 0x0A5110 looks the id up and lays the text out in the box's layout at +0x108
+ * (reset 0x0BDDB0, font 0x0BE450, rect 0x0BDDD0, text 0x0BE480). The same steps
+ * with the lift's own UTF-16 text; +0x100 (the id) is left as the game set it. */
+void sub_000BDDB0(void);
+void sub_000BE450(void);
+void sub_000BDDD0(void);
+void sub_000BE480(void);
 void sub_00099600(void);            /* VenueSel_OnSelChanged (vt+0x58), thiscall (old, new item), ret 8 */
 void sub_000995E0(void);            /* VenueSel_RefreshText (vt+0x40), thiscall */
 
@@ -658,10 +665,18 @@ static void desc_apply(uint32_t state, uint32_t item)
     if (!s_skinned || !s_desc_buf || state < 0x1000u) return;
     if (item < 0x1000u && ((list = MEM32(state + 0x34u)) < 0x1000u || (item = MEM32(list + 0x120u)) < 0x1000u)) return;
     idx = MEM32(item + 4u);
-    if (idx >= 10u || !MEM8(s_desc_buf + 128u * idx) || !MEM8(item + 0x92u)) return;
+    if (idx >= 10u || !MEM16(s_desc_buf + 256u * idx) || !MEM8(item + 0x92u)) return;
     if ((box = MEM32(state + 0x44u)) < 0x1000u) return;
-    a[0] = s_desc_buf + 128u * idx;
-    vcall(box, 0xA8u, 1, a);
+    {
+        uint32_t lay = box + 0x108u, r4[4];
+        a[0] = 0;                        gcall(sub_000BDDB0, lay, 1, a);
+        a[0] = MEM32(box + 0xF0u);       gcall(sub_000BE450, lay, 1, a);
+        r4[0] = MEM32(box + 0x70u); r4[1] = MEM32(box + 0x74u);
+        r4[2] = MEM32(box + 0xE0u); r4[3] = MEM32(box + 0xE4u);
+        gcall(sub_000BDDD0, lay, 4, r4);
+        a[0] = s_desc_buf + 256u * idx;  gcall(sub_000BE480, lay, 1, a);
+        MEM8(box + 0xFDu) = 1;
+    }
 }
 
 static void hook_alttracks_venue_selchanged(void)
