@@ -397,7 +397,9 @@ static int hysteresis(int *state, float v, float on, float off)
     return *state;
 }
 
-static int time_before(uint32_t now, uint32_t until) { return (int32_t)(until - now) > 0; }
+/* 0 means "not set": without that check an unset deadline reads as pending
+ * once the clock passes 2^31 ms (about 25 days awake). */
+static int time_before(uint32_t now, uint32_t until) { return until != 0 && (int32_t)(until - now) > 0; }
 
 void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXrPad *out)
 {
