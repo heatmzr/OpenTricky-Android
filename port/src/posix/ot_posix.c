@@ -391,7 +391,8 @@ int ot_find_iso(char *out, size_t out_sz)
     if (!ot_exe_dir(dir, sizeof dir) || !(d = opendir(dir))) return 0;
     while (!found && (e = readdir(d)) != NULL) {
         size_t n = strlen(e->d_name);
-        if (n > 4 && !strcasecmp(e->d_name + n - 4, ".iso"))
+        if ((n > 4 && !strcasecmp(e->d_name + n - 4, ".iso")) ||
+            (n > 5 && !strcasecmp(e->d_name + n - 5, ".xiso")))      /* plain .xiso too */
             found = snprintf(out, out_sz, "%s%s%s", dir,
                              dir[strlen(dir) - 1] == '/' ? "" : "/", e->d_name) < (int)out_sz;
     }
