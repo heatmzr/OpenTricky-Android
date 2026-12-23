@@ -2,8 +2,8 @@
 
 This fork is for Android and Quest, and it publishes no PC builds: to play on a PC, use
 [OpenTricky](https://github.com/GiZcesi/OpenTricky). The shared code still builds on Windows, though, for development
-and for testing VR without a headset. This page says what such a build does differently from **OpenTricky 0.1.9**, the
-version this tree is based on.
+and for testing VR without a headset. This page says what such a build does differently from **OpenTricky 0.1.10**, the
+version this tree is based on. The code counts and the compile check further down were made against 0.1.9.
 
 ## In short
 
@@ -11,7 +11,7 @@ version this tree is based on.
   Direct3D 11 renderer with OpenTricky's fixes and settings.
 - **Two picture defaults differ:** movies fill the screen, and the race camera is a little further back on 16:10 screens (below).
 - **Everything else this fork adds is off** until you choose it.
-- **Missing:** OpenTricky's online play and the newer versions of its launcher.
+- **Missing:** OpenTricky's online play.
 
 ## On by default
 
@@ -49,10 +49,9 @@ The files are in `port/src/`. `tvthin.c` (speed-ups for Android TV) is compiled 
 
 - **Online play.** OpenTricky's online play isn't in its public source, so it can't be built from here or from
   OpenTricky's repository. Local multiplayer above is separate and doesn't connect to it.
-- **OpenTricky's current launcher.** `port/launcher/` is still the one from OpenTricky 0.1.3, unchanged. The game code
-  was brought up to 0.1.9 and the launcher wasn't, so its later improvements are missing. It hasn't been tested with the
-  0.1.9 game: our Windows tests started `SSX Tricky.exe` directly. Its update check looks at OpenTricky's releases,
-  not this fork's.
+
+The launcher is OpenTricky 0.1.10's, unchanged. It hasn't been built or tried from this tree yet, and its update check
+looks at OpenTricky's releases, not this fork's.
 
 ## How the additions connect to the original code
 

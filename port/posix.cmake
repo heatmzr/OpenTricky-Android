@@ -158,6 +158,8 @@ set(GAME_SOURCES
     src/extras_off.c
     src/xapi_input_hle.c
     src/recomp/recomp_probe.c
+    src/recomp/recomp_sse_approx.c
+    src/recomp/recomp_sse_ftz.c
     src/posix/ot_posix.c
     src/posix/ot_pad.c
     src/posix/ot_crash.c
