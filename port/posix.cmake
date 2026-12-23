@@ -144,6 +144,7 @@ set(GAME_SOURCES
     src/ctlscheme.c
     src/ps2legend.c
     src/fullfade.c
+    src/knockdown.c
     src/hud_anchor.c
     src/perf_hooks.c
     src/netplay/np_net.c

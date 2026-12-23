@@ -120,6 +120,7 @@ void fork_riderlist_note(uint32_t kind, uint32_t race, uint32_t tick, uint32_t r
 #include "strmwalk.h"
 #include "chantfix.h"
 #include "riderlod.h"
+#include "knockdown.h"
 #include "tvthin.h"
 #include "rider_solid.h"
 #include "weather.h"
@@ -1238,6 +1239,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Full-screen fades (the respawn flash) reach the screen edges instead of
      * the TV safe area (XBOX_FULLSCREEN_FADES, on by default; see fullfade.h). */
     fullfade_init();
+    /* Knockdown races: the game's knockdown rules in a Single Event race
+     * (XBOX_KNOCKDOWN, off by default; see knockdown.h). */
+    knockdown_init();
     /* Constant blocks rewritten before the pump draws them: the fix
      * (XBOX_FIX_CONSTWAIT, on by default) and its diagnostic (see pumplag.h). */
     pumplag_init();

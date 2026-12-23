@@ -38,6 +38,7 @@
 #include "distfog.h"            /* fork (perf) */
 #include "hud_anchor.h"
 #include "fullfade.h"
+#include "knockdown.h"
 #include "ps2legend.h"
 #include "ctlscheme.h"
 #include "strmwalk.h"
@@ -240,6 +241,13 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
      * (XBOX_PUMPLAG, diagnostic; see pumplag.h). Off: none is handed out. */
     {
         recomp_func_t fn = pumplag_lookup(xbox_va);
+        if (fn) return fn;
+    }
+
+    /* Knockdown races (XBOX_KNOCKDOWN, see knockdown.h). Off, none is
+     * handed out, and the routed direct calls pass straight through. */
+    {
+        recomp_func_t fn = knockdown_lookup(xbox_va);
         if (fn) return fn;
     }
 

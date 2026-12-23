@@ -218,6 +218,7 @@ set(GAME_SOURCES
     src/riderfiles.c
     src/extras_off.c
     src/fullfade.c
+    src/knockdown.c
     src/hud_anchor.c
     src/perf_hooks.c
     src/netplay/np_net.c   # in-room multiplayer, off unless XBOX_NET (docs/netplay/PLAN.md)
