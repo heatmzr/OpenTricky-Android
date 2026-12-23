@@ -221,17 +221,17 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         if (fn) return fn;
     }
 
+    /* fork (perf): distance fog (XBOX_DIST_FOG, see distfog.h). Off: none
+     * is handed out. Before drawdist: its 0xF8F10 hook chains to drawdist's. */
+    {
+        recomp_func_t fn = distfog_lookup(xbox_va);
+        if (fn) return fn;
+    }
+
     /* Draw distance Far / Max (XBOX_DRAW_DISTANCE) -- in Original
      * (default) none is handed out (see drawdist.h). */
     {
         recomp_func_t fn = drawdist_lookup(xbox_va);
-        if (fn) return fn;
-    }
-
-    /* fork (perf): distance fog (XBOX_DIST_FOG, see distfog.h). Off: none
-     * is handed out. */
-    {
-        recomp_func_t fn = distfog_lookup(xbox_va);
         if (fn) return fn;
     }
 

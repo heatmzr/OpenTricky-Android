@@ -28,8 +28,11 @@
  *                  (fixed, e.g. 3e-5)
  *   XBOX_DIST_FOG_EDGE=0.05..0.95   colour left at the radius (auto)
  *
- * With XBOX_PASS_TAGS, pass_tags.c's own hook on 0x105CE0 is consulted
- * first and this one never runs.
+ * Hooked: 0x105CE0 (the frame) and 0xF8F10 (the terrain draw, which
+ * uploads the constants that the meshes drawn after it use too; measured:
+ * the frame hook alone never ran on the Windows build). drawdist.c's own
+ * 0xF8F10 hook, when it hands one out, runs inside this one. With
+ * XBOX_PASS_TAGS, pass_tags.c's hook on 0x105CE0 is consulted first.
  */
 #ifndef FORK_DISTFOG_H
 #define FORK_DISTFOG_H

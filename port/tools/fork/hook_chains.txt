@@ -14,3 +14,6 @@
 # SceneRenderer_RenderFrame: the pass tags (XBOX_PASS_TAGS, consulted first)
 # and the distance fog (XBOX_DIST_FOG) -- only one is consulted per run.
 0x00105CE0 pass_tags.c:hook_105CE0 distfog.c:hook_distfog_00105CE0
+# The terrain draw: the distance fog (consulted first) calls drawdist's
+# hook (draw distance / its log / the lighting map) itself.
+0x000F8F10 distfog.c:hook_distfog_000F8F10 drawdist.c:hook_drawdist_000F8F10
