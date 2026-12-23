@@ -666,6 +666,42 @@ int main(void)
         CHECK(p.lx == 0, "rail motion off: nothing");
     }
 
+    /* focus lost: ot_xr.c releases the adapter, sets a Start pulse, then marks
+     * both hands inactive. The pause must still reach the game. */
+    {
+        uint32_t t = 50000u;
+        ot_vr_adapter_init(&a, NULL);
+        r = idle();
+        ot_vr_adapter_step(&a, &r, t, &p);
+        ot_vr_adapter_release(&a);
+        a.pulse_start_until = t + 150u;
+        r.active[0] = r.active[1] = 0;
+        ot_vr_adapter_step(&a, &r, t + 10u, &p);
+        CHECK(p.buttons & PAD_START, "focus lost: Start goes out with both hands inactive");
+        ot_vr_adapter_step(&a, &r, t + 20u, &p);
+        CHECK(p.buttons & PAD_START, "focus lost: Start held for the pulse");
+        ot_vr_adapter_step(&a, &r, t + 200u, &p);
+        CHECK(!(p.buttons & PAD_START), "focus lost: Start ends after the pulse");
+        r.active[0] = r.active[1] = 0;
+        ot_vr_adapter_release(&a);
+        ot_vr_adapter_step(&a, &r, t + 300u, &p);
+        CHECK(p.buttons == 0, "hands inactive, no pulse: nothing pressed");
+    }
+
+    /* a clock past 2^31 ms (about 25 days awake): unset deadlines (0) are not pending */
+    {
+        uint32_t t = 0x80000000u + 1234u;
+        ot_vr_adapter_init(&a, NULL);
+        r = idle();
+        ot_vr_adapter_step(&a, &r, t, &p);
+        CHECK(!(p.buttons & (PAD_START | PAD_BACK | PAD_Y)), "big clock: no phantom Start/Back/Y");
+        ot_vr_adapter_step(&a, &r, 0xFFFFFF00u, &p);
+        CHECK(!(p.buttons & (PAD_START | PAD_BACK | PAD_Y)), "near wrap: no phantom presses");
+        a.pulse_start_until = 0xFFFFFF00u + 100u;
+        ot_vr_adapter_step(&a, &r, 0xFFFFFF00u + 10u, &p);
+        CHECK(p.buttons & PAD_START, "near wrap: a real pulse still fires");
+    }
+
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     printf("vr_input_test: all passed\n");
     return 0;
