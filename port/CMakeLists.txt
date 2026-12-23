@@ -221,6 +221,7 @@ set(GAME_SOURCES
     src/hud_anchor.c
     src/perf_hooks.c
     src/netplay/np_net.c   # in-room multiplayer, off unless XBOX_NET (docs/netplay/PLAN.md)
+    src/netplay/np_menu.c  # the title's MULTIPLAYER item, off unless XBOX_NET_MENU
     src/xapi_input_hle.c
     src/recomp/recomp_probe.c
 )

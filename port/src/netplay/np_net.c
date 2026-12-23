@@ -69,6 +69,7 @@
 #include <string.h>
 #include <stddef.h>
 #include <math.h>
+#include <time.h>
 
 #include "../recomp/recomp_types.h"
 #include "np_net.h"
@@ -319,6 +320,9 @@ typedef struct {
 } nn_peer;
 
 static nn_sock_t s_sock = NN_BADSOCK;
+/* The network thread stops when s_quit is set (the menu turning netplay off
+ * or switching Host / Join); s_thread_live is 1 while it runs. */
+static volatile int s_quit, s_thread_live;
 static struct {
     nn_peer  p[NN_MAXP];
     int      my_pid;                      /* guest: from WELCOME, -1 before */
@@ -715,6 +719,11 @@ static int nn_rx_locked(uint8_t *b, int len, const struct sockaddr_in *from, uin
             g->at4_load = h->load;
             if (s_n.my_at4_load == (int)h->load) { nn_hdr_set((nn_hdr *)reply, T_AT4_ACK, h->load); rlen = sizeof(nn_hdr); }
             break;
+        case T_AT4_ACK:
+            /* the guest answers our AT4 even after it left the GO barrier: if
+             * its own AT4 was lost, this is what lets us go on */
+            g->at4_load = h->load;
+            break;
         case T_TICK:
             if (len < NN_TICK_NOSNAP) break;
             nn_store_tick(g, (const nn_tick *)b, len);
@@ -743,6 +752,7 @@ static int nn_rx_locked(uint8_t *b, int len, const struct sockaddr_in *from, uin
          * sides use the same pair of addresses */
         if (h->type == T_OFFER) {
             s_n.p[0].addr = *from; s_n.p[0].used = 1;
+            s_n.p[0].last_rx_ms = nn_now_ms();
             fprintf(stderr, "[NET] found a host at %s:%u\n", inet_ntoa(from->sin_addr), ntohs(from->sin_port));
         }
         return 0;
@@ -835,6 +845,7 @@ static void nn_relay_register(void)
     nn_sendto(&r, sizeof r, &s_cfg.relay_addr);
 }
 
+#define NN_FORGET_MS 10000.0
 static void nn_heartbeat(void)
 {
     if (s_cfg.host) {
@@ -844,13 +855,19 @@ static void nn_heartbeat(void)
         nn_lock(); hb.alive = nn_alive_mask_locked(); nn_unlock();
         nn_send_to(0xFFFFFFFEu, &hb, sizeof hb);
     } else {
-        int connected, have, lost;
+        int connected, have, lost, gone;
         nn_lock();
         connected = s_n.p[0].connected; have = s_n.p[0].used;
         lost = connected && !nn_alive_locked(0);
         if (lost) s_n.p[0].connected = 0;
+        /* a discovered host silent for NN_FORGET_MS: look for any host again
+         * (it quit and someone else hosts, or its address changed) */
+        gone = s_cfg.discover && have && (!connected || lost)
+               && nn_now_ms() - s_n.p[0].last_rx_ms > NN_FORGET_MS;
+        if (gone) { s_n.p[0].used = 0; s_n.refused = 0; have = 0; }
         nn_unlock();
         if (lost) fprintf(stderr, "[NET] the host is not answering: calling it again\n");
+        if (gone) fprintf(stderr, "[NET] the host is gone: looking for a host on the LAN\n");
         if (!have) nn_discover_send();
         else if (!connected || lost) {
             nn_hello hl;
@@ -867,7 +884,7 @@ static void nn_thread_body(void)
 {
     static uint8_t buf[4096], reply[4096];
     double next_hb = 0, next_reg = 0;
-    for (;;) {
+    while (!s_quit) {
         fd_set rs;
         struct timeval tv = { 0, 50000 };
         double now;
@@ -894,6 +911,7 @@ static void nn_thread_body(void)
         if (s_cfg.relay && now >= next_reg) { next_reg = now + 1000.0; nn_relay_register(); }
         if (now >= next_hb) { next_hb = now + 200.0; nn_heartbeat(); }
     }
+    s_thread_live = 0;
 }
 #ifdef _WIN32
 static DWORD WINAPI nn_thread_w(LPVOID u) { (void)u; nn_thread_body(); return 0; }
@@ -1782,9 +1800,29 @@ static int nn_resolve(const char *spec, int def_port, struct sockaddr_in *out)
     return 1;
 }
 
-void np_net_init(void)
+/* Track packs (alttracks.h) change a course's ground, so every copy needs the
+ * same one: declared as a setting, a checksum of the names (0 = no pack). */
+static void nn_declare_track_pack(void)
 {
-    const char *e = getenv("XBOX_NET"), *v;
+    static const char *const k_env[] = { "XBOX_ALTTRACKS", "XBOX_ALTTRACKS_LIFT", "XBOX_ALTTRACKS_LIFTRIDE" };
+    uint32_t v = 2166136261u, i;
+    for (i = 0; i < 3; i++) {
+        const char *t = getenv(k_env[i]);
+        char c0 = t ? (char)(t[0] | 0x20) : 0;
+        int off = !t || !*t || !strcmp(t, "0") || (c0 == 'o' && (t[1] | 0x20) == 'f' && (t[2] | 0x20) == 'f' && !t[3]);
+        if (off && i == 0) { np_net_setting("track pack", 0); return; }
+        for (; !off && *t; t++) v = (v ^ (uint8_t)(*t >= 'A' && *t <= 'Z' ? *t + 32 : *t)) * 16777619u;
+        v = (v ^ '/') * 16777619u;
+    }
+    np_net_setting("track pack", v ? v : 1u);
+}
+
+/* Starts netplay in mode `e` ("host[:port]", "join", "join:IP[:port]"): the
+ * settings from the environment, the socket and the network thread. */
+static void nn_start(const char *e)
+{
+    static int once;
+    const char *v;
     struct sockaddr_in a;
     int one = 1;
     uint32_t i;
@@ -1792,6 +1830,10 @@ void np_net_init(void)
     WSADATA wd;
 #endif
     if (!e || !*e || !strcmp(e, "0") || !strcmp(e, "off")) return;
+    memset(&s_cfg, 0, sizeof s_cfg);
+    memset(&s_n, 0, sizeof s_n);
+    memset(&s_r, 0, sizeof s_r);
+    s_quit = 0;
     s_cfg.port = NN_PORT;
     if (!strncmp(e, "host", 4)) {
         s_cfg.host = 1;
@@ -1824,11 +1866,17 @@ void np_net_init(void)
     if (s_cfg.max_players > 6u) s_cfg.max_players = 6u;     /* riders in a race */
     v = getenv("XBOX_NET_TEST_SET");  /* test: a declared setting, to check refusal */
     if (v && *v) np_net_setting("test", (uint32_t)atoi(v));
+    nn_declare_track_pack();
 
-    nn_lock_init();
+    if (!once) nn_lock_init();
     s_n.my_pid = s_cfg.host ? 0 : -1;
     s_r.my_pid = s_n.my_pid;
     s_r.last_race = -1;
+    /* A host's race numbers start at a different hundred each time it starts
+     * (4501, 4502 ...): a guest still in the room from before a host restart
+     * would take a second "race 1" for the one it already played, and both
+     * would wait at the gate. At most 60000: the packets carry 16 bits. */
+    if (s_cfg.host) s_r.load = (int)((unsigned long long)time(NULL) % 600u) * 100;
     s_n.setup_load = s_n.seed_seq = s_n.go_load = s_n.my_at4_load = -1;
     s_n.r_setup_load = s_n.r_seed_seq = s_n.r_go_load = s_n.late_load = -1;
     for (i = 0; i < NN_MAXP; i++) nn_peer_reset_race(&s_n.p[i]);
@@ -1859,12 +1907,64 @@ void np_net_init(void)
         return;
     }
     if (s_cfg.host && !s_cfg.relay) nn_mlock_acquire();
-    if (!nn_thread_start()) { fprintf(stderr, "[NET] thread failed: off\n"); nn_mlock_release(); return; }
-    atexit(nn_bye);
+    s_thread_live = 1;      /* set here: nn_stop may come before the thread's first instruction */
+    if (!nn_thread_start()) {
+        fprintf(stderr, "[NET] thread failed: off\n");
+        s_thread_live = 0;
+        nn_mlock_release();
+        nn_sock_close(s_sock); s_sock = NN_BADSOCK;
+        return;
+    }
+    if (!once) atexit(nn_bye);
+    once = 1;
     g_np_net_on = 1;
     fprintf(stderr, "[NET] on: %s%s%s, up to %u players, snapshots every %u ticks, lost after %.1f s, wait %.0f s\n",
             s_cfg.host ? "host" : s_cfg.discover ? "guest, looking for a host on the LAN" : "guest -> ",
             (!s_cfg.host && !s_cfg.discover && !s_cfg.relay) ? e + 5 : "",
             s_cfg.relay ? " via relay" : "", s_cfg.max_players, s_cfg.period, s_cfg.timeout_ms / 1000.0,
             s_cfg.wait_ms / 1000.0);
+}
+
+/* Stops netplay: tells the others (BYE), ends the network thread, closes
+ * the socket. The hooks then pass to the original game once the ICALL cache
+ * forgets them (np_net_set_mode). */
+static void nn_stop(void)
+{
+    double t0;
+    if (!g_np_net_on) return;
+    nn_bye();
+    s_quit = 1;
+    t0 = nn_now_ms();
+    while (s_thread_live && nn_now_ms() - t0 < 1000.0) nn_sleep1();
+    if (s_sock != NN_BADSOCK) { nn_sock_close(s_sock); s_sock = NN_BADSOCK; }
+    g_np_net_on = 0;
+    fprintf(stderr, "[NET] off\n");
+}
+
+void np_net_init(void)
+{
+    nn_start(getenv("XBOX_NET"));
+}
+
+int np_net_mode(void)
+{
+    return !g_np_net_on ? 0 : s_cfg.host ? 1 : 2;
+}
+
+/* recomp_manual.c: this thread's cache of resolved indirect calls. */
+void recomp_icall_cache_flush(void);
+
+int np_net_set_mode(int mode)
+{
+    if (mode < 0 || mode > 2 || mode == np_net_mode()) return np_net_mode();
+    nn_stop();
+    if (mode) {
+        /* an XBOX_NET of the same kind keeps its port or address (join:IP) */
+        const char *kind = mode == 1 ? "host" : "join", *e = getenv("XBOX_NET");
+        nn_start(e && !strncmp(e, kind, 4) ? e : kind);
+    }
+    /* the hooks are handed out (or not) from g_np_net_on; a target this
+     * thread resolved before must be looked up again */
+    recomp_icall_cache_flush();
+    return np_net_mode();
 }

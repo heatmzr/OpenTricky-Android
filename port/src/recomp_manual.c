@@ -47,6 +47,7 @@
 #include "rider_solid.h"
 #include "weather.h"
 #include "netplay/np_net.h"
+#include "netplay/np_menu.h"
 #include "tvthin.h"
 #include "alttracks.h"
 #include "../../xboxrecomp/src/kernel/xbox_perf.h"
@@ -314,6 +315,12 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         recomp_func_t fn = np_net_lookup(xbox_va);
         if (fn) return fn;
     }
+    /* The title's MULTIPLAYER item (XBOX_NET_MENU=1, netplay/np_menu.h):
+     * switches netplay on or off from the menu. Off by default. */
+    {
+        recomp_func_t fn = np_menu_lookup(xbox_va);
+        if (fn) return fn;
+    }
 
     /* Weather (XBOX_WEATHER=ps2, see weather.h): the fog setup is a direct
      * call, routed in every build to a hook that passes through in Original;
@@ -391,6 +398,14 @@ void recomp_icall_cache_start(void)
 {
     const char *e = getenv("XBOX_FIX_ICALL_CACHE");
     g_icall_cache_on = !(e && e[0] == '0');
+}
+
+/* Forgets this thread's resolved targets, after a hook decision changed at
+ * run time (the title's MULTIPLAYER item turning netplay on or off, on the
+ * game thread, which is the one that calls the netplay hooks). */
+void recomp_icall_cache_flush(void)
+{
+    memset(t_icall_cache, 0, sizeof t_icall_cache);
 }
 
 /* *cacheable = 0 for a kernel thunk: recomp_lookup_kernel also selects the

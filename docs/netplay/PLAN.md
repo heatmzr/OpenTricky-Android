@@ -103,8 +103,22 @@ Wi-Fi at all. Options, best first:
 | `XBOX_NET_RELAY`, `XBOX_NET_ROOM` | internet play through the relay |
 | `XBOX_NET_PLAYERS` (6) | host: most players, 2-6 (2 through a relay) |
 | `XBOX_NET_HZ` (20), `XBOX_NET_TIMEOUT` (3 s), `XBOX_NET_WAIT` (120 s), `XBOX_NET_PACE` (1), `XBOX_NET_EXTRAP` (10), `XBOX_NET_SLOT`, `XBOX_NET_TRACK` | tuning / tests |
+| `XBOX_NET_MENU` | `1` = the title's Multiplayer item (below); off by default while it is tested |
 
-Later this becomes a menu item: Multiplayer, then Host or Join.
+### The Multiplayer item on the title
+
+With `XBOX_NET_MENU=1` the title screen has a third item under Start Game and
+DVD Content: **Multiplayer: Off**. Selecting it (A on a pad, the trigger on a
+Quest controller, OK on a TV remote, or a tap) switches it in place to
+**Host**, then **Join**, then **Off** again. One player picks Host, the
+others pick Join (the first host found on the same Wi-Fi), then everyone
+picks Start Game as usual: the guests follow the host's track and wait at the
+start gate. A choice that could not start shows "(failed)", and the reason is
+in the log. `XBOX_NET` still works and sets the item's starting value.
+
+The title was chosen because every player sees it first, on every device and
+with every controller, right above Start Game, where the race begins.
+Netplay switches on or off at once: no restart is needed.
 
 ## Risks and limits (v1)
 
@@ -117,13 +131,34 @@ Later this becomes a menu item: Multiplayer, then Host or Join.
   The Single Event AI difficulty `[0x1DECAC]` and the World Circuit tier
   `[0x1DECA4]` are copied from the host (21 constants/tables checked). Assist
   features declare their values with `np_net_setting(name, value)`; player
-  assists count too, for fairness. Protocol 4.
+  assists count too, for fairness. Protocol 4. The track pack (`XBOX_ALTTRACKS`
+  and its lift settings) is declared, by name: two packs with the same name but
+  different files are not noticed.
+- **Not compared (Dec 21 reading):** small floating-point differences between
+  ARM and x86. They can only move AI riders apart between copies; players are
+  corrected by their owner's snapshots. On a TV, `OT_TV_THIN` turns itself off
+  while netplay is on, and `OT_TV_CRT=1` (native sin/cos/floor) stays on: it
+  matched the original in every call checked on the TV (161 million). Drawing,
+  sound, frame-rate and control settings may differ freely.
 - **Joining and dropping:** the host's countdown waits for every guest that is
   connected (up to `XBOX_NET_WAIT`, then it starts with those ready). A guest
   that joins during a race waits on its loading screen and joins the next
   race. A player who drops (3 s silent, or quits) is driven by the local AI
   on every copy until heard again; the race goes on. If the host drops, each
-  guest finishes the race with AIs.
+  guest finishes the race with AIs. After 10 s of silence a guest that found
+  its host by discovery looks for any host again.
+- **Known limits on real Wi-Fi (from reading the code, not yet measured):**
+  - A connected guest that stays in the menus holds the host's countdown for
+    up to 120 s (`XBOX_NET_WAIT`), with nothing on screen to say why.
+  - After a player pauses or leaves the app for N seconds, the others run at
+    about 10 ticks/s until that player has caught up (about 1.2 x N seconds).
+  - Two hosts on one network: each guest takes the first that answers, so the
+    group can split. Only one player should pick Host.
+  - Discovery uses the limited broadcast address, which a computer with a VPN
+    or several network adapters may send out on the wrong one, and a phone
+    with mobile data on may not send over a Wi-Fi without internet. Use
+    `join:IP`, or make that device the host.
+  - A refused guest still shows "Multiplayer: Join"; only the log says why.
 - The guest takes the character of the host's roster entry for its slot.
   Which roster bytes pick the character and board: see Next steps, item 2.
 - The remote rider shows as "CPU" in HUD and results; pause is not shared;

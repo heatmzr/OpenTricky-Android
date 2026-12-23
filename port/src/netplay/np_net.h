@@ -70,6 +70,13 @@ extern int g_np_net_on;
  * at start, before the title runs (the ICALL cache must not see the hooks
  * before this). */
 void np_net_init(void);
+/* The mode now: 0 off, 1 host, 2 join. */
+int np_net_mode(void);
+/* Switches netplay on the game thread, between races (the title's
+ * MULTIPLAYER item, np_menu.c): 0 off, 1 host, 2 join (the first host found
+ * on the Wi-Fi). Stops the old mode, starts the new one and makes the
+ * hooks take effect. Returns the mode now on (0 if the start failed). */
+int np_net_set_mode(int mode);
 /* recomp_lookup_manual(): the hooks, only when on (0 otherwise). */
 void (*np_net_lookup(uint32_t xbox_va))(void);
 /* Declares a setting that changes the race (an assist, a speed or AI change;
@@ -81,7 +88,8 @@ void (*np_net_lookup(uint32_t xbox_va))(void);
  * Single Event AI difficulty and the World Circuit tier are copied from the
  * host. Names in use (physics-ai.md 8.3): "assist autoland", "assist
  * stability", "assist speed", "assist boost", "ai rubber band" (0 default,
- * 1 off, 2 waits), "ai skill scale", "speed scale", "gravity scale" (x100).
+ * 1 off, 2 waits), "ai skill scale", "speed scale", "gravity scale" (x100),
+ * "track pack" (np_net.c declares it itself: a checksum of the names).
  * Declare only what changes the game's simulation on every copy. Assists
  * that only shape one player's controls (the Quest air latch, touch or tilt
  * helpers) need no name: they change that player's command word before it is

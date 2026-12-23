@@ -147,6 +147,7 @@ set(GAME_SOURCES
     src/hud_anchor.c
     src/perf_hooks.c
     src/netplay/np_net.c
+    src/netplay/np_menu.c
     src/frame_clock.c
     src/riderlod.c
     src/tvthin.c       # TV-only race-tick savings, off unless OT_TV_CRT / OT_TV_THIN
