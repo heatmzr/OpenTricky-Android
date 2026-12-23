@@ -55,17 +55,27 @@ On the phone: *Settings → About phone → Software information*, tap *Build nu
 adb install -r "dist/android/OpenTricky-Phone.apk"
 ```
 
+Then copy your disc image into the app's files folder:
+
 ```powershell
-adb push "game_files" /sdcard/Android/data/com.opentricky.phone/files/game
+adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.phone/files/
 ```
 
-Start the game once before pushing, so the folder exists. Instead of the `game` folder you can push the `.iso` into `.../files/`; when both are there, the `game` folder wins.
+Start the game once before pushing, so the folder exists. Don't push the build's own `game_files` folder: it holds only the three files the build needs, not the game. If the push fails with `remote secure_mkdirs failed` (adb not allowed to make folders under `Android/data`, seen on an emulator), make the folder first with `adb shell mkdir -p`, then push again.
+
+A `game` folder with the whole extracted disc works too (see *Less space* below). When there is both a `game` folder and an `.iso`, the folder is used if it is complete, and the `.iso` otherwise.
 
 **Less space:** the disc image is 3,012 MB; the extracted folder is 2,872 MB. Without the DVD extras' videos (they play about a second, then return to the menu) it is about 1.6 GB. Make that folder from your own disc on the PC, then push it as `game`:
 
 ```powershell
-python port/android/tv/trim_game.py "SSX Tricky (USA).iso" build/android-game-family --keep-intro
+python port/android/tv/trim_game.py "SSX Tricky (USA).iso" build/android-game-small --keep-intro --no-pack
 ```
+
+```powershell
+adb push build/android-game-small /sdcard/Android/data/com.opentricky.phone/files/game
+```
+
+Keep `--no-pack`: the phone and tablet builds read the sound archives unpacked. Packing is for the TV build; without `--no-pack` the music, speech and jukebox would not play.
 
 Saves (`files/Saves`) are not touched. Delete the `.iso` from the device yourself, once the game has started from the folder.
 

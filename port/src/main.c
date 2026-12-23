@@ -990,6 +990,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
             if ((f = fopen(xbe, "rb")) != NULL) {
                 fclose(f);
                 use_config_folder = TRUE;
+#if defined(OT_PHONE)
+                /* A "game" folder with default.xbe but no fonts is not the
+                 * whole disc (the build's game_files holds only the files it
+                 * needs to build): a disc image beside it wins. */
+                {
+                    char probe[MAX_PATH];
+                    resolve_from_exe("game\\data\\fonts\\title.ffn", probe, sizeof probe);
+                    if ((f = fopen(probe, "rb")) != NULL) fclose(f);
+                    else if (ot_find_iso(launch_cfg.iso, sizeof launch_cfg.iso)) {
+                        use_config_folder = FALSE;
+                        printf("Game disc: %s is not the whole disc (no data/fonts/title.ffn); "
+                               "using the disc image beside it\n", xbe);
+                    }
+                }
+                if (use_config_folder)
+#endif
                 printf("Game disc: the extracted files in %s\n", xbe);
             } else {
                 ot_find_iso(launch_cfg.iso, sizeof launch_cfg.iso);
