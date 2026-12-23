@@ -33,9 +33,14 @@ The log also has a few more lines, mostly about disc files that can't be read.
 | **Distance fog** ([notes](perf/README.md)) | `XBOX_DIST_FOG=1` | `distfog.c` |
 | **Your own tracks** ([guide](custom-tracks.md)) | `AltTracks` in `settings.ini` | `alttracks.c` |
 | **Your own rider models** ([guide](custom-riders.md)) | `XBOX_RIDER_FILES=<folder>` | `riderfiles.c` |
-| **Local multiplayer** ([plan](netplay/PLAN.md)) | `XBOX_NET=host` or `XBOX_NET=join` | `netplay/np_net.c` |
+| **Local multiplayer** ([plan](netplay/PLAN.md)) | `XBOX_NET=host` or `XBOX_NET=join`; or `XBOX_NET_MENU=1` for a Multiplayer item on the title screen | `netplay/np_net.c`, `netplay/np_menu.c` |
+| **Knockdown races**: the game's own unused knockdown rules in a Single Event race | `XBOX_KNOCKDOWN=1` | `knockdown.c` |
 | **Spins and flips on the left stick** as well as the D-pad | `XBOX_CTL_STICK_TRICKS=1` | `ctlscheme.c` |
 | **VR test bench**: the Quest's stereo views through a PC OpenXR runtime | Build with `-DOT_XR_PC=ON`, then set `OT_XR_MODE` | `vr_stereo.c`, `xrpc/ot_xr_d3d11.c` |
+
+Three more are only for testing: `XBOX_MENU_FRAMES=1` (with full-width menus, the frame round each menu page reaches the
+screen's edges), `XBOX_CONTROLS_CARD=1` (the game's Basic Controls card at boot) and `XBOX_RIDER_ARENA_EXTRA=<KB>`
+(more memory for custom rider models).
 
 The files are in `port/src/`. `tvthin.c` (speed-ups for Android TV) is compiled into the PC build too, and stays off.
 
@@ -67,7 +72,7 @@ Counted against OpenTricky 0.1.9, ignoring line endings and the translated game 
 
 | | Shared files changed | Lines | New files |
 |---|---|---|---|
-| Game side, `port/src/` | 17 of 68 | +941 / −47 | 53 |
+| Game side, `port/src/` | 18 of 68 | +1174 / −51 | 59 |
 | Engine, `xboxrecomp/src/` | 42 of 141 | +3304 / −508 | 28 |
 
 These totals cover every platform, and **much of it isn't this fork's work or isn't used on Windows**:
@@ -76,7 +81,8 @@ These totals cover every platform, and **much of it isn't this fork's work or is
   [OpenTrickyNX](https://github.com/DevCrashDay/OpenTrickyNX), the Switch port this tree started from. They are mainly
   its Linux and Switch support, with the OpenGL and Vulkan renderers.
 - Local multiplayer was developed from OpenTrickyNX's prototype.
-- Most new files on the game side are for Android, Quest, Linux or the Switch. A normal Windows build adds six:
-  `vr_stereo.c`, `distfog.c`, `tvthin.c`, `alttracks.c`, `riderfiles.c` and `netplay/np_net.c` (about 4,250 lines).
+- Most new files on the game side are for Android, Quest, Linux or the Switch. A normal Windows build adds nine:
+  `vr_stereo.c`, `distfog.c`, `tvthin.c`, `alttracks.c`, `riderfiles.c`, `riderarena.c`, `knockdown.c`,
+  `netplay/np_net.c` and `netplay/np_menu.c` (about 4,700 lines).
 
 To see the exact differences, compare this tree with OpenTricky's `v0.1.9` tag.
