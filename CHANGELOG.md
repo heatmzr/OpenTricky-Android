@@ -1,10 +1,20 @@
 # Changelog
 
+## Guides (2026-12-23)
+
+Corrections after an outside review. No change to the game; the Alpha 1 APKs stay as they are.
+
+- Phone: copy your disc image, not the build's own `game_files` folder, which is not the whole game.
+- "Less space" needs `--no-pack` on phones, tablets and 64-bit TV builds.
+- Alpha 1 finds only disc images whose name ends in `.iso`: rename a `.xiso` file.
+- Quest: the game starts on a flat screen, not in chase view. The build keeps its signing key outside `build/`.
+- Install guides linked from the README, and a bug form for Android and Quest.
+
 ## Alpha 1 (android-alpha.1, 2026-12-20)
 
 First release with a ready-made APK for Android phones and tablets, built from this tag. Bring your
 own disc image; see [docs/android/INSTALL.md](docs/android/INSTALL.md). The code is the same as Preview 1.
-Android TV and Meta Quest APKs will follow.
+Android TV (32-bit) and Meta Quest APKs were added the same day.
 
 ## Preview 1 (2026-12-20)
 

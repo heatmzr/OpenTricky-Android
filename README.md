@@ -7,7 +7,7 @@
 
 > [!WARNING]
 > **Alpha.** This is early, work-in-progress code shared so that people can try it and help. Expect
-> bugs. Tidy-ups and the latest OpenTricky changes are still to come.
+> bugs. The latest OpenTricky changes are still to come.
 
 > [!IMPORTANT]
 > **You need your own game.** No disc image, music or video from the game is distributed: you need a
