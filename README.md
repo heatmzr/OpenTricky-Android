@@ -7,18 +7,18 @@
 
 > [!WARNING]
 > **Alpha.** This is early, work-in-progress code shared so that people can try it and help. Expect
-> bugs. Tidy-ups and the latest OpenTricky changes are still to come.
+> bugs. The latest OpenTricky changes are still to come.
 
 > [!IMPORTANT]
 > **You need your own game.** No disc image, music or video from the game is distributed: you need a
-> disc image (`.iso` or `.xiso`) of ***SSX Tricky* for the original Xbox, USA release**.
+> disc image (`.iso` or `.xiso`; Alpha 1 finds only `.iso`) of ***SSX Tricky* for the original Xbox, USA release**.
 
 ## Get it
 
-- **Download:** the phone and tablet APK is on [Releases](https://github.com/heatmzr/OpenTricky-Android/releases)
-  (Android TV and Meta Quest APKs will follow). Each release lists its checksum and the commit it was
-  built from. Then follow [docs/android/INSTALL.md](docs/android/INSTALL.md) to put
-  your game files on the device.
+- **Download:** the APKs are on [Releases](https://github.com/heatmzr/OpenTricky-Android/releases). Each release
+  lists their checksums and the commit they were built from. Then follow the guide for your device:
+  [phone or tablet](docs/android/INSTALL.md), [Meta Quest](docs/quest/INSTALL.md) or
+  [Android TV / Chromecast](docs/android-tv/INSTALL.md).
 - **Or build it yourself** from the source here (guides below).
 
 Please don't share your own builds: point people to the Releases page instead.
@@ -27,10 +27,10 @@ Please don't share your own builds: point people to the Releases page instead.
 
 | Device | State | Guide |
 |---|---|---|
-| **Android phone** (touch controls, or a pad such as a DualSense) | plays races, menus and saves | [docs/android/BUILDING.md](docs/android/BUILDING.md), [touch controls](docs/android/TOUCH-CONTROLS.md) |
-| Android tablet | as the phone, with a tablet layout | [docs/android/TABLET.md](docs/android/TABLET.md) |
-| Meta Quest (VR) | a big 3D screen or a chase camera; first-person in progress | [docs/quest/BUILDING.md](docs/quest/BUILDING.md), [controls](docs/quest/CONTROLS.md) |
-| Android TV / Chromecast | runs on a Chromecast with Google TV at about 9–12 fps in races; speed work ongoing | [docs/android-tv/INSTALL.md](docs/android-tv/INSTALL.md) |
+| **Android phone** (touch controls, or a pad such as a DualSense) | plays races, menus and saves | [Install](docs/android/INSTALL.md) · [touch controls](docs/android/TOUCH-CONTROLS.md) · [build](docs/android/BUILDING.md) |
+| Android tablet | as the phone, with a tablet layout | [Install](docs/android/INSTALL.md) · [tablet notes](docs/android/TABLET.md) |
+| Meta Quest (VR) | a big 3D screen or a chase camera; first-person in progress | [Install](docs/quest/INSTALL.md) · [controls](docs/quest/CONTROLS.md) · [build](docs/quest/BUILDING.md) |
+| Android TV / Chromecast | runs on a Chromecast with Google TV at about 9–12 fps in races; speed work ongoing | [Install and build](docs/android-tv/INSTALL.md) |
 
 This repo is for Android and Quest. For the PC game, use [OpenTricky](https://github.com/GiZcesi/OpenTricky);
 for the Switch, use [OpenTrickyNX](https://github.com/DevCrashDay/OpenTrickyNX). The shared code still builds on
@@ -52,12 +52,12 @@ What this fork adds to OpenTricky. ✅ works · 🟡 works, still being tuned or
 | Feature | State | Notes |
 |---|---|---|
 | **Touch controls** | 🟡 | On-screen pad made for SSX: slide across grab buttons, drag-off to cancel a jump, a layout editor, an easy mode. Ubers and flips still being tuned. [Guide](docs/android/TOUCH-CONTROLS.md) |
-| **Controllers on Android** | 🟡 | DualSense tested on a phone, with rumble and PS2 button pictures; other pads and two pads at once (each with its own rumble) not yet tested. |
+| **Controllers on Android** | 🟡 | DualSense tested on a phone, with PS2 button pictures. Alpha 1 has no rumble from the game and sees only one pad; fixed in Alpha 2, not yet tried on a device. Other pads and two pads at once (each with its own rumble) not yet tested. |
 | **Tap-to-select menus** | 🟡 | Tap menu items and swipe the carousels. On by default only on the screens tested so far (title, Select Mode, character select and the menus after them); the pause menu, points screens, name entry and DVD jukebox are built but stay off until they're tested on a phone. [Guide](docs/android/TAP-MENUS.md) |
 | **Tablet layout** | 🟡 | The same app detects a tablet and uses a layout for holding it by its sides. Played on a Galaxy Tab S6 (60 fps in races); the latest control tweaks are not yet tried on it. [Guide](docs/android/TABLET.md) |
 | **Play your own music** | 🔧 | Your music app keeps playing over the game: the game's own music steps aside, and in races its effects and voices are raised over your music, with a dip at "It's Tricky". Fixed but not yet tested in a race on a real phone. [Guide](docs/android/MUSIC-MIXING.md) |
 | **Full-width menus** | 🔧 | With `Menus=Wide` (off by default), the menus' 3D fills wide screens; text and panels stay 4:3 in the centre. Wide replacements for full-screen menu pictures are supported but none has been seen on screen yet. [Guide](docs/WIDE-MENUS.md) |
-| **Meta Quest VR** | 🟡 | Native VR on Quest 3 with Touch controllers or a pad: a big 3D screen in front of you, or a chase camera around the rider. A first-person view is in progress. [Guide](docs/quest/BUILDING.md), [controls](docs/quest/CONTROLS.md) |
+| **Meta Quest VR** | 🟡 | Native VR on Quest 3 with Touch controllers or a pad: a big 3D screen in front of you, or a chase camera around the rider. A first-person view is in progress. [Guide](docs/quest/INSTALL.md), [controls](docs/quest/CONTROLS.md) |
 | **Android TV / Chromecast** | 🟡 | Tested on a Chromecast with Google TV 4K (32-bit build): menus with the remote, races at about 9–12 fps, so playable but not smooth. A Bluetooth pad and 2-player split screen are not yet tested there. [Guide](docs/android-tv/INSTALL.md) |
 | **Local multiplayer** | 🔧 | Race each other on the same Wi-Fi, across devices. Off by default; so far tested only between Windows copies on one computer (up to 6 players), not yet on phones, Quest or TV. [Plan](docs/netplay/PLAN.md) |
 | **Load your own tracks** | 🟡 | Load a track pack you built yourself; off by default (set in settings.ini). Works on Windows and Android; the newly generic settings are still being tested. No tracks or pack-making tools are included. [Guide](docs/custom-tracks.md) |
@@ -85,4 +85,6 @@ reuse them. Third-party code keeps its own licence (`port/third_party/`, `xboxre
 
 ## Help and bugs
 
-Open an issue on this repository. Please don't attach game files or builds.
+If this repository has an **Issues** tab, open an issue there. If it doesn't, reports aren't being taken here yet.
+
+Say which device and which release you have, and what happened. Please don't attach game files or builds.

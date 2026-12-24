@@ -18,7 +18,7 @@ Code: `port/src/android/ot_audio_mix.c` (native, reads and sets the game's mixer
 | `OT_MUSIC_GAME_LEVEL` | `0` | How much of the game's soundtrack stays under your music, from 0 to 1 (`30` also means 0.3). |
 | `OT_TRICKY_MUSIC` | `duck` | Going Tricky while your music plays. `duck`: Android turns your music down, and the game's Tricky music plays, until the Tricky run ends. `pause`: your music app is paused for the Tricky run, then plays again. `off`: nothing happens. |
 | `OT_TRICKY_DUCK_MAX` | `12` | The longest duck or pause, in seconds. |
-| `OT_MUSIC_MENUS` | `play` | `play`: your music app keeps playing in the menus. `pause` (in `auto` mode): it is paused once in each stretch of menus, and the game's menu music plays there. It plays again at the next race's countdown, but only if the game paused it. If you start it again by hand in a menu, it is left alone until the next race. |
+| `OT_MUSIC_MENUS` | `pause` | `play`: your music app keeps playing in the menus. `pause` (in `auto` mode): it is paused once in each stretch of menus, and the game's menu music plays there. It plays again at the next race's countdown, but only if the game paused it. If you start it again by hand in a menu, it is left alone until the next race. |
 | `OT_MUSIC_BOOST_DB` | `12` | The phone has one volume for both your music and the game. So in a race, while your music plays, the game's own sound (effects, speech, announcer) is raised toward a steady loudness, up to this many dB. It rises slowly and falls quickly, with a limiter so nothing clips. It goes back to exactly the game's sound between races or when your music stops. `0` turns it off. |
 | `OT_MUSIC_MODE=off` | | Turns all of this off: no audio focus, nothing written to the game, the Java side not even called. The game is exactly as before this feature. |
 | `OT_MIX_TEST_TRICKY` | unset | For testing only. N gives a pretend Tricky moment N seconds after the start, 6 s long, so the duck can be checked without filling the meter. |
@@ -102,7 +102,7 @@ This all comes from reading the translated code, not from running it. See "Not t
   - **Loudness:** it measures the game's output (1.5 s average) and steers a gain toward −18 dBFS RMS, between 1 and `OT_MUSIC_BOOST_DB`. The gain rises over about 2 s and falls over about 0.2 s, and is held during silence so noise isn't pumped up.
   - **Limiter:** a peak limiter with a ceiling of −1 dBFS and about 150 ms release.
   - **When it runs:** only in a race, while your music plays, outside a Tricky duck or pause.
-- Your music app keeps playing in the menus. Pausing it there, with the game's menu music instead, is optional (`OT_MUSIC_MENUS=pause`): in play, pausing a music app every time you reach a menu felt like the game was fighting the player.
+- Your music app is paused in the menus, where the game's menu music plays, and plays again when the ride starts. `OT_MUSIC_MENUS=play` keeps it playing there too.
 
 ### 5. Bluetooth headphones
 

@@ -33,6 +33,7 @@
 #include <SDL_system.h>
 
 #include "ot_posix.h"
+#include "ot_unpack.h"
 
 static char s_base[1024];
 
@@ -100,32 +101,34 @@ static void log_start(void)
 /* ── APK assets -> the files folder ───────────────────────────────── */
 
 /* Copy assets/<name> to <base>/<name> when it is missing, or when `always`
- * and the size differs (the port's own files, which an update may change). */
+ * and its content differs (the port's own files, which an update may change). */
 static int copy_asset(const char *name, int always)
 {
-    char dst[1400];
+    char dst[1400], *data, *s;
     SDL_RWops *in;
-    FILE *out;
     Sint64 size;
+    size_t got = 0, n;
     struct stat st;
-    char buf[65536];
-    size_t n;
+    int r;
     snprintf(dst, sizeof dst, "%s/%s", ot_android_base(), name);
+    if (!always && stat(dst, &st) == 0) return 1;
     in = SDL_RWFromFile(name, "rb");
     if (!in) return 0;
     size = SDL_RWsize(in);
-    if (stat(dst, &st) == 0 && (!always || st.st_size == size)) { SDL_RWclose(in); return 1; }
-    {   /* parent folder */
-        char dir[1400], *s;
-        snprintf(dir, sizeof dir, "%s", dst);
-        if ((s = strrchr(dir, '/')) != NULL) { *s = 0; mkdir(dir, 0775); }
-    }
-    out = fopen(dst, "wb");
-    if (!out) { SDL_RWclose(in); return 0; }
-    while ((n = SDL_RWread(in, buf, 1, sizeof buf)) > 0) fwrite(buf, 1, n, out);
-    fclose(out);
+    data = size < 0 ? NULL : (char *)malloc((size_t)size + 1);
+    while (data && got < (size_t)size && (n = SDL_RWread(in, data + got, 1, (size_t)size - got)) > 0) got += n;
     SDL_RWclose(in);
-    return 1;
+    if (!data || got != (size_t)size) {
+        printf("[android] %s: could not be read from the app\n", name);
+        free(data);
+        return 0;
+    }
+    if ((s = strrchr(dst, '/')) != NULL) { *s = 0; mkdir(dst, 0775); *s = '/'; }     /* parent folder */
+    r = ot_unpack_write(dst, data, got);
+    if (r < 0) printf("[android] %s: not written (%s)%s\n", dst, strerror(errno),
+                      errno == ENOSPC ? ": the device is full" : "");
+    free(data);
+    return r >= 0;
 }
 
 /* assets/res_list.txt names every file of assets/res/ (the build writes it). */

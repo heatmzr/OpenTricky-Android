@@ -19,7 +19,7 @@ The brief's facts were all right. The RAM depends on the version: 6 GB on the SM
 
 ## 2. One APK, not a second package
 
-The same `OpenTricky-Phone.apk` (package `com.opentricky.phone`) works out at start which kind of device it is on:
+The same phone APK (`OpenTricky-Android-<version>-phone.apk`, or `OpenTricky-Phone.apk` when you build it; package `com.opentricky.phone`) works out at start which kind of device it is on:
 
 - `PhoneActivity.onCreate` calls `DeviceSetup.apply` before SDL loads the game's library. `DeviceSetup` reads Android's `smallestScreenWidthDp`. It is the same whichever way the device is turned. At 600 dp or more it sets `OT_FORM=tablet`, otherwise `OT_FORM=phone` (`Os.setenv`, the process's own environment, which the game reads).
 - On a tablet's **first run** it writes the tablet's `SSX Tricky env.txt` and `settings.ini` (`port/android/assets/tablet/`) into the files folder. The game then sees them there and does not copy the phone's. A file that is already there is kept.
@@ -63,7 +63,7 @@ Race (mm on the Tab S6: from the side edge, up from the bottom, radius):
 
 Pause and Reset stay at the bottom centre. On the tablet a hand has to leave its grip to reach them, and that is the point: they are never pressed by accident, and Back pauses too. Everything that is measured from the edges, such as the floating stick's zone (the left 42%), the shove swipe and the editor, works as on the phone. Those thresholds follow the controls' own size, or the HUD, which also scales with the height.
 
-Menus: a 16:10 screen leaves only 19 mm on each side of the menus' 4:3 frame (the phone has 60 mm). So the D-pad and the ✕○□△ diamond are smaller (D-pad 26 mm across, buttons 12 mm) and sit low in the corners. The shoulders, Start, Select and EDIT go in the narrow side margins. The low corners do overlap the frame's lower corners, at 50% opacity. In the emulator on the phone, the bottom-centre text ("Continue to venue selection") was the one thing a control covered. Here the bottom centre stays free.
+Menus: a 16:10 screen leaves only 19 mm on each side of the menus' 4:3 frame (the phone has 60 mm). So the D-pad and the ✕○□△ diamond are smaller (D-pad 26 mm across, buttons 12 mm) and sit low in the corners. The shoulders, Start, Select and EDIT go in the narrow side margins. Back sits just inside the frame, at the top left. It shows only with `OT_TOUCH_MENU_BUTTONS=auto` (not the default), on menu screens where taps do everything else. The low corners do overlap the frame's lower corners, at 50% opacity. In the emulator on the phone, the bottom-centre text ("Continue to venue selection") was the one thing a control covered. Here the bottom centre stays free.
 
 Pictures, drawn from the table by `port/android/tests/test_tablet.c`:
 
@@ -130,7 +130,7 @@ port/android/tablet_check.sh <serial>            # install, start for 90 s, coll
 port/android/tablet_check.sh <serial> collect    # collect again, after a race
 ```
 
-The script names the tablet with `-s` in every adb call. On the tablet it only installs or updates the APK, starts the game, and reads the log, settings, screenshot, memory and thermal state. It never reboots, uninstalls, changes settings or clears data. The game files must already be on the tablet (BUILDING.md). The results go to `build/tablet-check/<serial>/`.
+The script names the tablet with `-s` in every adb call. On the tablet it only installs or updates the APK, starts the game, and reads the log, settings, screenshot, memory and thermal state. It never reboots, uninstalls, changes settings or clears data. The game files must already be on the tablet: see [INSTALL.md](INSTALL.md), which also has the smaller game folder (1.5 GB instead of 3; tried on a tablet emulator, not on the real tablet). The results go to `build/tablet-check/<serial>/`.
 
 What to look for:
 
@@ -141,7 +141,7 @@ What to look for:
 
 ## 8. Results on the real Tab S6 (2026-12-19)
 
-A borrowed SM-T860 runs Android 12 at density 360 (711 dp wide, not the 800 dp of the default density). It has 5.3 GB of RAM reported. The APK and a disc image made from our own copy of the game were installed. Results:
+The SM-T860 used runs Android 12 at density 360 (711 dp wide, not the 800 dp of the default density). It has 5.3 GB of RAM reported. The APK and a disc image made from our own copy of the game were installed. Results:
 
 - **Detection:** the log said `smallest width 711 dp: tablet` and `[tablet] form factor tablet`, and the tablet's settings.ini and env.txt were written on the first run.
 - **Picture:** 1920x1200 with anisotropic filtering (8x).

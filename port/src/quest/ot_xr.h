@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_xr.h -- Meta Quest: the OpenXR session, the picture's place in the
  * headset and the Touch controllers as the game's pad.
@@ -40,6 +42,7 @@ typedef struct OtXrPad {
     uint16_t buttons;
     uint8_t  lt, rt;
     int16_t  lx, ly, rx, ry;
+    uint8_t  pause;             /* Start is the pause on focus loss: nobody pressed it */
 } OtXrPad;
 int  ot_xr_get_pad(OtXrPad *pad);
 

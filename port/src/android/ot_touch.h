@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_touch.h -- the phone build's on-screen touch controls (OT_PHONE).
  * See docs/android/TOUCH-CONTROLS.md for the design and its reasons.

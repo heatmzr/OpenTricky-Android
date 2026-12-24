@@ -8,8 +8,8 @@ same byte for byte (the translation is deterministic). The build scripts use
 this around it:
 
   gen_cache.py stamp          print a hash of everything the translation reads
-                              (the XBE, the seeds, the tools, port/src outside
-                              gen/); unchanged stamp + gen/ present = skip it
+                              (the XBE, the seeds, the tools, the hook table in
+                              port/src); unchanged stamp + gen/ present = skip it
   gen_cache.py keep GEN PREV  give each file in GEN that is identical to its
                               copy in PREV (the previous gen/, which
                               fork_regen.sh leaves in build/gen.prev) that
@@ -20,9 +20,8 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-INPUTS = ["game_files/default.xbe", "port/src", "port/tools", "xboxrecomp/tools"]
+INPUTS = ["game_files/default.xbe", "port/src/seeds.json", "port/tools", "xboxrecomp/tools"]
 SKIP_DIRS = {"__pycache__", ".git"}
-GEN = os.path.join(ROOT, "port", "src", "recomp", "gen")
 
 
 def stamp():
@@ -31,12 +30,19 @@ def stamp():
         p = os.path.join(ROOT, top)
         files = [p] if os.path.isfile(p) else []
         for d, dirs, names in os.walk(p):
-            dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and os.path.join(d, x) != GEN)
+            dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
             files += [os.path.join(d, n) for n in sorted(names) if not n.endswith(".pyc")]
         for f in files:
             h.update(os.path.relpath(f, ROOT).replace(os.sep, "/").encode() + b"\0")
             with open(f, "rb") as fh:
                 h.update(hashlib.sha256(fh.read()).digest())
+    # The one thing read from the port's own C files: which game functions they
+    # hook (fork/fix_manual_hook_calls.py). Other edits there change nothing in gen/.
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, os.path.join(ROOT, "port", "tools", "fork"))
+    import fix_manual_hook_calls as hooks
+    for addr, where in sorted(hooks.all_pairs(os.path.join(ROOT, "port", "src")).items()):
+        h.update(("%08X %s\n" % (addr, sorted(where))).encode())
     print(h.hexdigest())
 
 

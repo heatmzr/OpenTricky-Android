@@ -107,13 +107,13 @@ A D-pad on the left (8-way, with a centre dead zone) and the four face buttons a
 
 The overlay picks the layout itself: race state 3 or 4 means race, anything else means menus (`ot_phone.c` reads it as `hud_anchor.c` does). The race pause menu works from the race layout: the stick moves through it (the D-pad output) and ✕ / ○ / PAUSE answer it.
 
-**Tapping menu items directly** is not done yet. The game draws its menus as pictures in a 640x480 view and keeps no list of items or their positions that the port could test a tap against. Each kind of screen (lists, the mountain/course carousel, the name keyboard) needs its own reverse engineering of where the game keeps the current choice. Until then, the on-screen D-pad and buttons do it. This is proposed as its own piece of work.
+**Tapping menu items directly** works on the screens tested so far: the title, the mode and character carousels, the course select and several setup lists ([TAP-MENUS.md](TAP-MENUS.md)). On the others, use the on-screen D-pad and buttons. It is done screen by screen because the game draws its menus as pictures in a 640x480 view and keeps no list of items or their positions that the port could test a tap against. Each kind of screen (lists, the mountain/course carousel, the name keyboard) needs its own reverse engineering of where the game keeps the current choice.
 
 ### Videos
 
 During the title's videos (the intro, and any other movie), the overlay draws nothing, so the video is seen whole. A tap anywhere skips it, by sending Start. The renderer reports each movie frame (`d3d8_VideoFrameNow()`), and the controls come back half a second after the last one.
 
-The aim for later is to show the buttons only where they are needed (loading, the race), and have the menus answer taps on their own items. That needs the tap-to-select menus work (section 3, Menus). Until then, the menu layout stays on screen in the menus.
+The aim for later is to show the buttons only where they are needed (loading, the race). That needs every menu to answer taps (section 3, Menus). Until then, the menu layout stays on screen in the menus.
 
 ### Button names (PlayStation, Xbox, GameCube)
 
@@ -235,4 +235,4 @@ No shared game code changed: the phone hooks in at link time (`-Wl,--wrap`). `ot
 
 ## 8. Tested and not tested
 
-See the status list in [BUILDING.md](BUILDING.md#status).
+See [Status in BUILDING.md](BUILDING.md#status).

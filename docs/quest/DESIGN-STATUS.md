@@ -1,6 +1,6 @@
 # Quest 3 VR: what is built, what is approximated, what comes next
 
-Status against [OpenTricky_Quest3_VR_Design_Spec.md](OpenTricky_Quest3_VR_Design_Spec.md). Evidence for every game fact is in [AUDIT.md](AUDIT.md). Lessons from other ports are in [prior-art.md](prior-art.md).
+Status against [OpenTricky_Quest3_VR_Design_Spec.md](OpenTricky_Quest3_VR_Design_Spec.md).
 
 ## On a Quest 3 (2026-12-16, first device runs)
 
@@ -71,7 +71,7 @@ Interaction profiles: `oculus/touch_controller`, plus `meta/touch_plus_controlle
 |---|---|---|
 | `screen` | flat screen (stage 1) | flat screen |
 | `screen3d` | the screen in 3D: the game's camera, each eye shifted (off-axis, converged at `OT_XR_CONVERGE` m) | the 3D screen |
-| `chase` (default) | **in the scene**: the game's chase camera, horizon levelled, your head tracked in it at life size, each eye's own field of view | the 3D screen |
+| `chase` (default in the code; the app ships with `screen`) | **in the scene**: the game's chase camera, horizon levelled, your head tracked in it at life size, each eye's own field of view | the 3D screen |
 | `pov` | **in the scene** at the rider's head (hips + `OT_XR_POV_HEAD`), facing where the chase camera faces, horizon level | the 3D screen |
 
 How it works (`port/src/vr_stereo.c`, `port/src/quest/ot_xr.c`):
@@ -100,7 +100,7 @@ What to try first, and what the log should say (`OT_XR_LOG=1`):
 3. A race: around you, not on a screen. `[VRSTEREO] world up = ...` and `rider bones span ... m` (should be about 1.2-1.8 m). If the world looks tiny or huge, set `OT_XR_WORLD_SCALE`.
 4. Pause: the screen comes back, flat or 3D.
 5. Both sticks held 1 s: screen → screen3d → chase → pov.
-6. Comfort: if the chase camera's turns feel bad, try screen3d (the family mode).
+6. Comfort: if the chase camera's turns feel bad, try screen3d.
 
 ## Stage 2 plan: true stereo first person (spec §4, phases 1-2)
 

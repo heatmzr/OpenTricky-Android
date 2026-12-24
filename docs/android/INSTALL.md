@@ -3,7 +3,8 @@
 You need:
 - an arm64 phone or tablet with Android 10 or later;
 - about 3 GB free;
-- a disc image (`.iso` or `.xiso`) of your own *SSX Tricky* Xbox disc, USA release.
+- a disc image (`.iso` or `.xiso`) of your own *SSX Tricky* Xbox disc, USA release. Alpha 1 finds only a name
+  ending in `.iso`: rename the file for it.
 
 No game files come with the app.
 
@@ -11,8 +12,10 @@ No game files come with the app.
 
 1. Download `OpenTricky-Android-<version>-phone.apk` from
    [Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
-2. Open it on the phone. Android asks you to allow installs from your browser or file manager: allow it once.
-3. Start **SSX Tricky** once, then close it. This creates the app's folder.
+   The simplest way is the phone's own browser.
+2. Open the downloaded file on the phone. Android asks you to allow installs from your browser or file manager:
+   allow it once.
+3. Start **SSX Tricky (OpenTricky)** once, then close it. This creates the app's folder.
 
 The release lists each APK's SHA-256 checksum, if you want to check your download.
 
@@ -27,7 +30,7 @@ Android/data/com.opentricky.phone/files/
 There are two ways to do it:
 - **With a USB cable:** connect the phone to a computer, choose "File transfer" on the phone, and copy the
   `.iso` into that folder.
-- **With adb:**
+- **With adb** (from Android's [platform-tools](https://developer.android.com/tools/releases/platform-tools), with USB debugging on):
   ```
   adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.phone/files/
   ```
@@ -43,11 +46,31 @@ controller (such as a DualSense) over Bluetooth to play with a pad instead. See
 
 - **Settings:** `files/settings.ini` in the same folder.
 - **Saves:** `files/Saves`. Saves are kept when you update the app, as long as you install the new
-  release over the old one.
-- **Less space:** you can use an extracted, trimmed game folder instead of the `.iso`. See "Less space"
-  in [BUILDING.md](BUILDING.md).
+  release over the old one. **Uninstalling the app deletes your saves and the disc image**: copy the `Saves`
+  folder to a computer first.
+- **Less space:** see below.
+
+## Less space (optional)
+
+The disc image takes about 3 GB. A trimmed game folder takes about 1.5 GB: the DVD extras' videos are cut to
+a second each, and the Trick Book shows one picture per rider. Everything else stays as it is. You make it on a computer with
+[Python 3](https://www.python.org/downloads/):
+
+1. On the [Releases](https://github.com/heatmzr/OpenTricky-Android/releases) page, download **Source code (zip)**
+   of the same release and unzip it.
+2. Open a terminal in the unzipped folder (on Windows, `py` may be the name instead of `python`):
+   ```
+   python port/android/tv/trim_game.py "path/to/SSX Tricky (USA).iso" game-small --keep-intro --no-pack
+   ```
+   Don't leave out `--no-pack`: with packed sound files the phone app stops at the start.
+3. If the app's folder already holds a `game` folder, delete that one first (your saves are in `Saves`, not in it).
+4. Rename `game-small` to `game`. With a USB cable and "File transfer", copy it into the app's folder, so that
+   `files/game/default.xbe` is there. (With adb, see "Less space" in [BUILDING.md](BUILDING.md): the folders have
+   to be made first.)
+5. Start the game, then look in `SSX Tricky.log` in the same place. If it says `Game disc: the extracted files in`,
+   the folder is in use and you can delete the `.iso` from the phone. (Alpha 1 always uses the folder.)
 
 ## Problems
 
-Open an issue on [GitHub](https://github.com/heatmzr/OpenTricky-Android/issues) with your phone model and
-Android version. Please don't attach game files or builds.
+See [Help and bugs](../../README.md#help-and-bugs) in the README. Say which phone model and Android version
+you have. Please don't attach game files or builds.

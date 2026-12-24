@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_vr_input.h -- Touch / Touch Plus controllers -> the game's Xbox pad.
  *
@@ -64,7 +66,7 @@
  *                              wind-up reaches 0.9 (on)
  *   OT_VR_CROUCH_LIFT_Y=1      crouched with A held on the ground: Y lifted
  *                              past the game's dead zone like X (on)
- * SSX Blur-style scheme (user, Dec 20: "a good alternate option" to test):
+ * SSX Blur-style scheme:
  *   OT_VR_SCHEME=blur          turns on OT_VR_MOTION_STEER, OT_VR_MOTION_SPIN
  *                              and OT_VR_TILT_GRAB together (each variable
  *                              still overrides); off by default

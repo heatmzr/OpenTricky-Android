@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_tablet.c -- the touch controls' default layouts on a tablet (OT_PHONE).
  * Design and reasons: docs/android/TABLET.md.

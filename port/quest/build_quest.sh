@@ -56,18 +56,7 @@ echo "== [1/5] the translated game"
 if [ -n "$ISO" ]; then
     "$PY" port/tools/extract_iso.py "$ISO" game_files
 fi
-GEN=port/src/recomp/gen
-STAMP=build/gen.stamp
-mkdir -p build
-NEW_STAMP="$("$PY" port/tools/gen_cache.py stamp | tr -d '\r')"
-if [ -d "$GEN" ] && [ "$(cat "$STAMP" 2>/dev/null | tr -d '\r')" = "$NEW_STAMP" ]; then
-    echo "   up to date"
-else
-    [ -f game_files/default.xbe ] || { echo "no game_files/default.xbe: give the disc image"; exit 1; }
-    rm -f "$STAMP"
-    PYTHON="$PY" bash port/tools/fork_regen.sh
-    echo "$NEW_STAMP" > "$STAMP"
-fi
+PYTHON="$PY" bash port/tools/gen_update.sh
 
 echo "== [2/5] SDL2 and the OpenXR loader"
 DEPS="$ROOT/build/quest-deps"
@@ -87,6 +76,11 @@ fi
 echo "== [3/5] compiling for the Quest (arm64-v8a)"
 BUILD=port/build-quest
 if [ ! -f "$BUILD/build.ninja" ]; then
+    # An APK to hand out: keep this PC's folder names out of the code's file names.
+    PATHMAP=()
+    [ "${OT_RELEASE:-0}" = 1 ] && for v in C CXX; do
+        PATHMAP+=("-DCMAKE_${v}_FLAGS=\"-ffile-prefix-map=$(winpath "$ROOT")=.\"")
+    done
     "$CMAKE" -S port -B "$BUILD" -G Ninja \
         -DCMAKE_MAKE_PROGRAM="$(winpath "$NINJA")" \
         -DCMAKE_TOOLCHAIN_FILE="$(winpath "$ANDROID_NDK")/build/cmake/android.toolchain.cmake" \
@@ -95,7 +89,7 @@ if [ ! -f "$BUILD/build.ninja" ]; then
         -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" \
         -DOT_SDL2_SOURCE="$(winpath "$DEPS/SDL2-$SDL_VER")" \
         -DOT_OPENXR_SDK="$(winpath "$DEPS/openxr")" \
-        ${QUEST_OPTS:-}
+        ${PATHMAP[@]+"${PATHMAP[@]}"} ${QUEST_OPTS:-}
 fi
 "$CMAKE" --build "$BUILD" -j "${QUEST_JOBS:-4}"
 
@@ -106,10 +100,22 @@ mkdir -p "$PKG/assets/res" "$PKG/lib/arm64-v8a" "$PKG/classes" "$PKG/dex"
 cp "$BUILD/libmain.so" "$PKG/lib/arm64-v8a/"
 cp "$(find "$BUILD/SDL2" -name libSDL2.so | head -1)" "$PKG/lib/arm64-v8a/"
 cp "$DEPS/openxr/prefab/modules/openxr_loader/libs/android.arm64-v8a/libopenxr_loader.so" "$PKG/lib/arm64-v8a/"
+# Strip the symbols: a much smaller install, and no build paths in the APK. The full
+# libmain.so stays in port/build-quest for reading crash traces.
+STRIP=""
+for s in "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip*; do
+    if [ -f "$s" ]; then STRIP="$s"; break; fi
+done
+if [ -n "$STRIP" ]; then
+    for so in "$PKG"/lib/arm64-v8a/*.so; do "$STRIP" --strip-unneeded "$(winpath "$so")"; done
+else
+    echo "   warning: llvm-strip not found in the NDK; the app will be larger"
+fi
 # the port's own pictures (what the Windows build links in as resources)
 ( cd "$BUILD/romfs/res" && ls -1 ) > "$PKG/assets/res_list.txt"
 cp "$BUILD/romfs/res/"* "$PKG/assets/res/"
 cp "port/quest/assets/SSX Tricky env.txt" port/quest/assets/settings.ini "$PKG/assets/"
+"$PY" "$(winpath "$ROOT/port/tools/android_licences.py")" "$(winpath "$PKG/assets/LICENSES.txt")" "$(winpath "$DEPS/SDL2-$SDL_VER")" "$(winpath "$DEPS/openxr")"
 
 # Java: SDL's activity and ours
 # javac's @file splits on spaces, so every path is quoted (and, on Windows,
@@ -128,8 +134,10 @@ rm -f "$PKG/classes.jar"
 # The app icon: the game's logo, cut from your disc by
 # port/tools/make_app_icons.py into build/app-icons (never in the repo). Made
 # here when the disc was given; without it the app keeps the plain icon.
+# OT_RELEASE=1 (an APK to hand out): never use it, so nothing from the disc is in the APK.
 ICONS="$ROOT/build/app-icons"
-if [ ! -d "$ICONS/res" ] && [ -n "$ISO" ]; then "$PY" port/tools/make_app_icons.py "$ISO" "$ICONS" || true; fi
+[ "${OT_RELEASE:-0}" = 1 ] && ICONS="$ROOT/build/no-app-icons-in-release"
+if [ "${OT_RELEASE:-0}" != 1 ] && [ ! -d "$ICONS/res" ] && [ -n "$ISO" ]; then "$PY" port/tools/make_app_icons.py "$ISO" "$ICONS" || true; fi
 MANIFEST="$ROOT/port/quest/AndroidManifest.xml"
 RES_ZIP=()
 if [ -d "$ICONS/res" ]; then
@@ -138,10 +146,14 @@ if [ -d "$ICONS/res" ]; then
     MANIFEST="$PKG/AndroidManifest.xml"
     RES_ZIP=("$(winpath "$PKG/icons.zip")")
 fi
+# A release build can set the app version from its tag; otherwise the manifest's is used.
+VERSION=()
+[ -n "${OT_VERSION_CODE:-}" ] && VERSION+=(--version-code "$OT_VERSION_CODE" --replace-version)
+[ -n "${OT_VERSION_NAME:-}" ] && VERSION+=(--version-name "$OT_VERSION_NAME" --replace-version)
 "$(exe "$BT/aapt2")" link -o "$(winpath "$PKG/base.apk")" \
     --manifest "$(winpath "$MANIFEST")" \
     -I "$(winpath "$PLATFORM_JAR")" -A "$(winpath "$PKG/assets")" \
-    --min-sdk-version 29 --target-sdk-version 32 "${RES_ZIP[@]}"
+    --min-sdk-version 29 --target-sdk-version 32 "${VERSION[@]}" "${RES_ZIP[@]}"
 "$PY" - "$PKG/base.apk" "$PKG" <<'EOF'
 import os, sys, zipfile
 apk, pkg = sys.argv[1], sys.argv[2]
@@ -172,5 +184,6 @@ cp "port/quest/assets/SSX Tricky env.txt" dist/quest/ 2>/dev/null || true
 echo
 echo "Done: dist/quest/OpenTricky-Quest.apk"
 echo "Install:  adb install -r dist/quest/OpenTricky-Quest.apk"
-echo "Game:     adb push game_files/... or your .iso to /sdcard/Android/data/com.opentricky.quest/files/"
+echo "Game:     adb push \"SSX Tricky (USA).iso\" /sdcard/Android/data/com.opentricky.quest/files/"
+echo "          (your own disc image; not game_files, which holds only what the build needs)"
 echo "See docs/quest/BUILDING.md."

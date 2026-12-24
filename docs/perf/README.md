@@ -7,8 +7,7 @@ Status: first pass, 2026-12-20. Numbers marked *pending* are not measured yet.
 
 ## 1. What limits the view in SSX Tricky
 
-All addresses are Xbox; details in `docs/re/notes/engine-limits.md` (sections 1-6 and "perf questions") and
-`trackinfo-sky.md`. Units are centimetres.
+All addresses are Xbox; the details are in our research notes, not published here. Units are centimetres.
 
 | What | Value (Original) | Where | Notes |
 |---|---|---|---|
@@ -53,7 +52,7 @@ So the SSX way is: fog ramp to hide the edge, clumped trees, coarse far terrain.
 3. **One item per tree** (course data: trunk + leaves merged into one model object, or 10-tree clumps, which
    a custom track pack can build). Halves the item count per tree, so more trees fit under the 1,700 pool.
 
-After the freeze (shared code): raise the item and node pools (port hook on Grid_AllocBuffers 0x104A50),
+Later (shared code): raise the item and node pools (port hook on Grid_AllocBuffers 0x104A50),
 the 10,000-patch slot table, and the pushbuffer.
 
 ## 5. Options built

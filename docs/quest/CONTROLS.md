@@ -46,9 +46,10 @@ Still missing: late spins/flips and rail spins (D-pad only). Shove versus right-
 
 ## 4. Adaptive design
 
-Two view modes, one control language:
+The game starts on a flat screen ([INSTALL.md](INSTALL.md) says how to change the view). Three more view modes, one control language:
 
-- **Chase view (3D, default for new players):** the game's camera behind the rider, in stereo. Your head looks around; the camera does not turn with your head.
+- **3D screen:** the same screen, with depth.
+- **Chase view (3D):** the game's camera behind the rider, in stereo. Your head looks around; the camera does not turn with your head.
 - **First person (POV):** from the rider's head, with comfort options (horizon lock, vignette, snap recentre).
 
 The game's state decides what each control does. The state comes from the rider block, which still has to be reverse-engineered (AUDIT #5): grounded, crouching, airborne, on rail, crashed, Uber-ready.
@@ -66,7 +67,7 @@ The virtual D-pad (right stick → `ANALOG_PAD` only while airborne or on a rail
 
 **Optional motion layer (later, off by default):** from Blur, what worked. Controller roll steers, blended with the stick (adjustable). A grip held plus the hand's position picks the grab: hand forward = nose, back = tail, down = indy/melon. **No drawn shapes** for Ubers: keep the game's grab + B.
 
-**Family mode:** chase view, motion off, "assist" thresholds (longer air window, bigger deadzone, auto-recentre), and the tutorial below.
+**Easy mode:** chase view, motion off, "assist" thresholds (longer air window, bigger deadzone, auto-recentre), and the tutorial below.
 
 ## 5. Learning the game's UI, for a tutorial
 

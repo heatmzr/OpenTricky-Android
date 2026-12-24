@@ -33,8 +33,8 @@ BOOL controls_read_pad(DWORD port, ControlsPad *out)
 }
 void controls_read_keyboard(ControlsPad *io) { n_keys++; io->analog[0] = 0xFF; }
 int controls_fake_enabled(void) { return 0; }
-DWORD xbox_InputGetState(DWORD port, hle_state_t *st) { (void)port; n_xi_get++; memset(st, 0, sizeof *st); return 0; }
-DWORD xbox_InputSetState(DWORD port, const hle_vib_t *v) { (void)port; (void)v; n_xi_set++; return 0; }
+DWORD WINAPI XInputGetState(DWORD port, XINPUT_STATE *st) { (void)port; n_xi_get++; memset(st, 0, sizeof *st); return 0; }
+DWORD WINAPI XInputSetState(DWORD port, XINPUT_VIBRATION *v) { (void)port; (void)v; n_xi_set++; return 0; }
 
 /* ---- the guest: a small memory, its registers ---- */
 #define GUEST 0x00100000u

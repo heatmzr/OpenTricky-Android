@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_touch_draw.c -- draws the touch controls (ot_touch.c) with OpenGL ES 3
  * over the finished picture, on the window's framebuffer, just before it is
@@ -284,7 +286,6 @@ void ot_touch_draw(const OtTouchView *v, int w, int h)
     float op = v->opacity;
     int c;
 
-    if (s_ok < 0) s_ok = setup();
     if (!s_ok) return;
     s_w = (float)w; s_h = (float)h;
 
@@ -308,6 +309,14 @@ void ot_touch_draw(const OtTouchView *v, int w, int h)
     cull = glIsEnabled(GL_CULL_FACE);
     sciss = glIsEnabled(GL_SCISSOR_TEST);
     stencil = glIsEnabled(GL_STENCIL_TEST);
+
+    if (s_ok < 0) {                 /* the first time: after the state is kept, setup() binds its own */
+        GLint align;
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
+        s_ok = setup();
+        glPixelStorei(GL_UNPACK_ALIGNMENT, align);
+        if (!s_ok) goto restore;
+    }
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glViewport(0, 0, w, h);
@@ -383,7 +392,7 @@ void ot_touch_draw(const OtTouchView *v, int w, int h)
         text(s_w / 2, y, th, v->ed_msg, 1.0f, 0.92f, 0.55f, 1.0f);
     }
 
-    /* the renderer's state back */
+restore:    /* the renderer's state back */
     glUseProgram((GLuint)prog);
     glBindVertexArray((GLuint)vao);
     glBindBuffer(GL_ARRAY_BUFFER, (GLuint)abuf);

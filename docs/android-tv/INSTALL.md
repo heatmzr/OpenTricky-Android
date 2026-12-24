@@ -12,29 +12,32 @@ Never share or upload the game files. Please don't share your own builds either:
 You need:
 - a **Chromecast with Google TV** (the release APK is the 32-bit build it needs; it also runs on 64-bit
   Android TV devices), Android 10 or later;
-- a disc image (`.iso` or `.xiso`) of your own *SSX Tricky* Xbox disc, USA release; no game files come
-  with the app;
+- a disc image (`.iso` or `.xiso`; Alpha 1 finds only `.iso`) of your own *SSX Tricky* Xbox disc, USA
+  release; no game files come with the app;
 - a computer on the same network with **adb** (Android's
-  [platform-tools](https://developer.android.com/tools/releases/platform-tools)) and **Python 3**;
+  [platform-tools](https://developer.android.com/tools/releases/platform-tools)), **Python 3**,
+  and on Windows **[Git Bash](https://git-scm.com/downloads)** for one step;
 - a **Bluetooth controller** (Xbox or DualSense) for races; the remote works in menus.
 
 1. Download `OpenTricky-Android-<version>-tv.apk` from
    [Releases](https://github.com/heatmzr/OpenTricky-Android/releases), and the source code of the same
-   release (it has the `trim_game.py` used in step 4).
+   release. Unzip it: the commands in step 4 run from the unzipped folder.
 2. Turn on wireless debugging and connect adb: section 1 below.
 3. Install it: `adb -s <tv-address>:<port> install -r OpenTricky-Android-<version>-tv.apk`. Start it once
    from the apps row (it says the disc is missing), then press Home.
 4. Make the game folder and copy it to the TV: sections 2 and 3 below (skip the `adb install` there). The
    Chromecast has too little room for the 3 GB disc image itself; the trimmed folder is about 1.1 GB. On an
    Android TV device with room to spare, copying the `.iso` into
-   `/sdcard/Android/data/com.opentricky.tv/files/` works too.
-5. Pair the controller (section 4), keep the TV awake, and start **SSX Tricky**.
+   `/sdcard/Android/data/com.opentricky.tv/files/` works too:
+   `adb -s <tv-address>:<port> push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.tv/files/`
+5. Pair the controller (section 4), keep the TV awake, and start **SSX Tricky (OpenTricky)**.
 
-Saves are kept when you install a newer release over the old one. An APK signed with a different key (for
+**Updating from an older release:** connect adb (section 1), then only the install command in step 3. The game
+folder and your saves stay on the TV. An APK signed with a different key (for
 example one you built yourself) does not install over it: uninstalling first deletes the saves.
 
 Expect about 9-12 frames per second in races on a Chromecast with Google TV: playable, not smooth. Problems:
-open an issue on [GitHub](https://github.com/heatmzr/OpenTricky-Android/issues) with your device model;
+see [Help and bugs](../../README.md#help-and-bugs) in the README, and give your device model;
 please don't attach game files or builds.
 
 ## Build it yourself
@@ -47,7 +50,8 @@ The same as the phone build ([docs/android/BUILDING.md](../android/BUILDING.md),
 - the **Android SDK**, with NDK 27.2, CMake 3.22.1, build-tools 34 or later and platform `android-34`
   inside it;
 - a **JDK**, 17 or later;
-- **Python 3** with `pip install capstone numpy pillow`;
+- **Python 3** with `pip install capstone numpy pillow`, and **objdump** on the `PATH` (part of binutils; in MSYS2:
+  `pacman -S mingw-w64-ucrt-x86_64-binutils`, then `export PATH=/c/msys64/ucrt64/bin:$PATH`);
 - **your own disc image** (`.iso`);
 - about **1 GB of free disk space** (2 GB for both the 64- and the 32-bit builds), and **internet on the
   first build**, which downloads SDL 2.32.10.
@@ -110,6 +114,11 @@ reads directly (no quality is lost: the same sounds, losslessly compressed).
 python port/android/tv/trim_game.py "path\to\SSX Tricky (USA).iso" build/tv-game/game
 ```
 
+On Windows, `py` may be the name instead of `python`.
+
+**64-bit build** (`OpenTricky-TV.apk`, built without `TV_ABI`): add `--no-pack` to that command. That build cannot
+read the packed archives; its folder is about 300 MB larger. The release APK is the 32-bit build, which reads them.
+
 The app's update needs room for the old and the new copy at once, about 250 MB free beyond the game folder.
 
 ## 3. Install and copy the game
@@ -131,9 +140,10 @@ MSYS_NO_PATHCONV=1 adb -s $S push build/tv-game/game $D/
 
 About 5-10 minutes over Wi-Fi.
 
-**Disc image on a USB drive instead.** With a USB-C hub, the app also finds an `.iso` in its folder on a USB
+**Disc image on a USB drive instead.** With a USB-C hub, the app also finds an `.iso` or `.xiso` (Alpha 1: only `.iso`) in its folder on a USB
 drive (`Android/data/com.opentricky.tv/files/` on the drive, made when the app first sees the drive), so the
-TV's own storage then holds only the app.
+TV's own storage then holds only the app. It is used only when there is no `game` folder on the TV: delete one
+that is there first.
 
 ## 4. Controller
 
@@ -162,10 +172,18 @@ no HD textures. For speed checks, `XBOX_SHOW_FPS=1` and `XBOX_PERF=1` in `SSX Tr
 Keep the TV's screen on while the game starts: with the TV asleep or on its screensaver, Android gives the
 game no screen and it waits at a black screen.
 
-To remove: `adb uninstall com.opentricky.tv` (deletes the game files and saves too).
+To remove the app, copy your saves to the PC first, because removing it deletes them and the game files:
+
+```powershell
+adb -s <tv-address>:<port> pull /sdcard/Android/data/com.opentricky.tv/files/Saves
+```
+
+```powershell
+adb -s <tv-address>:<port> uninstall com.opentricky.tv
+```
 
 ## Status (2026-12-20)
 
-On a Chromecast with Google TV 4K (32-bit build): installs, plays with the remote in menus and a controller
-in races, at about 9-12 frames per second in a race (the game's logic is kept at full rate; the picture is
-what drops). Speed work continues; see [FEASIBILITY.md](FEASIBILITY.md).
+On a Chromecast with Google TV 4K (32-bit build): installs, the remote works in menus, and races run at
+about 9-12 frames per second (the game's logic is kept at full rate; the picture is what drops). A Bluetooth
+controller has not been tested on a TV yet. Speed work continues; see [FEASIBILITY.md](FEASIBILITY.md).

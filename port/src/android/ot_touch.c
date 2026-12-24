@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_touch.c -- on-screen touch controls for the phone build (OT_PHONE).
  * The design and its reasons: docs/android/TOUCH-CONTROLS.md.
@@ -156,7 +158,8 @@ static const OtPlace k_def[TL_COUNT][TC_COUNT] = {
 };
 
 /* ── State ──────────────────────────────────────────────────────────── */
-enum { F_NONE, F_CTL, F_CHORD, F_STICK, F_DPAD, F_SHOVE, F_EDIT, F_EDBTN, F_REVEAL };
+enum { F_NONE, F_CTL, F_CHORD, F_STICK, F_DPAD, F_SHOVE, F_EDIT, F_EDBTN, F_REVEAL,
+       F_STALE };   /* down on the screen before this one: nothing until lifted */
 #define MAXF 10
 #define CHORD_MASK ((1u << TC_SQUARE) | (1u << TC_L1) | (1u << TC_R1) | (1u << TC_L2) | (1u << TC_R2))
 #define IS_GRAB(c) ((c) >= TC_L1 && (c) <= TC_R2)
@@ -172,6 +175,9 @@ typedef struct {
     int cancel;                 /* Cross: dragged away */
     int fired;                  /* shove sent */
     float tx, ty;               /* F_CHORD: the highest point since it landed (flick-down Uber) */
+    int seen;                   /* it was in a pad the game read */
+    uint16_t rd_buttons;        /* what of it the reads had: buttons, triggers */
+    uint8_t rd_lt, rd_rt;
 } Finger;
 
 static OtPlace s_place[TL_COUNT][TC_COUNT];
@@ -190,8 +196,7 @@ static float   s_opacity = 0.5f, s_dead = 0.12f, s_rumble = 0.6f;
  * now starts just past the game's dead zone (OT_TOUCH_GAME_DEADZONE, 0 = as
  * before), with its own small dead zone. Y stays as it was, so the game's
  * 0.38 still filters a light forward lean: thumbs rest forward while riding,
- * and a lifted Y flipped riders tossed up by a bump into a crash (user,
- * 2026-12-19). Flips take a firm push, as on a pad. */
+ * and a lifted Y flipped riders tossed up by a bump into a crash. Flips take a firm push, as on a pad. */
 static float   s_game_dead = 0.3805f, s_axis_dead = 0.15f;
 /* The bump latch (docs/re/notes/liftoff-crash.md). In the air
  * the game flips at 360°/s as soon as stick Y passes 0.5, with no airtime
@@ -210,6 +215,18 @@ static unsigned s_easy_n;                /* easy mode: the next grab in k_easy_g
 static float   s_sbx, s_sby;    /* the floating stick's base while held */
 static uint32_t s_l3_until, s_l3_cross, s_start_until, s_circle_until, s_shove_until;
 static int16_t s_shove_x, s_shove_y;
+/* A press the game never read (a finger down and up between two reads, or
+ * a chord that gained a button after the last read, the flick of an Uber):
+ * kept from the first read after the lift for QUICK_MS, so it still reaches
+ * the game, a chord's buttons all at once. Dropped if nobody reads it within
+ * QUICK_DROP_MS. Presses the game did read end at the lift, as before. */
+#define QUICK_MS 50
+#define QUICK_DROP_MS 500
+static uint32_t s_quick_lift;            /* when it was stored */
+static uint16_t s_quick_buttons;
+static uint8_t  s_quick_lt, s_quick_rt;
+static uint32_t s_quick_first;           /* the first read that had it, 0 none yet */
+static int      s_quick_layout;          /* the screen it was for: dropped on another */
 static char    s_file[1100];
 static char    s_msg[64];
 static int     s_tilt_on, s_tilt_have, s_tilt_recenter = 1;
@@ -496,6 +513,7 @@ static unsigned easy_grab(void)
 }
 
 static int on_item(float x, float y);
+static void finger_pad(Finger *f, OtTouchPad *p);
 
 /* What a finger landing at (x, y) takes; returns the haptic to play. */
 static int finger_down(Finger *f, float x, float y)
@@ -505,6 +523,8 @@ static int finger_down(Finger *f, float x, float y)
     f->x = f->x0 = x; f->y = f->y0 = y;
     f->t0 = now_ms();
     f->kind = F_NONE;
+    f->seen = 0;
+    f->rd_buttons = 0; f->rd_lt = f->rd_rt = 0;
 
     if (!visible_locked()) {                /* hidden (a controller): this touch shows them */
         if (s_mode == 1 && s_hidden) { s_reveal = 1; f->kind = F_REVEAL; say("touch controls back"); }
@@ -707,6 +727,26 @@ static int near_control(float x, float y)
 static int finger_up(Finger *f)
 {
     int hap = -1;
+    if (!s_editing) {
+        /* down and up between two reads, or a chord that gained a button
+         * since the last read: keep it (a chord: all of it) for the next read.
+         * A d-pad or button the game read is not sent again (a rolling lift
+         * adds no direction). */
+        OtTouchPad q;
+        int keep;
+        memset(&q, 0, sizeof q);
+        finger_pad(f, &q);
+        keep = !f->seen || (f->kind == F_CHORD && ((q.buttons & ~f->rd_buttons) || (q.lt && !f->rd_lt) ||
+                                                   (q.rt && !f->rd_rt)));
+        if (keep && (q.buttons || q.lt || q.rt)) {
+            s_quick_buttons |= q.buttons;
+            if (q.lt > s_quick_lt) s_quick_lt = q.lt;
+            if (q.rt > s_quick_rt) s_quick_rt = q.rt;
+            s_quick_first = 0;
+            s_quick_layout = s_layout;
+            s_quick_lift = now_ms();
+        }
+    }
     if (f->kind == F_EDBTN) {
         float ex, ey, ew, eh;
         ed_rect(f->ctl, &ex, &ey, &ew, &eh);
@@ -759,6 +799,7 @@ void ot_touch_finger(int down, int up, long long id, float nx, float ny)
     LOCK();
     if (id == -1) {                         /* everything up (the app left the screen) */
         memset(s_f, 0, sizeof s_f);
+        s_quick_buttons = s_quick_lt = s_quick_rt = 0;
         UNLOCK();
         return;
     }
@@ -793,6 +834,7 @@ void ot_touch_set_hidden(int hidden)
 {
     LOCK();
     if (hidden && !s_hidden) s_reveal = 0;
+    if (hidden) s_quick_buttons = s_quick_lt = s_quick_rt = 0;
     s_hidden = hidden;
     UNLOCK();
 }
@@ -805,7 +847,7 @@ void ot_touch_set_context(int race, int on_ground)
         s_layout = lay;
         if (lay == TL_RACE) s_tilt_recenter = 1;    /* tilt: centred as you hold the phone now */
         for (i = 0; i < MAXF; i++)          /* what the fingers held belongs to the other layout */
-            if (s_f[i].used && s_f[i].kind != F_REVEAL) s_f[i].kind = F_NONE;
+            if (s_f[i].used && s_f[i].kind != F_REVEAL) s_f[i].kind = F_STALE;
     }
     s_ground = on_ground;
     UNLOCK();
@@ -851,7 +893,10 @@ int ot_touch_tilt_on(void) { return s_tilt_on; }
 void ot_touch_video_frame(void)
 {
     LOCK();
-    if (!VIDEO_ON(now_ms())) memset(s_f, 0, sizeof s_f);    /* fingers down before it start over */
+    if (!VIDEO_ON(now_ms())) {              /* fingers down before it start over */
+        memset(s_f, 0, sizeof s_f);
+        s_quick_buttons = s_quick_lt = s_quick_rt = 0;
+    }
     s_video_last = now_ms();
     if (!s_video_last) s_video_last = 1;
     UNLOCK();
@@ -870,7 +915,7 @@ int ot_touch_active(void)
 void ot_touch_pad_used(void)
 {
     LOCK();
-    if (s_reveal && !s_editing) { s_reveal = 0; memset(s_f, 0, sizeof s_f); }
+    if (s_reveal && !s_editing) { s_reveal = 0; memset(s_f, 0, sizeof s_f); s_quick_buttons = s_quick_lt = s_quick_rt = 0; }
     UNLOCK();
 }
 
@@ -945,9 +990,29 @@ static int dpad_of(Finger *f)
     return dir8(f->x - cx, f->y - cy);
 }
 
+/* What finger f holds now, into p (buttons, triggers); not the stick. */
+static void finger_pad(Finger *f, OtTouchPad *p)
+{
+    int c;
+    switch (f->kind) {
+    case F_CTL:
+        if (!(f->ctl == TC_CROSS && f->cancel)) p->buttons |= ctl_bit(f->ctl, p);
+        else p->buttons |= XINPUT_GAMEPAD_A;    /* still crouched until released */
+        break;
+    case F_CHORD:
+        for (c = TC_SQUARE; c <= TC_R2; c++) if ((f->chord >> c) & 1u) p->buttons |= ctl_bit(c, p);
+        break;
+    case F_DPAD:
+        p->buttons |= dir_bits(dpad_of(f));
+        break;
+    default:
+        break;
+    }
+}
+
 int ot_touch_get_pad(OtTouchPad *p)
 {
-    int i, c;
+    int i;
     uint32_t t = now_ms();
     memset(p, 0, sizeof *p);
     LOCK();
@@ -957,19 +1022,31 @@ int ot_touch_get_pad(OtTouchPad *p)
         UNLOCK();
         return on;
     }
-    if (!visible_locked()) { UNLOCK(); return 0; }
+    if (!visible_locked()) {
+        /* hidden (a controller plays): the phone's Back still pauses or backs
+         * out; only that, and it does not bring the controls back */
+        if (t < s_start_until)  p->buttons |= XINPUT_GAMEPAD_START;
+        if (t < s_circle_until) p->buttons |= XINPUT_GAMEPAD_B;
+        UNLOCK();
+        return p->buttons != 0;
+    }
     if (!s_editing) {
         for (i = 0; i < MAXF; i++) {
             Finger *f = &s_f[i];
             if (!f->used) continue;
+            {
+                OtTouchPad q;
+                memset(&q, 0, sizeof q);
+                finger_pad(f, &q);
+                p->buttons |= q.buttons;
+                if (q.lt > p->lt) p->lt = q.lt;
+                if (q.rt > p->rt) p->rt = q.rt;
+                f->rd_buttons |= q.buttons;
+                if (q.lt) f->rd_lt = q.lt;
+                if (q.rt) f->rd_rt = q.rt;
+                f->seen = 1;
+            }
             switch (f->kind) {
-            case F_CTL:
-                if (!(f->ctl == TC_CROSS && f->cancel)) p->buttons |= ctl_bit(f->ctl, p);
-                else p->buttons |= XINPUT_GAMEPAD_A;    /* still crouched until released */
-                break;
-            case F_CHORD:
-                for (c = TC_SQUARE; c <= TC_R2; c++) if ((f->chord >> c) & 1u) p->buttons |= ctl_bit(c, p);
-                break;
             case F_STICK: {
                 float cx, cy, r, m;
                 ctl_px(s_layout, TC_STICK, &cx, &cy, &r);
@@ -983,11 +1060,19 @@ int ot_touch_get_pad(OtTouchPad *p)
                 if (s_latch) p->ly = 0;           /* a bump: no flip from a resting thumb */
                 break;
             }
-            case F_DPAD:
-                p->buttons |= dir_bits(dpad_of(f));
-                break;
             default:
                 break;
+            }
+        }
+        if (s_quick_buttons || s_quick_lt || s_quick_rt) {     /* a quick press the game has not read */
+            if (!s_quick_first && t - s_quick_lift > QUICK_DROP_MS) s_quick_first = 1;   /* nobody read it: drop */
+            if (!s_quick_first) s_quick_first = t ? t : 1;
+            if (t - s_quick_first >= QUICK_MS || s_quick_layout != s_layout)
+                s_quick_buttons = s_quick_lt = s_quick_rt = 0;
+            else {
+                p->buttons |= s_quick_buttons;
+                if (s_quick_lt > p->lt) p->lt = s_quick_lt;
+                if (s_quick_rt > p->rt) p->rt = s_quick_rt;
             }
         }
     }
@@ -995,8 +1080,18 @@ int ot_touch_get_pad(OtTouchPad *p)
     if (s_layout == TL_MENU && !s_editing) p->buttons |= ot_tapmenu_pad(t);    /* a tap's burst */
 #endif
     if (s_tilt_on && s_tilt_have && s_layout == TL_RACE && !s_editing) {
-        int16_t tx = (int16_t)(32767.0f * s_tilt_val);
-        if (abs(tx) > abs(p->lx)) p->lx = tx;       /* a thumb on the stick wins */
+        /* a thumb really steering on the stick wins, whichever way: mostly
+         * sideways, or past half the ring sideways. A thumb pushed mainly up
+         * or down (speed, a tuck) or resting leaves steering to the tilt. */
+        int steer = 0;
+        for (i = 0; i < MAXF; i++) {
+            float cx, cy, r, dx, dy;
+            if (!s_f[i].used || s_f[i].kind != F_STICK || !p->lx) continue;
+            ctl_px(s_layout, TC_STICK, &cx, &cy, &r);
+            dx = fabsf(s_f[i].x - s_sbx); dy = fabsf(s_f[i].y - s_sby);
+            if (dx >= dy || dx > 0.5f * r) steer = 1;
+        }
+        if (!steer) p->lx = (int16_t)(32767.0f * s_tilt_val);
     }
     if (t < s_l3_until) {
         p->buttons |= XINPUT_GAMEPAD_LEFT_THUMB;

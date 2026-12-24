@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_sdl_hid_off.c -- SDL is built without HIDAPI here (the controllers come
  * through OpenXR, ot_xr.c), but SDL's Java side (HIDDeviceManager, made in

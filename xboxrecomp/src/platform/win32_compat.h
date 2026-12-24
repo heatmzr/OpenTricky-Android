@@ -692,8 +692,14 @@ DWORD GetFileAttributesA(LPCSTR path);
 #define INVALID_FILE_ATTRIBUTES 0xFFFFFFFFu
 
 /* MSVC 64-bit stdio seeks. */
+#if defined(__ANDROID__) && !defined(__LP64__)
+/* 32-bit Android (the TV build): off_t is 32 bits, a disc image is 3 GB */
+#define _fseeki64 fseeko64
+#define _ftelli64 ftello64
+#else
 #define _fseeki64 fseeko
 #define _ftelli64 ftello
+#endif
 
 #ifdef __cplusplus
 }

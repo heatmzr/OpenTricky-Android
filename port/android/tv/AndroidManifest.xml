@@ -6,8 +6,8 @@
      package, so it installs beside the phone and Quest apps. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.opentricky.tv"
-    android:versionCode="1"
-    android:versionName="0.1.3-tv1"
+    android:versionCode="2"
+    android:versionName="alpha.2"
     android:installLocation="auto">
 
     <!-- as the phone build (SDL 2's Java and Android 14's receiver flags) -->

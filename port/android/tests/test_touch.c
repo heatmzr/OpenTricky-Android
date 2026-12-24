@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * test_touch.c -- the touch controls' logic (port/src/android/ot_touch.c) on
  * the PC, without a phone: fingers in, the console pad out.
@@ -70,6 +72,63 @@ int main(void)
     up(1);
     p = pad(); CHECK(p.buttons == 0, "cross released, got %04x", p.buttons);
     CHECK(s_haptics[OT_HAPTIC_CLICK] == 1, "a click on the jump");
+
+    /* a quick tap, down and up between two reads: the game still gets it,
+     * once, for a short while; a press it did read is not stretched */
+    ot_touch_test_now = 1500;
+    down(1, x, y); up(1);
+    p = pad(); CHECK(p.buttons == 0x1000, "quick tap: A at the next read, got %04x", p.buttons);
+    ot_touch_test_now = 1530;
+    p = pad(); CHECK(p.buttons == 0x1000, "quick tap: still A in the next frame, got %04x", p.buttons);
+    ot_touch_test_now = 1560;
+    p = pad(); CHECK(p.buttons == 0, "quick tap over, got %04x", p.buttons);
+    down(1, x, y);
+    p = pad(); CHECK(p.buttons == 0x1000, "held: A");
+    up(1);
+    p = pad(); CHECK(p.buttons == 0, "a read press ends at the lift, got %04x", p.buttons);
+    /* a quick grab-and-flick: grab and square arrive together */
+    {
+        float lx, ly, lr;
+        where(TC_L1, &lx, &ly, &lr);
+        ot_touch_test_now = 1700;
+        down(2, lx, ly); move(2, lx + 0.07f * H, ly + 0.14f * H); up(2);
+        p = pad(); CHECK((p.buttons & 0x4100) == 0x4100, "quick flick: L1 + square together, got %04x", p.buttons);
+        ot_touch_test_now = 1800;
+        p = pad(); CHECK(p.buttons == 0, "quick flick over, got %04x", p.buttons);
+        /* the usual Uber: the grab held and read, then a flick down and the
+         * lift before the next read: grab + square arrive together */
+        down(2, lx, ly);
+        p = pad(); CHECK(p.buttons == 0x0100, "grab read, got %04x", p.buttons);
+        move(2, lx + 0.02f * H, ly + 0.15f * H); up(2);
+        p = pad(); CHECK((p.buttons & 0x4100) == 0x4100, "read grab, then a quick flick: grab + square, got %04x", p.buttons);
+        ot_touch_test_now = 1900;
+        p = pad(); CHECK(p.buttons == 0, "Uber over, got %04x", p.buttons);
+        /* a grab read, then lifted as it was: nothing more */
+        down(2, lx, ly); p = pad(); up(2);
+        p = pad(); CHECK(p.buttons == 0, "a read grab lifted: nothing, got %04x", p.buttons);
+        /* a quick press nobody reads for half a second is dropped */
+        down(2, lx, ly); up(2);
+        ot_touch_test_now = 2500;
+        p = pad(); CHECK(p.buttons == 0, "an unread quick press half a second on: dropped, got %04x", p.buttons);
+        /* the app left the screen: a stored press is gone */
+        ot_touch_test_now = 2600;
+        down(2, lx, ly); up(2);
+        ot_touch_finger(0, 0, -1, 0, 0);
+        p = pad(); CHECK(p.buttons == 0, "app left: stored press gone, got %04x", p.buttons);
+    }
+    /* the d-pad read, then rolling to another direction as it lifts: no extra direction */
+    {
+        float dx, dy, dr;
+        ot_touch_set_context(0, 0);
+        where(TC_DPAD, &dx, &dy, &dr);
+        ot_touch_test_now = 2700;
+        down(3, dx, dy + 0.7f * dr);
+        p = pad(); CHECK(p.buttons == 0x0002, "dpad down read, got %04x", p.buttons);
+        move(3, dx + 0.7f * dr, dy); up(3);
+        p = pad(); CHECK(p.buttons == 0, "dpad rolled as it lifts: nothing, got %04x", p.buttons);
+        ot_touch_set_context(1, 1);
+    }
+    ot_touch_test_now = 1400;
 
     /* drag away from jump: L3 then release */
     down(1, x, y);
@@ -175,6 +234,20 @@ int main(void)
     CHECK(ot_touch_active(), "touch brings them back");
     ot_touch_pad_used();
     CHECK(!ot_touch_active(), "the controller used: hidden again");
+    /* the phone's Back with a controller: still Circle in a menu, Start in a
+     * race, the controls stay hidden, and nothing else comes from touch */
+    ot_touch_back();
+    { OtTouchPad q; CHECK(ot_touch_get_pad(&q) && q.buttons == 0x2000 && !q.lx && !q.lt,
+                          "hidden: back = circle in menus, got %04x", q.buttons); }
+    CHECK(!ot_touch_active(), "hidden: back keeps the controls hidden");
+    ot_touch_test_now += 200;
+    { OtTouchPad q; CHECK(!ot_touch_get_pad(&q), "hidden: back over"); }
+    ot_touch_set_context(1, 0);
+    ot_touch_back();
+    { OtTouchPad q; CHECK(ot_touch_get_pad(&q) && q.buttons == 0x0010, "hidden: back = start in a race, got %04x", q.buttons); }
+    CHECK(!ot_touch_active(), "hidden: pause keeps the controls hidden");
+    ot_touch_test_now += 200;
+    ot_touch_set_context(0, 0);
     ot_touch_set_hidden(0);
 
     /* the editor: enter, move Cross, done */
@@ -220,6 +293,27 @@ int main(void)
     down(13, 400, 700); move(13, 400 + 0.15f * H, 700);   /* the stick, full right, wins */
     p = pad(); CHECK(p.lx > 30000, "stick over tilt, got %d", p.lx);
     up(13);
+    /* tilt full left, the thumb steering a little right: the thumb steers */
+    ot_touch_tilt(93.0f - 40.0f, 1);
+    down(13, 400, 700); move(13, 400 + 0.05f * H, 700);
+    p = pad(); CHECK(p.lx > 0, "a thumb steering against tilt wins, got %d", p.lx);
+    move(13, 400, 700);                         /* the thumb rests in the middle: tilt again */
+    p = pad(); CHECK(p.lx == -32767, "thumb in the middle: tilt, got %d", p.lx);
+    up(13);
+    p = pad(); CHECK(p.lx == -32767, "thumb lifted: tilt, got %d", p.lx);
+    /* the thumb pushed up (or down) and a little sideways: not steering, tilt steers */
+    down(13, 400, 700); move(13, 400 + 0.03f * H, 700 - 0.15f * H);
+    p = pad(); CHECK(p.lx == -32767 && p.ly > 0, "thumb up, a little right: tilt steers, got lx %d ly %d", p.lx, p.ly);
+    move(13, 400 - 0.03f * H, 700 + 0.15f * H);
+    p = pad(); CHECK(p.lx == -32767 && p.ly < 0, "thumb down, a little left: tilt steers, got lx %d ly %d", p.lx, p.ly);
+    up(13);
+    ot_touch_tilt(93.0f + 40.0f, 1);            /* tilt full right, the same thumbs */
+    down(13, 400, 700); move(13, 400 - 0.03f * H, 700 - 0.15f * H);
+    p = pad(); CHECK(p.lx == 32767, "tilt right, thumb up a little left: tilt steers, got %d", p.lx);
+    move(13, 400 - 0.12f * H, 700 - 0.15f * H); /* up and well to the left: the thumb steers */
+    p = pad(); CHECK(p.lx < 0, "tilt right, thumb up and well left: the thumb steers, got %d", p.lx);
+    up(13);
+    ot_touch_tilt(93.0f - 10.0f, 1);
     ot_touch_set_context(0, 0);
     p = pad(); CHECK(p.lx == 0, "no tilt in menus, got %d", p.lx);
     ot_touch_tilt(0, 0);
@@ -450,6 +544,28 @@ int main(void)
     ot_touch_test_ready = 1;
     ot_touch_view(&v);
     CHECK(!v.on[TC_BACK] && v.on[TC_CROSS], "race: unchanged");
+
+    /* a finger held across a screen change does nothing there: lifted soon
+     * after the race ends, on no control, it is no menu tap */
+    {
+    extern int ot_touch_test_on_item, ot_touch_test_taps;
+    ot_touch_set_context(1, 0);
+    ot_touch_test_ready = 1;
+    ot_touch_test_on_item = 1;
+    ot_touch_test_now += 1000;
+    {
+        int taps = ot_touch_test_taps;
+        down(31, 0.55f * W, 0.40f * H);         /* the race's open right half: a shove finger */
+        ot_touch_set_context(0, 0);             /* the race ends under it */
+        ot_touch_test_now += 200;
+        up(31);
+        CHECK(ot_touch_test_taps == taps, "a finger from the race is no menu tap");
+        p = pad(); CHECK(p.buttons == 0, "a finger from the race: nothing, got %04x", p.buttons);
+        down(32, 0.55f * W, 0.40f * H); up(32); /* a new tap there is one */
+        CHECK(ot_touch_test_taps == taps + 1, "a new finger taps the menu");
+    }
+    ot_touch_test_on_item = 0;
+    }
 
     printf("%s: %d failure(s)\n", fails ? "FAILED" : "ok", fails);
     return fails != 0;

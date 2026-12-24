@@ -83,7 +83,7 @@ public class TvActivity extends PhoneActivity {
         if (new File(dirs[0], "game/default.xbe").isFile()) return;
         for (int i = 1; i < dirs.length; i++) {
             File[] isos = dirs[i] == null ? null
-                : dirs[i].listFiles((d, n) -> n.toLowerCase().endsWith(".iso"));
+                : dirs[i].listFiles((d, n) -> n.toLowerCase().endsWith(".iso") || n.toLowerCase().endsWith(".xiso"));
             if (isos != null && isos.length > 0) {
                 Log.i(TAG, "disc image on a USB drive: " + isos[0]);
                 setenv("OT_DISC_IMAGE", isos[0].getAbsolutePath());

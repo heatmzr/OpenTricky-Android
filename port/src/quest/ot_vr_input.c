@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_vr_input.c -- Touch controllers -> the game's Xbox pad. See ot_vr_input.h.
  */
@@ -411,8 +413,8 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
 
     memset(out, 0, sizeof *out);
     if (!in->active[0] && !in->active[1]) {
-        /* keep a pending Start (the pause sent when focus is lost) alive
-         * through the release, or the race would never pause */
+        /* keep a pending Start pulse alive through the release (the pause
+         * on focus loss goes its own way: ot_xr.c, poll_events) */
         uint32_t start_until = a->pulse_start_until;
         ot_vr_adapter_release(a);
         if (time_before(now_ms, start_until)) {
@@ -573,7 +575,7 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
     /* Only X is lifted past the game's dead zone (steering): Y keeps the
      * plain value, so the game's own 0.3805 still ignores a light forward
      * lean, as on a real pad. Lifting Y too flipped riders a bump threw up
-     * while the stick rested a little forward (user, 2026-12-19). */
+     * while the stick rested a little forward. */
     lx = past_game_deadzone(lx, c->axis_deadzone, c->game_deadzone);
 
     motion_step(a, in, now_ms);

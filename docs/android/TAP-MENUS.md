@@ -132,7 +132,7 @@ Below that, on the big picture, only the far edges step (x < 90 or x > 550,
 ; on Character Select the side zones are wider and slant with the stage's perspective (the middle runs from x 205–435 at the top to 160–480 at the feet), so a tap
 on the rider standing left or right of the centre steps to that rider) and
 the rest chooses: a tap on the picture
-must never step (user report on the S26). For a
+must never step. For a
 vertical list, each row runs from 6 px above its text to the next row's
 (30 px for the last), and a tap on the current row chooses it.
 
@@ -234,7 +234,7 @@ pointer) drive the menus in ways that feel more direct than the D-pad:
 
 ## The name-entry keyboard (built, untested)
 
-From decomp's map (`docs/re/notes/keyboard.md`): the page `f3stusrname`
+From our research notes, not published here: the page `f3stusrname`
 (vtable `0x1984A8`) holds the widget `f3namEntry` (vtable `0x199630`) in one
 of its child slots. It has 3 rows × 14 keys: A–Z, 0–9, space, `!`, `(`, `)`,
 delete and END (index 41). The cursor is at `kb+0xF0`. The keys are drawn from
@@ -254,7 +254,7 @@ is, and that the overlay's pad is the one the keyboard listens to.
 ## The after-race record-name keyboard (built, untested)
 
 The keyboard shown after a race is not a front-end page. It is a
-race overlay panel (decomp, `docs/re/notes/keyboard.md` §2):
+race overlay panel (from the same notes):
 `om = [[[0x1E3C7C]+0x72C]+0x38]` (vtable `0x19CB24`), panel `P = [om+0x18]`
 (vtable `0x19C4E0`, and `0x19C528` at `P-0x110`). It is open while `P+0x10` is
 set. It has the same 3 × 14 keys. The cursor row is at `P-0xC4` and the
@@ -275,7 +275,7 @@ the pointer chain is invalid once the race is left.
 
 The points screen shows up in circuit modes after a race with points to
 spend. Like the record keyboard, it is a race overlay panel and not an FE
-page (decomp, `docs/re/notes/stats-screen.md`):
+page (from the same notes):
 - panel `P = [om+0x4C]`, with vtable `0x19C738`;
 - open while `P+0x10` is set;
 - cursor row at `P-0x10`;
@@ -302,7 +302,7 @@ Still to do:
 
 ## The in-race pause menu (built, untested)
 
-The pause menu is overlay panel 6 (decomp, `docs/re/notes/pause-menu.md`):
+The pause menu is overlay panel 6 (from the same notes):
 - `V = [om+0x28]`, with vtable `0x19CD78`; `D = V-0x12EC`, with vtable `0x19CDC0`;
 - open while `V+0x10` is set;
 - a confirm prompt is up while `V+0x320` is set;

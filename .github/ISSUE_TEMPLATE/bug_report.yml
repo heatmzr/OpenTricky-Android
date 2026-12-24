@@ -5,21 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! Please check [Known issues](https://github.com/GiZcesi/OpenTricky#known-issues) first.
+        Thanks for reporting! This form is for the Android phone, tablet, TV and Meta Quest versions.
         **Never attach your disc image, game files or a link to them.**
   - type: input
     id: version
     attributes:
       label: Version
-      description: The version shown in SETTINGS → ADVANCED → About OpenTricky, or in the name of the zip.
-    validations:
-      required: true
-  - type: dropdown
-    id: where
-    attributes:
-      label: Where?
-      description: For a problem online, please also use *Report a problem* in the launcher. It shows you the whole report before anything is sent.
-      options: [Offline game, Online, Launcher]
+      description: The release name (for example Alpha 1), or the commit you built from.
     validations:
       required: true
   - type: textarea
@@ -48,23 +40,22 @@ body:
     id: settings
     attributes:
       label: Settings
-      description: Preset, resolution, screen shape, field of view, frame rate limit, smooth edges, soft shadows, draw distance. You can paste your `settings.ini` (next to `OpenTricky.exe`); remove the disc image path if it shows your name.
-    validations:
-      required: true
+      description: Anything you changed. You can paste `settings.ini` and `SSX Tricky env.txt` from the app's `files` folder.
   - type: input
-    id: pc
+    id: device
     attributes:
-      label: PC
-      placeholder: Windows 11, RTX 4070 Super, i7-12700, 1440p 165 Hz monitor, Xbox controller
+      label: Device
+      description: Model, Android version, and the controller if you use one.
+      placeholder: Meta Quest 3 with Touch controllers, or a phone's model with Android 15 and a DualSense
     validations:
       required: true
   - type: textarea
     id: log
     attributes:
       label: Log file
-      description: Drag `SSX Tricky.log` (next to `settings.ini`) here before you start the game again, as each start replaces it. SETTINGS → ADVANCED → Log file is on by default. You can also attach the zip that SETTINGS → ADVANCED → Bug report → Prepare… saves on your Desktop.
+      description: Drag `SSX Tricky.log` from the app's `files` folder here. Copy it before you start the game again, as each start replaces it.
   - type: textarea
     id: shots
     attributes:
       label: Screenshots
-      description: Press F12 in the game; the pictures are in the Screenshots folder next to `OpenTricky.exe`.
+      description: Your device's own screenshots or a short video help.

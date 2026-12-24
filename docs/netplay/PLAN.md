@@ -2,10 +2,9 @@
 <!-- Copyright (c) 2026 heatmzr -->
 # Netplay: in-room multiplayer (plan)
 
-Goal: family members on different devices race each other in the same room.
-The devices are the Quest 3, the Galaxy S26, the Tab S6, the Chromecast TV and
-the Windows PC. Status: first version, **off by default** (`XBOX_NET` unset).
-It is not in the Christmas builds' feature list.
+Goal: people on different devices race each other in the same room: Quest,
+Android phones and tablets, Android TV and Windows.
+Status: first version, **off by default** (`XBOX_NET` unset).
 
 ## Chosen approach: hybrid "driven ghost"
 
@@ -52,7 +51,7 @@ the same inputs. The evidence says it won't:
 A cross-build determinism test isn't needed to choose: the chosen design
 works whether or not the copies are deterministic.
 
-### Christmas fallback: the game's own split screen
+### Without netplay: the game's own split screen
 
 The game's 2-player split screen needs nothing from netplay. It needs two
 pads on one device (PC or TV). On the TV that means two Bluetooth pads, since
@@ -123,7 +122,7 @@ Netplay switches on or off at once: no restart is needed.
 ## Risks and limits (v1)
 
 - **Up to 6 players** (the race holds 6 riders); 2 through the relay.
-- **Same race settings everywhere** (docs/re/notes/physics-ai.md): AI and
+- **Same race settings everywhere**: AI and
   global physics changes must be identical on every copy. At join the guest
   sends its settings; the host refuses a mismatch (both logs say which
   setting). At each race load the host's game constants (speed caps, gravity,
@@ -179,7 +178,7 @@ Netplay switches on or off at once: no restart is needed.
   mismatch is logged and ignored.
 - Shared code touched (additive, inert when off): `port/CMakeLists.txt`,
   `port/posix.cmake`, `port/src/main.c` (init), `port/src/recomp_manual.c`
-  (lookup). Nothing more is touched in shared code after Dec 23.
+  (lookup).
 
 ## Test
 
@@ -271,8 +270,7 @@ raced over 100 s with no peer loss, at about 5.2-5.5 KB/s each way.
   or a NaN is rejected (none seen). A correction over 500 m is applied but
   counted as a "blow-up", kept out of the gap stats, and logged with the
   last 8 ticks of both sides.
-- **Crash tumble and respawn far away: fixed (Dec 20, from the notes in
-  rider-air-states.md section 5).** Root cause: writing R+0x170 does not
+- **Crash tumble and respawn far away: fixed (Dec 20).** Root cause: writing R+0x170 does not
   move the rider's collision spheres (R+0x4A0); only
   `Rider_TranslateCollision` 0x0384C0 does. On a remote copy they drifted by
   every correction: up to 3.9e6 cm off in a 6-copy run with the old writes
@@ -291,7 +289,7 @@ raced over 100 s with no peer loss, at about 5.2-5.5 KB/s each way.
   blow-ups, gap averages 0.1-2 units with maxima mostly under 250, spheres
   130-200 cm from R+0x170 (one copy 1220), no 10 m+ gaps in crashes or
   respawns. The RequestReset path is tested below (Dec 20). Not done: sending Rider_Crash's contact block
-  (step 2 of the fix in rider-air-states.md): the remote tumble starts without the owner's
+  (step 2 of the fix): the remote tumble starts without the owner's
   impact spin.
 - **Start-gate waits no longer write freeze reports**: netplay waits mark
   themselves as waits on purpose for the watchdog (`crashreport_hold`).
@@ -351,8 +349,8 @@ Nothing has been deployed to the server.
 
 1. Verify the two-copy test on Windows, then Windows plus the Android
    emulator (needs the INTERNET permission in the phone manifest).
-2. Guest keeps its own character; show player names instead of CPU. From
-   docs/re/notes/roster.md: the roster descriptor (`0x1DE900+i*0x98`)
+2. Guest keeps its own character; show player names instead of CPU. The
+   roster descriptor (`0x1DE900+i*0x98`)
    holds the look at +0x50..+0x7C and the name at +0x04; +0x7D < 0 means CPU,
    and it picks the class at creation. The cleanest fix is to send the
    guest's descriptor and copy it over its slot at load, keeping +0x7D.

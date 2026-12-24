@@ -28,7 +28,7 @@
 <text x="1440" y="1518" fill="#fff" font-size="30" text-anchor="middle">pause</text>
 <circle cx="1120" cy="1504" r="56" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
 <text x="1120" y="1518" fill="#fff" font-size="30" text-anchor="middle">reset</text>
-<circle cx="1280" cy="112" r="48" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
-<text x="1280" y="126" fill="#fff" font-size="30" text-anchor="middle">(null)</text>
+<circle cx="1280" cy="224" r="48" fill="#000" fill-opacity="0.45" stroke="#fff" stroke-width="5"/>
+<text x="1280" y="238" fill="#fff" font-size="30" text-anchor="middle">edit</text>
 <text x="20" y="1580" fill="#8a96a4" font-size="36">Galaxy Tab S6, 2560x1600; shaded arcs: 60 mm from the sides</text>
 </svg>

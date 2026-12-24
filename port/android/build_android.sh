@@ -54,23 +54,7 @@ echo "== [1/5] the translated game"
 if [ -n "$ISO" ]; then
     "$PY" port/tools/extract_iso.py "$ISO" game_files
 fi
-GEN=port/src/recomp/gen
-STAMP=build/gen.stamp
-mkdir -p build
-NEW_STAMP="$("$PY" port/tools/gen_cache.py stamp | tr -d '\r')"
-if [ -d "$GEN" ] && [ "$(cat "$STAMP" 2>/dev/null | tr -d '\r')" = "$NEW_STAMP" ]; then
-    echo "   up to date"
-elif [ -n "$(ls -A "$GEN" 2>/dev/null)" ] && [ "${PHONE_REGEN:-0}" != 1 ]; then
-    # The stamp covers all of port/src, host files included (the phone's
-    # own too); the translated code is shared with the Quest build in the
-    # same tree. Kept as it is: PHONE_REGEN=1 translates again.
-    echo "   kept as it is (the stamp differs; PHONE_REGEN=1 to translate again)"
-else
-    [ -f game_files/default.xbe ] || { echo "no game_files/default.xbe: give the disc image"; exit 1; }
-    rm -f "$STAMP"
-    PYTHON="$PY" bash port/tools/fork_regen.sh
-    echo "$NEW_STAMP" > "$STAMP"
-fi
+PYTHON="$PY" bash port/tools/gen_update.sh
 
 echo "== [2/5] SDL2"
 # the same download as the Quest build's (build/quest-deps), shared
@@ -83,8 +67,15 @@ if [ ! -f "$DEPS/SDL2-$SDL_VER/CMakeLists.txt" ]; then
 fi
 
 echo "== [3/5] compiling for phones (arm64-v8a)"
+# OT_RELEASE=1 (an APK to hand out) has its own build folder, compiled without
+# this PC's folder names in the code's file names.
 BUILD=port/build-android
+[ "${OT_RELEASE:-0}" = 1 ] && BUILD=port/build-android-release
 if [ ! -f "$BUILD/build.ninja" ]; then
+    PATHMAP=()
+    [ "${OT_RELEASE:-0}" = 1 ] && for v in C CXX; do
+        PATHMAP+=("-DCMAKE_${v}_FLAGS=\"-ffile-prefix-map=$(winpath "$ROOT")=.\"")
+    done
     "$CMAKE" -S port -B "$BUILD" -G Ninja \
         -DCMAKE_MAKE_PROGRAM="$(winpath "$NINJA")" \
         -DCMAKE_TOOLCHAIN_FILE="$(winpath "$ANDROID_NDK")/build/cmake/android.toolchain.cmake" \
@@ -93,7 +84,7 @@ if [ ! -f "$BUILD/build.ninja" ]; then
         -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" \
         -DOT_PHONE=ON \
         -DOT_SDL2_SOURCE="$(winpath "$DEPS/SDL2-$SDL_VER")" \
-        ${PHONE_OPTS:-}
+        ${PATHMAP[@]+"${PATHMAP[@]}"} ${PHONE_OPTS:-}
 fi
 "$CMAKE" --build "$BUILD" -j "${PHONE_JOBS:-4}"
 
@@ -103,10 +94,22 @@ rm -rf "$PKG"
 mkdir -p "$PKG/assets/res" "$PKG/lib/arm64-v8a" "$PKG/classes" "$PKG/dex"
 cp "$BUILD/libmain.so" "$PKG/lib/arm64-v8a/"
 cp "$(find "$BUILD/SDL2" -name libSDL2.so | head -1)" "$PKG/lib/arm64-v8a/"
+# Strip the symbols: a much smaller install, and no build paths from them in
+# the APK. The full libmain.so stays in the build folder for crash traces.
+STRIP=""
+for s in "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip*; do
+    if [ -f "$s" ]; then STRIP="$s"; break; fi
+done
+if [ -n "$STRIP" ]; then
+    for so in "$PKG"/lib/arm64-v8a/*.so; do "$STRIP" --strip-unneeded "$(winpath "$so")"; done
+else
+    echo "   warning: llvm-strip not found in the NDK; the app will be larger"
+fi
 # the port's own pictures (what the Windows build links in as resources)
 ( cd "$BUILD/romfs/res" && ls -1 ) > "$PKG/assets/res_list.txt"
 cp "$BUILD/romfs/res/"* "$PKG/assets/res/"
 cp "port/android/assets/SSX Tricky env.txt" port/android/assets/settings.ini "$PKG/assets/"
+"$PY" "$(winpath "$ROOT/port/tools/android_licences.py")" "$(winpath "$PKG/assets/LICENSES.txt")" "$(winpath "$DEPS/SDL2-$SDL_VER")"
 # a tablet's own first-run files (DeviceSetup.java, docs/android/TABLET.md)
 cp -r port/android/assets/tablet "$PKG/assets/"
 
@@ -124,21 +127,30 @@ rm -f "$PKG/classes.jar"
 # The app icon: the game's logo cut from your disc by
 # port/tools/make_app_icons.py into build/app-icons (never in the repo, the
 # same icons as the Quest build). Made here when the disc was given; without
-# the folder the app keeps the plain icon.
+# the folder the app keeps the plain icon. OT_RELEASE=1 (an APK to hand
+# out) always keeps the plain icon: nothing from the disc goes in.
 ICONS="$ROOT/build/app-icons"
-if [ ! -d "$ICONS/res" ] && [ -n "$ISO" ]; then "$PY" port/tools/make_app_icons.py "$ISO" "$ICONS" || true; fi
+if [ "${OT_RELEASE:-0}" != 1 ] && [ ! -d "$ICONS/res" ] && [ -n "$ISO" ]; then "$PY" port/tools/make_app_icons.py "$ISO" "$ICONS" || true; fi
 MANIFEST="$ROOT/port/android/AndroidManifest.xml"
 RES_ZIP=()
-if [ -d "$ICONS/res" ]; then
+if [ "${OT_RELEASE:-0}" = 1 ]; then
+    echo "   OT_RELEASE=1: the plain app icon"
+elif [ -d "$ICONS/res" ]; then
     "$(exe "$BT/aapt2")" compile --dir "$(winpath "$ICONS/res")" -o "$(winpath "$PKG/icons.zip")"
     sed 's|<application|<application android:icon="@mipmap/icon" android:roundIcon="@mipmap/icon"|' "$MANIFEST" > "$PKG/AndroidManifest.xml"
     MANIFEST="$PKG/AndroidManifest.xml"
     RES_ZIP=("$(winpath "$PKG/icons.zip")")
 fi
+# The version is in AndroidManifest.xml: raise versionCode for every release
+# (Android refuses an update with a lower one). OT_VERSION_CODE and
+# OT_VERSION_NAME override it for one build.
+VER=()
+[ -n "${OT_VERSION_CODE:-}" ] && VER+=(--version-code "$OT_VERSION_CODE" --replace-version)
+[ -n "${OT_VERSION_NAME:-}" ] && VER+=(--version-name "$OT_VERSION_NAME" --replace-version)
 "$(exe "$BT/aapt2")" link -o "$(winpath "$PKG/base.apk")" \
     --manifest "$(winpath "$MANIFEST")" \
     -I "$(winpath "$PLATFORM_JAR")" -A "$(winpath "$PKG/assets")" \
-    --min-sdk-version 29 --target-sdk-version 32 ${RES_ZIP[@]+"${RES_ZIP[@]}"}
+    --min-sdk-version 29 --target-sdk-version 32 ${RES_ZIP[@]+"${RES_ZIP[@]}"} ${VER[@]+"${VER[@]}"}
 "$PY" - "$PKG/base.apk" "$PKG" <<'EOF'
 import os, sys, zipfile
 apk, pkg = sys.argv[1], sys.argv[2]
@@ -172,5 +184,6 @@ cp "port/android/assets/tablet/SSX Tricky env.txt" "dist/android/SSX Tricky env 
 echo
 echo "Done: dist/android/OpenTricky-Phone.apk"
 echo "Install:  adb install -r dist/android/OpenTricky-Phone.apk"
-echo "Game:     adb push game_files /sdcard/Android/data/com.opentricky.phone/files/game"
+echo "Game:     adb push \"SSX Tricky (USA).iso\" /sdcard/Android/data/com.opentricky.phone/files/"
+echo "          (your own disc image; not game_files, which holds only what the build needs)"
 echo "See docs/android/BUILDING.md."

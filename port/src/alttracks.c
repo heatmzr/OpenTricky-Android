@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * alttracks.c -- alternate tracks: a track pack on disk in place of a course (AltTracks=...).
  *

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * vr_stereo.h -- Meta Quest: the game drawn once per eye.
  *

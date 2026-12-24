@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * test_tablet.c -- PC checks of the tablet's touch layouts (ot_tablet.c),
  * and their pictures for docs/android/TABLET.md.
@@ -6,17 +8,27 @@
  *   ./test_tablet [svg folder]
  *
  * The screen is a Galaxy Tab S6 (SM-T860): 2560x1600, 10.5", 288 ppi
- * (11.34 px a mm), Android density 2.0 (1 dp = 2 px), no cutout; the gesture
- * bar inset is left out (immersive). Checks: OT_FORM unset gives the phone's
- * layouts (NULL); every control on screen; no two shown controls overlap;
+ * (11.34 px a mm), Android density 2.0 (1 dp = 2 px), no cutout. The
+ * layouts are checked without an inset, and stay on screen with the bottom
+ * insets seen: 108 px (a real Tab S6), 120 px (a tablet emulator). Checks:
+ * OT_FORM unset gives the phone's layouts (NULL); every control on screen;
+ * no two shown controls overlap;
  * none under 48 dp across; the thumbs' race controls within reach of the
  * side edge held; the right cluster clear of the Tricky gauge's band.
  */
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200112L        /* setenv, unsetenv with -std=c99 */
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "ot_tablet.h"
+
+#ifdef _WIN32      /* no setenv there; an empty value removes the variable */
+static int setenv(const char *k, const char *v, int over) { (void)over; return _putenv_s(k, v); }
+static int unsetenv(const char *k) { return _putenv_s(k, ""); }
+#endif
 
 #define W 2560.0f
 #define H 1600.0f
@@ -27,9 +39,9 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
 
 static const char *const nm[TC_COUNT] = { "STICK", "DPAD", "CROSS", "CIRCLE", "SQUARE", "TRIANGLE",
-                                          "L1", "R1", "L2", "R2", "START", "SELECT", "EDIT" };
+                                          "L1", "R1", "L2", "R2", "START", "SELECT", "BACK", "EDIT" };
 static const char *const lab[TC_COUNT] = { "stick", "D-pad", "X jump", "O", "[] boost", "/\\",
-                                           "L1", "R1", "L2", "R2", "pause", "reset", "edit" };
+                                           "L1", "R1", "L2", "R2", "pause", "reset", "back", "edit" };
 
 static void px(const OtPlace *p, float *x, float *y, float *r)
 {
@@ -103,6 +115,8 @@ int main(int argc, char **argv)
             side = x < W / 2 ? x : W - x;
             printf("  %-8s %5.1f %5.1f %5.1f\n", nm[a], side / PXMM, (H - y) / PXMM, r / PXMM);
             CHECK(x - r >= 0 && x + r <= W && y - r >= 0 && y + r <= H, "%s off screen", nm[a]);
+            /* a bottom inset lifts every control (ctl_px in ot_touch.c) */
+            CHECK(y - r - 120.0f >= 0, "%s off the top with a 120 px bottom inset", nm[a]);
             CHECK(2 * r >= 48 * DP, "%s under 48 dp", nm[a]);
             for (b = a + 1; b < TC_COUNT; b++) {
                 float x2, y2, r2;

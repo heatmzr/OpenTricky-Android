@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /* alttracks.h -- alternate tracks: a track pack in place of a course (AltTracks=<pack>); see alttracks.c. */
 #ifndef ALTTRACKS_H
 #define ALTTRACKS_H

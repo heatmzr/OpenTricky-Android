@@ -2,8 +2,8 @@
 <!-- OpenTricky for Meta Quest: an immersive OpenXR app (port/quest/README.md). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.opentricky.quest"
-    android:versionCode="1"
-    android:versionName="0.1.3-quest1"
+    android:versionCode="2"
+    android:versionName="alpha.2"
     android:installLocation="auto">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="32" />

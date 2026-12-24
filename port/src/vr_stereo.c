@@ -210,7 +210,7 @@ static int emit_marker(uint32_t tag)    /* as pumplag.c */
  * of you wherever you look, instead of spread to the edges at infinity.
  * Each element keeps that size; the side ones (left, right) move outward by
  * OT_XR_HUD_SPREAD (0.6; 0 = as one block) of the room left to the view's
- * edge, out of the middle of your view (user, Dec 19). */
+ * edge, out of the middle of your view. */
 typedef int (*pgraph_vr_hud_fn)(float sw, float sh, float ex, float *k, float *ax, float *ay);
 void pgraph_d3d11_set_vr_hud(pgraph_vr_hud_fn fn);
 static float s_hud_k = -1.0f, s_hud_d, s_hud_spread;
@@ -942,7 +942,7 @@ void vrs_render_begin(int race, uint32_t st, int eye)
     /* the race's staged shots (intro and finish fly-bys) and replays: the
      * game's own cinematic camera, flown without you. Shown flat on the
      * screen, the same picture to both eyes: in the scene they swing the
-     * world round your head (user, Dec 19: disorienting, headaches).
+     * world round your head (disorienting, headaches).
      * Decided once per pair, so both eyes of a pair always match. */
     if (eye == 0) V.cine = MEM8(VRS_TV_CAMERA_SHOWN) != 0 || aspect_staged_shot();
     if (race && st >= 0x1000u && (mode == OT_XR_MODE_CHASE || mode == OT_XR_MODE_POV) &&
@@ -1044,8 +1044,8 @@ void vrs_projection(uint32_t out, float aspect)
  * finite size, at the current view's eye (lvl+0xB0+0x80*[lvl+0x290]) every
  * frame. On the 3D screen each eye's render moves the camera sideways in the
  * projection (vrs_projection: P12), and the dome took that shift like a
- * nearby object, so the painted far mountains swam against the real terrain
- * (user, Dec 20). For the draw, the dome is centred on the shifted eye
+ * nearby object, so the painted far mountains swam against the real terrain.
+ * For the draw, the dome is centred on the shifted eye
  * instead: then it only keeps the convergence part of the shift, the
  * separation of something infinitely far, behind every hill. The view's eye
  * is written back bit exact. Chase and POV move the real eye per render
