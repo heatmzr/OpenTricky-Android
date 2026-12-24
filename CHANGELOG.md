@@ -1,5 +1,16 @@
 # Changelog
 
+## Fixes in the source (2026-12-23)
+
+After the same outside review. Not in the Alpha 1 APKs; they will be in the next ones.
+
+- Quest: the race pauses when the headset comes off or the system menu opens. Not yet tried in a headset.
+- Quest: no button presses by themselves after about 25 days without a headset restart.
+- Quest: tilt-grab and tilt-brake work on their own (both are off by default).
+- Tablet: the menu's Back button is back with automatic menu buttons.
+- Disc images named `.xiso` are found, also on a TV's USB drive.
+- Phone and tablet: an incomplete `game` folder gives way to a disc image beside it.
+
 ## Guides (2026-12-23)
 
 Corrections after an outside review. No change to the game; the Alpha 1 APKs stay as they are.

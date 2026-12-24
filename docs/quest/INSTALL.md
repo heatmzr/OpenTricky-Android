@@ -27,7 +27,7 @@ Start the app once, then quit it. That creates its folder on the headset:
 Android/data/com.opentricky.quest/files/
 ```
 
-Copy your disc image (`.iso`; rename a `.xiso` file to end in `.iso`) into that folder. With the headset plugged in, the PC shows it as a USB
+Copy your disc image (`.iso` or `.xiso`; Alpha 1 finds only `.iso`) into that folder. With the headset plugged in, the PC shows it as a USB
 drive (accept "Allow access to data" in the headset first). Or use adb:
 
 ```

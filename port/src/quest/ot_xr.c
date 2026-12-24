@@ -1041,13 +1041,12 @@ static void read_input(XrTime t)
      * ot_racemenu.h), where Touch B is cancel and Touch X is X */
     raw.in_menu = !X.in_race || otrm_any_open();
 
-    /* focus lost (system menu, boundary, headset off): release everything,
-     * and press Start once so the race pauses (spec §4, §6). Only while
-     * riding with no menu open: in a menu, or a race already paused, Start
-     * would pick an item or un-pause. The adapter keeps the pulse alive
-     * while both hands are inactive (ot_vr_adapter_step). */
+    /* focus lost (system menu, boundary, headset off): release everything.
+     * The pause itself (spec §4, §6) is queued in poll_events, because no
+     * frame may run after the headset comes off, and ot_xr_get_pad hands it
+     * to the game. */
     if (X.had_focus && !X.focused)
-        ot_vr_adapter_release(&X.adapter);     /* the pause itself: poll_events */
+        ot_vr_adapter_release(&X.adapter);
     X.had_focus = X.focused;
     if (!X.focused) { raw.active[0] = raw.active[1] = 0; }
     raw.rider = X.in_race ? vrs_rider_state() : 0;

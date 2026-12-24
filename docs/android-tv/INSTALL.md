@@ -12,7 +12,7 @@ Never share or upload the game files. Please don't share your own builds either:
 You need:
 - a **Chromecast with Google TV** (the release APK is the 32-bit build it needs; it also runs on 64-bit
   Android TV devices), Android 10 or later;
-- a disc image (`.iso`; rename a `.xiso` file to end in `.iso`) of your own *SSX Tricky* Xbox disc, USA
+- a disc image (`.iso` or `.xiso`; Alpha 1 finds only `.iso`) of your own *SSX Tricky* Xbox disc, USA
   release; no game files come with the app;
 - a computer on the same network with **adb** (Android's
   [platform-tools](https://developer.android.com/tools/releases/platform-tools)), **Python 3**,

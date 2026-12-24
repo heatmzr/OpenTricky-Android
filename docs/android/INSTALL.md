@@ -3,8 +3,8 @@
 You need:
 - an arm64 phone or tablet with Android 10 or later;
 - about 3 GB free;
-- a disc image (`.iso`) of your own *SSX Tricky* Xbox disc, USA release. If its name ends in `.xiso`, rename it to
-  end in `.iso`: the app looks for that ending.
+- a disc image (`.iso` or `.xiso`) of your own *SSX Tricky* Xbox disc, USA release. Alpha 1 finds only a name
+  ending in `.iso`: rename the file for it.
 
 No game files come with the app.
 

@@ -38,7 +38,7 @@ if [ "$STEP" = install ] || [ "$STEP" = all ]; then
 fi
 
 if [ "$STEP" = run ] || [ "$STEP" = all ]; then
-    a shell ls "$F/game/default.xbe" >/dev/null 2>&1 || a shell "ls $F/*.iso" >/dev/null 2>&1 || \
+    a shell ls "$F/game/default.xbe" >/dev/null 2>&1 || a shell "ls $F/*.iso $F/*.xiso 2>/dev/null | grep -q ." >/dev/null 2>&1 || \
         echo "note: no game in $F yet (BUILDING.md: push your disc image into it)"
     echo "== starting the game for 90 s (play a race on the tablet meanwhile if you like)"
     a shell am start -n $PKG/.PhoneActivity

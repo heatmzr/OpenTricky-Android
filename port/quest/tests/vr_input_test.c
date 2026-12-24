@@ -666,8 +666,9 @@ int main(void)
         CHECK(p.lx == 0, "rail motion off: nothing");
     }
 
-    /* focus lost: ot_xr.c releases the adapter, sets a Start pulse, then marks
-     * both hands inactive. The pause must still reach the game. */
+    /* both hands go inactive with a Start pulse pending: the adapter must still
+     * send it. (The pause on focus loss itself is in ot_xr.c, poll_events and
+     * ot_xr_get_pad, and needs a headset to test.) */
     {
         uint32_t t = 50000u;
         ot_vr_adapter_init(&a, NULL);

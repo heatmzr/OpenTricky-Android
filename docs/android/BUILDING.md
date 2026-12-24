@@ -63,9 +63,9 @@ Start the game once, so its folder exists, and close it. Then copy your disc ima
 adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.phone/files/
 ```
 
-The file's name must end in `.iso`: rename a `.xiso` file first. Don't push the build's own `game_files` folder: it holds only the three files the build needs, not the game. If the push fails with `remote secure_mkdirs failed`, adb was not allowed to make a folder under `Android/data`: start the game once so that the folder exists, then push again.
+A file named `.xiso` works too. Don't push the build's own `game_files` folder: it holds only the three files the build needs, not the game. If the push fails with `remote secure_mkdirs failed`, adb was not allowed to make a folder under `Android/data`: start the game once so that the folder exists, then push again.
 
-A `game` folder with the whole extracted disc works too (see *Less space* below). When there is both a `game` folder and an `.iso`, the folder is used, even if it is incomplete: delete a `game` folder that doesn't hold the whole game.
+A `game` folder with the whole extracted disc works too (see *Less space* below). When there is both a `game` folder and an `.iso`, the folder is used, unless it clearly isn't the whole game (no `data/fonts/title.ffn`). Alpha 1 always uses the folder: delete one that isn't complete.
 
 **Less space:** the disc image is 3,012 MB; the extracted folder is 2,872 MB. Without the DVD extras' videos (they play about a second, then return to the menu) it is about 1.5 GB. Make that folder from your own disc on the PC, then push it as `game`:
 
