@@ -44,7 +44,8 @@ controller (such as a DualSense) over Bluetooth to play with a pad instead. See
 
 - **Settings:** `files/settings.ini` in the same folder.
 - **Saves:** `files/Saves`. Saves are kept when you update the app, as long as you install the new
-  release over the old one.
+  release over the old one. **Uninstalling the app deletes your saves and the disc image**: copy the `Saves`
+  folder to a computer first.
 - **Less space:** see below.
 
 ## Less space (optional)

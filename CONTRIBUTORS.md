@@ -22,6 +22,10 @@ OpenTricky continues [SSX Tricky PC](https://github.com/MatiasRiveraC/SSX-Tricky
 
 [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) is the static recompiler and Xbox runtime this port is built on. It's MIT licensed and vendored in `xboxrecomp/` with changes for this port. SSX Tricky PC kept its commit history (up to upstream commit `32da238`); OpenTricky starts a new history, so see the two upstream repositories for who wrote what.
 
+### DevCrashDay: OpenTrickyNX
+
+[OpenTrickyNX](https://github.com/DevCrashDay/OpenTrickyNX) is the Nintendo Switch port this tree started from: its work on running the game on ARM and without Windows is what the Android, TV and Quest builds stand on.
+
 ### Third-party work used
 
 - [xemu](https://xemu.app): `xboxrecomp/src/nv2a/nv2a_psh.c` is a port of its register-combiner shader generator, and parts of `xboxrecomp/src/nv2a/` and `xboxrecomp/src/apu/` are adapted from its GPU and audio emulation (LGPL-2.1-or-later, see each file's header). Its GPU emulation was the reference for the renderer.
