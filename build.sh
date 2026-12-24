@@ -65,7 +65,7 @@ else
     echo "$NEW_STAMP" > "$STAMP"
 fi
 
-echo "== [3/5] compiling the game (5 to 10 minutes the first time, then only what changed)"
+echo "== [3/5] compiling the game (10 to 30 minutes the first time, then only what changed)"
 # Source paths are recorded relative to this folder: no user name in the exe.
 WROOT="$(cygpath -m "$ROOT" 2>/dev/null || echo "$ROOT")"
 # Release or not (OT_RELEASE=1): switching recompiles everything once.
