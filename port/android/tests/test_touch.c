@@ -73,6 +73,63 @@ int main(void)
     p = pad(); CHECK(p.buttons == 0, "cross released, got %04x", p.buttons);
     CHECK(s_haptics[OT_HAPTIC_CLICK] == 1, "a click on the jump");
 
+    /* a quick tap, down and up between two reads: the game still gets it,
+     * once, for a short while; a press it did read is not stretched */
+    ot_touch_test_now = 1500;
+    down(1, x, y); up(1);
+    p = pad(); CHECK(p.buttons == 0x1000, "quick tap: A at the next read, got %04x", p.buttons);
+    ot_touch_test_now = 1530;
+    p = pad(); CHECK(p.buttons == 0x1000, "quick tap: still A in the next frame, got %04x", p.buttons);
+    ot_touch_test_now = 1560;
+    p = pad(); CHECK(p.buttons == 0, "quick tap over, got %04x", p.buttons);
+    down(1, x, y);
+    p = pad(); CHECK(p.buttons == 0x1000, "held: A");
+    up(1);
+    p = pad(); CHECK(p.buttons == 0, "a read press ends at the lift, got %04x", p.buttons);
+    /* a quick grab-and-flick: grab and square arrive together */
+    {
+        float lx, ly, lr;
+        where(TC_L1, &lx, &ly, &lr);
+        ot_touch_test_now = 1700;
+        down(2, lx, ly); move(2, lx + 0.07f * H, ly + 0.14f * H); up(2);
+        p = pad(); CHECK((p.buttons & 0x4100) == 0x4100, "quick flick: L1 + square together, got %04x", p.buttons);
+        ot_touch_test_now = 1800;
+        p = pad(); CHECK(p.buttons == 0, "quick flick over, got %04x", p.buttons);
+        /* the usual Uber: the grab held and read, then a flick down and the
+         * lift before the next read: grab + square arrive together */
+        down(2, lx, ly);
+        p = pad(); CHECK(p.buttons == 0x0100, "grab read, got %04x", p.buttons);
+        move(2, lx + 0.02f * H, ly + 0.15f * H); up(2);
+        p = pad(); CHECK((p.buttons & 0x4100) == 0x4100, "read grab, then a quick flick: grab + square, got %04x", p.buttons);
+        ot_touch_test_now = 1900;
+        p = pad(); CHECK(p.buttons == 0, "Uber over, got %04x", p.buttons);
+        /* a grab read, then lifted as it was: nothing more */
+        down(2, lx, ly); p = pad(); up(2);
+        p = pad(); CHECK(p.buttons == 0, "a read grab lifted: nothing, got %04x", p.buttons);
+        /* a quick press nobody reads for half a second is dropped */
+        down(2, lx, ly); up(2);
+        ot_touch_test_now = 2500;
+        p = pad(); CHECK(p.buttons == 0, "an unread quick press half a second on: dropped, got %04x", p.buttons);
+        /* the app left the screen: a stored press is gone */
+        ot_touch_test_now = 2600;
+        down(2, lx, ly); up(2);
+        ot_touch_finger(0, 0, -1, 0, 0);
+        p = pad(); CHECK(p.buttons == 0, "app left: stored press gone, got %04x", p.buttons);
+    }
+    /* the d-pad read, then rolling to another direction as it lifts: no extra direction */
+    {
+        float dx, dy, dr;
+        ot_touch_set_context(0, 0);
+        where(TC_DPAD, &dx, &dy, &dr);
+        ot_touch_test_now = 2700;
+        down(3, dx, dy + 0.7f * dr);
+        p = pad(); CHECK(p.buttons == 0x0002, "dpad down read, got %04x", p.buttons);
+        move(3, dx + 0.7f * dr, dy); up(3);
+        p = pad(); CHECK(p.buttons == 0, "dpad rolled as it lifts: nothing, got %04x", p.buttons);
+        ot_touch_set_context(1, 1);
+    }
+    ot_touch_test_now = 1400;
+
     /* drag away from jump: L3 then release */
     down(1, x, y);
     move(1, x - 3.0f * r, y - 1.0f * r);
