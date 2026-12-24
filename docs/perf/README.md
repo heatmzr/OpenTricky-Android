@@ -7,8 +7,7 @@ Status: first pass, 2026-12-20. Numbers marked *pending* are not measured yet.
 
 ## 1. What limits the view in SSX Tricky
 
-All addresses are Xbox; details in `docs/re/notes/engine-limits.md` (sections 1-6 and "perf questions") and
-`trackinfo-sky.md`. Units are centimetres.
+All addresses are Xbox; the details are in our research notes, not published here. Units are centimetres.
 
 | What | Value (Original) | Where | Notes |
 |---|---|---|---|

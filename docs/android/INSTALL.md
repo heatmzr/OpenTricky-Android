@@ -51,7 +51,7 @@ controller (such as a DualSense) over Bluetooth to play with a pad instead. See
 
 The disc image takes about 3 GB. A trimmed game folder takes about 1.5 GB: the DVD extras' videos are cut to
 a second each, and the Trick Book shows one picture per rider. Everything else stays as it is. You make it on a computer with
-[Python 3](https://www.python.org/downloads/) and adb:
+[Python 3](https://www.python.org/downloads/):
 
 1. On the [Releases](https://github.com/heatmzr/OpenTricky-Android/releases) page, download **Source code (zip)**
    of the same release and unzip it.
@@ -60,11 +60,11 @@ a second each, and the Trick Book shows one picture per rider. Everything else s
    python port/android/tv/trim_game.py "path/to/SSX Tricky (USA).iso" game-small --keep-intro --no-pack
    ```
    Don't leave out `--no-pack`: with packed sound files the phone app stops at the start.
-3. Delete any older `game` folder in the app's folder, then copy the new one there as `game`:
-   ```
-   adb push game-small /sdcard/Android/data/com.opentricky.phone/files/game
-   ```
-4. Start the game. Once it runs, you can delete the `.iso` from the phone.
+3. If the app's folder already holds a `game` folder, delete that one first (your saves are in `Saves`, not in it).
+4. Rename `game-small` to `game`. With a USB cable and "File transfer", copy it into the app's folder, so that
+   `files/game/default.xbe` is there. (With adb, see "Less space" in [BUILDING.md](BUILDING.md): the folders have
+   to be made first.)
+5. Start the game. Once it runs, you can delete the `.iso` from the phone.
 
 ## Problems
 

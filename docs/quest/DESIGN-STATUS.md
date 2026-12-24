@@ -71,7 +71,7 @@ Interaction profiles: `oculus/touch_controller`, plus `meta/touch_plus_controlle
 |---|---|---|
 | `screen` | flat screen (stage 1) | flat screen |
 | `screen3d` | the screen in 3D: the game's camera, each eye shifted (off-axis, converged at `OT_XR_CONVERGE` m) | the 3D screen |
-| `chase` (default) | **in the scene**: the game's chase camera, horizon levelled, your head tracked in it at life size, each eye's own field of view | the 3D screen |
+| `chase` (default in the code; the app ships with `screen`) | **in the scene**: the game's chase camera, horizon levelled, your head tracked in it at life size, each eye's own field of view | the 3D screen |
 | `pov` | **in the scene** at the rider's head (hips + `OT_XR_POV_HEAD`), facing where the chase camera faces, horizon level | the 3D screen |
 
 How it works (`port/src/vr_stereo.c`, `port/src/quest/ot_xr.c`):

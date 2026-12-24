@@ -63,20 +63,28 @@ Start the game once, so its folder exists, and close it. Then copy your disc ima
 adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.phone/files/
 ```
 
-The file's name must end in `.iso`: rename a `.xiso` file first. Don't push the build's own `game_files` folder: it holds only the three files the build needs, not the game. If the push fails with `remote secure_mkdirs failed` (adb not allowed to make folders under `Android/data`, seen on an emulator), make the folder first with `adb shell mkdir -p`, then push again.
+The file's name must end in `.iso`: rename a `.xiso` file first. Don't push the build's own `game_files` folder: it holds only the three files the build needs, not the game. If the push fails with `remote secure_mkdirs failed`, adb was not allowed to make a folder under `Android/data`: start the game once so that the folder exists, then push again.
 
 A `game` folder with the whole extracted disc works too (see *Less space* below). When there is both a `game` folder and an `.iso`, the folder is used, even if it is incomplete: delete a `game` folder that doesn't hold the whole game.
 
 **Less space:** the disc image is 3,012 MB; the extracted folder is 2,872 MB. Without the DVD extras' videos (they play about a second, then return to the menu) it is about 1.5 GB. Make that folder from your own disc on the PC, then push it as `game`:
 
 ```powershell
-python port/android/tv/trim_game.py "SSX Tricky (USA).iso" build/android-game-small --keep-intro --no-pack
+python port/android/tv/trim_game.py "SSX Tricky (USA).iso" build/android-game/game --keep-intro --no-pack
 ```
 
-If `files/game` is already there, delete it on the phone first: adb would put the new folder inside it.
+If the phone already has a `files/game` folder, delete it first, so that no old files stay behind. Saves are in `files/Saves`, not in it.
 
 ```powershell
-adb push build/android-game-small /sdcard/Android/data/com.opentricky.phone/files/game
+adb shell rm -rf /sdcard/Android/data/com.opentricky.phone/files/game
+```
+
+Android may not let adb push make folders inside an app's folder, so make them first (Git Bash, from the repository):
+
+```bash
+D=/sdcard/Android/data/com.opentricky.phone/files
+MSYS_NO_PATHCONV=1 adb shell "mkdir -p $(cd build/android-game && find game -type d | sed "s|^|$D/|" | tr '\n' ' ')"
+MSYS_NO_PATHCONV=1 adb push build/android-game/game $D/
 ```
 
 Keep `--no-pack`: the phone and tablet builds cannot read packed sound archives, and the game stops at the start with them. Packing is for the 32-bit TV build.

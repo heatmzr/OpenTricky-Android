@@ -108,7 +108,7 @@ Later this becomes a menu item: Multiplayer, then Host or Join.
 ## Risks and limits (v1)
 
 - **Up to 6 players** (the race holds 6 riders); 2 through the relay.
-- **Same race settings everywhere** (docs/re/notes/physics-ai.md): AI and
+- **Same race settings everywhere**: AI and
   global physics changes must be identical on every copy. At join the guest
   sends its settings; the host refuses a mismatch (both logs say which
   setting). At each race load the host's game constants (speed caps, gravity,
@@ -235,8 +235,7 @@ raced over 100 s with no peer loss, at about 5.2-5.5 KB/s each way.
   or a NaN is rejected (none seen). A correction over 500 m is applied but
   counted as a "blow-up", kept out of the gap stats, and logged with the
   last 8 ticks of both sides.
-- **Crash tumble and respawn far away: fixed (Dec 20, from the notes in
-  rider-air-states.md section 5).** Root cause: writing R+0x170 does not
+- **Crash tumble and respawn far away: fixed (Dec 20).** Root cause: writing R+0x170 does not
   move the rider's collision spheres (R+0x4A0); only
   `Rider_TranslateCollision` 0x0384C0 does. On a remote copy they drifted by
   every correction: up to 3.9e6 cm off in a 6-copy run with the old writes
@@ -255,7 +254,7 @@ raced over 100 s with no peer loss, at about 5.2-5.5 KB/s each way.
   blow-ups, gap averages 0.1-2 units with maxima mostly under 250, spheres
   130-200 cm from R+0x170 (one copy 1220), no 10 m+ gaps in crashes or
   respawns. The RequestReset path is tested below (Dec 20). Not done: sending Rider_Crash's contact block
-  (step 2 of the fix in rider-air-states.md): the remote tumble starts without the owner's
+  (step 2 of the fix): the remote tumble starts without the owner's
   impact spin.
 - **Start-gate waits no longer write freeze reports**: netplay waits mark
   themselves as waits on purpose for the watchdog (`crashreport_hold`).
@@ -315,8 +314,8 @@ Nothing has been deployed to the server.
 
 1. Verify the two-copy test on Windows, then Windows plus the Android
    emulator (needs the INTERNET permission in the phone manifest).
-2. Guest keeps its own character; show player names instead of CPU. From
-   docs/re/notes/roster.md: the roster descriptor (`0x1DE900+i*0x98`)
+2. Guest keeps its own character; show player names instead of CPU. The
+   roster descriptor (`0x1DE900+i*0x98`)
    holds the look at +0x50..+0x7C and the name at +0x04; +0x7D < 0 means CPU,
    and it picks the class at creation. The cleanest fix is to send the
    guest's descriptor and copy it over its slot at load, keeping +0x7D.

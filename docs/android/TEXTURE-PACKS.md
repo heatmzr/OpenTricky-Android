@@ -1,6 +1,6 @@
 # HD texture packs on Android phones and tablets
 
-OpenTricky can draw the game's textures from a community HD pack, as on PC and the Quest (`docs/texture-pack-research.md`). The Android build (phones and tablets, one APK) uses a pack in an `hd` folder beside the game's files when one line in `SSX Tricky env.txt` turns it on: `OT_HD_AUTO=1`. No pack is included or downloaded: you use your own copy.
+OpenTricky can draw the game's textures from a community HD pack, as on PC and the Quest. The Android build (phones and tablets, one APK) uses a pack in an `hd` folder beside the game's files when one line in `SSX Tricky env.txt` turns it on: `OT_HD_AUTO=1`. No pack is included or downloaded: you use your own copy.
 
 **Off by default, for now.** The pack has run on the Quest 3, but not yet on a phone or on the Galaxy Tab S6. Until it has, the line is shipped with a `#` in front of it. Without that line nothing changes, even with an `hd` folder there.
 

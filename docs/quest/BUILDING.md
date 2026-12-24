@@ -33,7 +33,9 @@ Without an argument it uses the `game_files/default.xbe` of an earlier build. Op
 - `QUEST_OPTS`: extra CMake options for `port/build-quest/`.
 - `ANDROID_BUILD_TOOLS`, `ANDROID_PLATFORM_JAR`: pick specific versions.
 
-The result is `dist/quest/OpenTricky-Quest.apk`, signed with a debug key the script makes once (`$HOME/.android/opentricky-quest.keystore`, or the file named by `OT_QUEST_KEYSTORE`). Keep that file: an update signed with another key does not install over the old app.
+The result is `dist/quest/OpenTricky-Quest.apk`, signed with a debug key the script makes once (`$HOME/.android/opentricky-quest.keystore`, or the file named by `OT_QUEST_KEYSTORE`). Keep that file: an update signed with another key does not install over the old app. Git Bash and MSYS2 can have different `$HOME` folders, so use the same shell each time, or name the file.
+
+The downloads on the Releases page are signed with another key. To switch between a download and your own build, copy `Saves/` out first, then uninstall the old app: uninstalling deletes its folder.
 
 ## Install
 

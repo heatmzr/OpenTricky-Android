@@ -103,8 +103,6 @@ Small hooks in the phone build's own files:
 - `PhoneActivity.onCreate`: calls `DeviceSetup.apply(this)` before `super.onCreate`, where SDL loads the library;
 - the phone's env.txt: its HD section describes the automatic pack.
 
-**Game files on a tablet.** The disc image takes 3 GB. The trimmed `game` folder from BUILDING.md ("Less space") takes 1.5 GB and works the same on a tablet. Make it with `trim_game.py ... --no-pack`: without that, the tool packs the sound archives for the TV build, which phones and tablets cannot read. Push it as `files/game`; when both are there, the folder wins, and the `.iso` can then be deleted from the tablet. If `adb push` stops with `remote secure_mkdirs failed`, the device won't let adb make folders inside the app's folder. Make them first with `adb shell mkdir -p`, one per folder in `game`, and then push again.
-
 ## 6. Tested and not tested
 
 Tested:
@@ -130,7 +128,7 @@ port/android/tablet_check.sh <serial>            # install, start for 90 s, coll
 port/android/tablet_check.sh <serial> collect    # collect again, after a race
 ```
 
-The script names the tablet with `-s` in every adb call. On the tablet it only installs or updates the APK, starts the game, and reads the log, settings, screenshot, memory and thermal state. It never reboots, uninstalls, changes settings or clears data. The game files must already be on the tablet (BUILDING.md). The results go to `build/tablet-check/<serial>/`.
+The script names the tablet with `-s` in every adb call. On the tablet it only installs or updates the APK, starts the game, and reads the log, settings, screenshot, memory and thermal state. It never reboots, uninstalls, changes settings or clears data. The game files must already be on the tablet: see [INSTALL.md](INSTALL.md), which also has the smaller game folder (1.5 GB instead of 3; tried on a tablet emulator, not on the real tablet). The results go to `build/tablet-check/<serial>/`.
 
 What to look for:
 

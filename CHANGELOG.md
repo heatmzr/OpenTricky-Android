@@ -14,7 +14,8 @@ Corrections after an outside review. No change to the game; the Alpha 1 APKs sta
 
 First release with a ready-made APK for Android phones and tablets, built from this tag. Bring your
 own disc image; see [docs/android/INSTALL.md](docs/android/INSTALL.md). The code is the same as Preview 1.
-Android TV (32-bit) and Meta Quest APKs were added the same day.
+Android TV (32-bit) and Meta Quest APKs were added the same day. Android shows these apps as version 0.1.3;
+that label is wrong. They are Alpha 1, built on OpenTricky code of about 0.1.7.
 
 ## Preview 1 (2026-12-20)
 

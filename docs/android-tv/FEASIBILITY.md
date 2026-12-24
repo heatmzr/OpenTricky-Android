@@ -87,5 +87,5 @@ Not trimmed, though large: `jukebox.big` (262 MB, the music menu's songs) and `s
 
 Sources: [Geekbench 5, "Google Chromecast 4K"](https://browser.geekbench.com/v5/cpu/baseline/21033432),
 [Chromecast Google TV 4K, Android 12](https://browser.geekbench.com/v5/cpu/baseline/21872900),
-`docs/switch.md` and `port/src/posix/ot_switch_nx.c` (clocks, 60 fps at 1785 MHz), the disc's file
+OpenTrickyNX's `docs/switch.md` and `port/src/posix/ot_switch_nx.c` (clocks, 60 fps at 1785 MHz), the disc's file
 sizes read from `SSX Tricky (USA).xiso.iso`.
