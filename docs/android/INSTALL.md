@@ -3,7 +3,8 @@
 You need:
 - an arm64 phone or tablet with Android 10 or later;
 - about 3 GB free;
-- a disc image (`.iso` or `.xiso`) of your own *SSX Tricky* Xbox disc, USA release.
+- a disc image (`.iso`) of your own *SSX Tricky* Xbox disc, USA release. If its name ends in `.xiso`, rename it to
+  end in `.iso`: the app looks for that ending.
 
 No game files come with the app.
 
@@ -45,7 +46,7 @@ controller (such as a DualSense) over Bluetooth to play with a pad instead. See
 - **Saves:** `files/Saves`. Saves are kept when you update the app, as long as you install the new
   release over the old one.
 - **Less space:** you can use an extracted, trimmed game folder instead of the `.iso`. See "Less space"
-  in [BUILDING.md](BUILDING.md).
+  in [BUILDING.md](BUILDING.md), and keep its `--no-pack` option.
 
 ## Problems
 

@@ -12,8 +12,8 @@ Never share or upload the game files. Please don't share your own builds either:
 You need:
 - a **Chromecast with Google TV** (the release APK is the 32-bit build it needs; it also runs on 64-bit
   Android TV devices), Android 10 or later;
-- a disc image (`.iso` or `.xiso`) of your own *SSX Tricky* Xbox disc, USA release; no game files come
-  with the app;
+- a disc image (`.iso`; rename a `.xiso` file to end in `.iso`) of your own *SSX Tricky* Xbox disc, USA
+  release; no game files come with the app;
 - a computer on the same network with **adb** (Android's
   [platform-tools](https://developer.android.com/tools/releases/platform-tools)) and **Python 3**;
 - a **Bluetooth controller** (Xbox or DualSense) for races; the remote works in menus.
@@ -109,6 +109,9 @@ reads directly (no quality is lost: the same sounds, losslessly compressed).
 ```powershell
 python port/android/tv/trim_game.py "path\to\SSX Tricky (USA).iso" build/tv-game/game
 ```
+
+**64-bit build** (`OpenTricky-TV.apk`, built without `TV_ABI`): add `--no-pack` to that command. That build cannot
+read the packed archives; its folder is about 300 MB larger. The release APK is the 32-bit build, which reads them.
 
 The app's update needs room for the old and the new copy at once, about 250 MB free beyond the game folder.
 

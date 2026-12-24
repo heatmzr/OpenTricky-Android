@@ -11,7 +11,7 @@
 
 > [!IMPORTANT]
 > **You need your own game.** No disc image, music or video from the game is distributed: you need a
-> disc image (`.iso` or `.xiso`) of ***SSX Tricky* for the original Xbox, USA release**.
+> disc image (`.iso`; rename a `.xiso` file) of ***SSX Tricky* for the original Xbox, USA release**.
 
 ## Get it
 

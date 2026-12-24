@@ -55,17 +55,27 @@ On the phone: *Settings → About phone → Software information*, tap *Build nu
 adb install -r "dist/android/OpenTricky-Phone.apk"
 ```
 
+Start the game once, so its folder exists, and close it. Then copy your disc image into that folder:
+
 ```powershell
-adb push "game_files" /sdcard/Android/data/com.opentricky.phone/files/game
+adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.phone/files/
 ```
 
-Start the game once before pushing, so the folder exists. Instead of the `game` folder you can push the `.iso` into `.../files/`; when both are there, the `game` folder wins.
+The file's name must end in `.iso`: rename a `.xiso` file first. Don't push the build's own `game_files` folder: it holds only the three files the build needs, not the game. If the push fails with `remote secure_mkdirs failed` (adb not allowed to make folders under `Android/data`, seen on an emulator), make the folder first with `adb shell mkdir -p`, then push again.
+
+A `game` folder with the whole extracted disc works too (see *Less space* below). When there is both a `game` folder and an `.iso`, the folder is used, even if it is incomplete: delete a `game` folder that doesn't hold the whole game.
 
 **Less space:** the disc image is 3,012 MB; the extracted folder is 2,872 MB. Without the DVD extras' videos (they play about a second, then return to the menu) it is about 1.6 GB. Make that folder from your own disc on the PC, then push it as `game`:
 
 ```powershell
-python port/android/tv/trim_game.py "SSX Tricky (USA).iso" build/android-game-family --keep-intro
+python port/android/tv/trim_game.py "SSX Tricky (USA).iso" build/android-game-small --keep-intro --no-pack
 ```
+
+```powershell
+adb push build/android-game-small /sdcard/Android/data/com.opentricky.phone/files/game
+```
+
+Keep `--no-pack`: the phone and tablet builds cannot read packed sound archives, and the game stops at the start with them. Packing is for the 32-bit TV build.
 
 Saves (`files/Saves`) are not touched. Delete the `.iso` from the device yourself, once the game has started from the folder.
 

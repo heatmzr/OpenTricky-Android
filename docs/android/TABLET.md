@@ -103,6 +103,8 @@ Small hooks in the phone build's own files:
 - `PhoneActivity.onCreate`: calls `DeviceSetup.apply(this)` before `super.onCreate`, where SDL loads the library;
 - the phone's env.txt: its HD section describes the automatic pack.
 
+**Game files on a tablet.** The disc image takes 3 GB. The trimmed `game` folder from BUILDING.md ("Less space") takes 1.6 GB and works the same on a tablet. Make it with `trim_game.py ... --no-pack`: without that, the tool packs the sound archives for the TV build, which phones and tablets cannot read. Push it as `files/game`; when both are there, the folder wins, and the `.iso` can then be deleted from the tablet. If `adb push` stops with `remote secure_mkdirs failed`, the device won't let adb make folders inside the app's folder. Make them first with `adb shell mkdir -p`, one per folder in `game`, and then push again.
+
 ## 6. Tested and not tested
 
 Tested:
