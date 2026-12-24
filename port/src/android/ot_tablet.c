@@ -54,7 +54,11 @@ static const OtPlace k_tablet[TL_COUNT][TC_COUNT] = {
          * (Back pauses too) */
         [TC_START]    = { 1, TA_CENTRE, 0.10f, 0.06f, 0.035f },
         [TC_SELECT]   = { 1, TA_CENTRE,-0.10f, 0.06f, 0.035f },
-        [TC_EDIT]     = { 1, TA_CENTRE, 0.00f, 0.93f, 0.030f },
+        /* EDIT is at 0.86, not at the very top: y counts from above the bottom
+         * inset but in units of the whole height, so an inset lifts every
+         * control. The Tab S6 has 108 px (0.07): at 0.93 EDIT was cut off. */
+        [TC_BACK]     = { 0, TA_LEFT,   0.20f, 0.86f, 0.045f },
+        [TC_EDIT]     = { 1, TA_CENTRE, 0.00f, 0.86f, 0.030f },
     },
     [TL_MENU] = {
         /* 16:10 leaves only 19 mm each side of the menus' 4:3 frame (the
@@ -72,7 +76,9 @@ static const OtPlace k_tablet[TL_COUNT][TC_COUNT] = {
         [TC_R2]       = { 1, TA_RIGHT,  0.07f, 0.76f, 0.040f },
         [TC_START]    = { 1, TA_RIGHT,  0.07f, 0.48f, 0.035f },
         [TC_SELECT]   = { 1, TA_LEFT,   0.07f, 0.48f, 0.035f },
-        [TC_EDIT]     = { 1, TA_LEFT,   0.07f, 0.92f, 0.030f },
+        /* shown only with OT_TOUCH_MENU_BUTTONS=auto, and in the editor */
+        [TC_BACK]     = { 1, TA_LEFT,   0.20f, 0.86f, 0.045f },
+        [TC_EDIT]     = { 1, TA_LEFT,   0.07f, 0.86f, 0.030f },
     },
 };
 
