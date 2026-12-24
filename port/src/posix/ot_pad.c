@@ -68,10 +68,12 @@ static void scan(void)
         int have = 0;
         if (!SDL_IsGameController(j)) continue;
 #ifdef OT_XR
-        {   /* the Touch controllers come through OpenXR: should the system ever
-             * list them as a game controller too, leave them out */
+        {   /* the Touch controllers come through OpenXR: the system lists them
+             * as a game controller too, under a name that says nothing
+             * ("Device 0x..."), with Meta's vendor number. Leave them out, or
+             * they take player 1 and a Bluetooth pad becomes player 2 */
             const char *nm = SDL_JoystickNameForIndex(j);
-            if (ot_pad_name_is_touch(nm)) continue;
+            if (SDL_JoystickGetDeviceVendor(j) == 0x2833 || ot_pad_name_is_touch(nm)) continue;
         }
 #endif
         id = SDL_JoystickGetDeviceInstanceID(j);

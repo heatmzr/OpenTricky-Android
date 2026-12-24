@@ -21,10 +21,28 @@
 /* ── the made-up pad ── */
 static Uint32 t_ms = 1000;
 static int    bt_on;
+static int    meta_on;                  /* the system's own entry for the Touch controllers */
+static int    bt2_on;                   /* a second real pad: always holds B */
+static int    meta_last;                /* where it is listed: 0 first, 1 last */
 static Uint32 bt_buttons;               /* 1 << SDL_GameControllerButton */
 static Sint16 bt_axis[SDL_CONTROLLER_AXIS_MAX];
 static int    bt_l, bt_r, xr_l, xr_r;  /* what each one was last told to rumble */
 static int    obj;                      /* what the opaque pointers point at */
+static int    meta_obj, obj2;
+enum { D_PAD, D_PAD2, D_META, D_NONE };
+/* which one is number i of the list */
+static int dev(int i)
+{
+    int o[3], n = 0, k;
+    if (meta_on && !meta_last) o[n++] = D_META;
+    if (bt_on) o[n++] = D_PAD;
+    if (bt2_on) o[n++] = D_PAD2;
+    if (meta_on && meta_last) o[n++] = D_META;
+    k = i >= 0 && i < n ? o[i] : D_NONE;
+    return k;
+}
+#define IS_META(i) (dev(i) == D_META)
+static int of(const void *c) { return c == (void *)&meta_obj ? D_META : c == (void *)&obj2 ? D_PAD2 : D_PAD; }
 
 Uint32 SDL_GetTicks(void) { return t_ms; }
 Uint32 SDL_WasInit(Uint32 f) { return f; }
@@ -33,17 +51,18 @@ SDL_bool SDL_SetHint(const char *n, const char *v) { (void)n; (void)v; return SD
 SDL_mutex *SDL_CreateMutex(void) { return (SDL_mutex *)&obj; }
 int SDL_LockMutex(SDL_mutex *m) { (void)m; return 0; }
 int SDL_UnlockMutex(SDL_mutex *m) { (void)m; return 0; }
-int SDL_NumJoysticks(void) { return bt_on; }
+int SDL_NumJoysticks(void) { return meta_on + bt_on + bt2_on; }
 SDL_bool SDL_IsGameController(int i) { (void)i; return SDL_TRUE; }
-const char *SDL_JoystickNameForIndex(int i) { (void)i; return "DualSense Wireless Controller"; }
-SDL_JoystickID SDL_JoystickGetDeviceInstanceID(int i) { return i; }
-SDL_JoystickID SDL_JoystickInstanceID(SDL_Joystick *j) { (void)j; return 0; }
+const char *SDL_JoystickNameForIndex(int i) { return IS_META(i) ? "Device 0x0123456789ABCDEF" : "DualSense Wireless Controller"; }
+Uint16 SDL_JoystickGetDeviceVendor(int i) { return IS_META(i) ? 0x2833 : 0x054C; }
+SDL_JoystickID SDL_JoystickGetDeviceInstanceID(int i) { return 10 + dev(i); }
+SDL_JoystickID SDL_JoystickInstanceID(SDL_Joystick *j) { return 10 + of(j); }
 SDL_Joystick *SDL_GameControllerGetJoystick(SDL_GameController *c) { return (SDL_Joystick *)c; }
-SDL_GameController *SDL_GameControllerOpen(int i) { (void)i; return (SDL_GameController *)&obj; }
+SDL_GameController *SDL_GameControllerOpen(int i) { return (SDL_GameController *)(IS_META(i) ? &meta_obj : dev(i) == D_PAD2 ? &obj2 : &obj); }
 void SDL_GameControllerClose(SDL_GameController *c) { (void)c; }
-SDL_bool SDL_GameControllerGetAttached(SDL_GameController *c) { (void)c; return bt_on ? SDL_TRUE : SDL_FALSE; }
-Uint8 SDL_GameControllerGetButton(SDL_GameController *c, SDL_GameControllerButton b) { (void)c; return (bt_buttons >> b) & 1; }
-Sint16 SDL_GameControllerGetAxis(SDL_GameController *c, SDL_GameControllerAxis a) { (void)c; return bt_axis[a]; }
+SDL_bool SDL_GameControllerGetAttached(SDL_GameController *c) { int d = of(c); return (d == D_META ? meta_on : d == D_PAD2 ? bt2_on : bt_on) ? SDL_TRUE : SDL_FALSE; }
+Uint8 SDL_GameControllerGetButton(SDL_GameController *c, SDL_GameControllerButton b) { int d = of(c); return d == D_META ? 0 : d == D_PAD2 ? b == SDL_CONTROLLER_BUTTON_B : (bt_buttons >> b) & 1; }
+Sint16 SDL_GameControllerGetAxis(SDL_GameController *c, SDL_GameControllerAxis a) { return of(c) == D_PAD ? bt_axis[a] : 0; }
 int SDL_GameControllerRumble(SDL_GameController *c, Uint16 l, Uint16 r, Uint32 ms) { (void)c; (void)ms; bt_l = l; bt_r = r; return 0; }
 const Uint8 *SDL_GetKeyboardState(int *n) { static Uint8 k[SDL_NUM_SCANCODES]; *n = SDL_NUM_SCANCODES; return k; }
 
@@ -199,6 +218,78 @@ int main(void)
         lose_focus();
         frames(60);
         CHECK(starts == 1 && !(g.wButtons & XINPUT_GAMEPAD_START), "no pad: one pause");
+    }
+
+    /* the system's own entry for the Touch controllers comes first */
+    {
+        XINPUT_STATE st;
+        s_touch_active = 1;
+        t_ms += 1000;
+        idle();
+        CHECK(s_src.src == OT_SRC_TOUCH, "no pad: Touch");
+        meta_on = 1;
+        t_ms += 1000;
+        frames(2);
+        CHECK(s_src.src == OT_SRC_TOUCH, "Meta's own entry doesn't take over");
+        s_pad_touch.lx = 12000;
+        frames(2);
+        CHECK(g.sThumbLX == 12000, "a gentle push on Touch still steers");
+        idle();
+        bt_on = 1;
+        t_ms += 1000;
+        bt_buttons = 1u << SDL_CONTROLLER_BUTTON_A;
+        frames(3);
+        CHECK(s_src.src == OT_SRC_PAD && g.wButtons == XINPUT_GAMEPAD_A, "a Bluetooth pad after it plays as player 1");
+        CHECK(XInputGetState(1, &st) == ERROR_DEVICE_NOT_CONNECTED, "and nobody is player 2");
+        idle();
+
+        /* it goes and comes back while the pad is steering a little */
+        bt_axis[SDL_CONTROLLER_AXIS_LEFTX] = 12000;
+        for (meta_last = 0; meta_last < 2; meta_last++) {
+            int k, ok = 1;
+            for (k = 0; k < 400; k++) {
+                meta_on = (k / 100) & 1;
+                frames(1);
+                ok &= s_src.src == OT_SRC_PAD && g.sThumbLX == 12000;
+            }
+            CHECK(ok, "it goes and comes back: the pad steers in every read");
+        }
+        idle();
+
+        /* the pad is there first, then the entry */
+        bt_on = meta_on = 0;
+        frames(100);
+        meta_last = 1;
+        bt_on = 1;
+        frames(100);
+        meta_on = 1;
+        frames(100);
+        bt_buttons = 1u << SDL_CONTROLLER_BUTTON_A;
+        frames(2);
+        CHECK(s_src.src == OT_SRC_PAD && g.wButtons == XINPUT_GAMEPAD_A, "pad first: player 1");
+        CHECK(XInputGetState(1, &st) == ERROR_DEVICE_NOT_CONNECTED, "pad first: nobody is player 2");
+        idle();
+
+        /* two real pads and the entry: it takes neither one's place */
+        meta_last = 0;
+        bt2_on = 1;
+        frames(100);
+        bt_buttons = 1u << SDL_CONTROLLER_BUTTON_A;
+        frames(2);
+        CHECK(g.wButtons == XINPUT_GAMEPAD_A, "two pads: the first one is player 1");
+        CHECK(XInputGetState(1, &st) == ERROR_SUCCESS && st.Gamepad.wButtons == XINPUT_GAMEPAD_B, "two pads: the other is the second");
+        CHECK(XInputGetState(2, &st) == ERROR_DEVICE_NOT_CONNECTED, "two pads: no third");
+        bt2_on = 0;
+        idle();
+
+        /* only the entry: Touch plays, a press at once */
+        bt_on = 0;
+        frames(100);
+        CHECK(s_src.src == OT_SRC_TOUCH, "only the entry: Touch");
+        s_pad_touch.buttons = XINPUT_GAMEPAD_A;
+        frames(1);
+        CHECK(g.wButtons == XINPUT_GAMEPAD_A, "only the entry: a Touch press arrives in the same read");
+        idle();
     }
 
     if (fails) { printf("%d FAILED\n", fails); return 1; }
