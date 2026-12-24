@@ -22,6 +22,8 @@ The build runs in a bash shell: Git Bash or MSYS2 on Windows, or any shell on Li
   pip install capstone numpy pillow
   ```
 
+- **objdump** on the `PATH`, which the translator uses. It is part of binutils: in MSYS2, `pacman -S mingw-w64-ucrt-x86_64-binutils`, then `export PATH=/c/msys64/ucrt64/bin:$PATH`. On Linux, install the `binutils` package.
+
 - **Your own SSX Tricky (USA) Xbox disc image** (`.iso`, 3,012,493,312 bytes).
 - **About 1 GB of free disk space** for the build, plus room for the disc image.
 - **An internet connection on the first build**, which downloads SDL 2.32.10 from GitHub.
@@ -70,6 +72,8 @@ A `game` folder with the whole extracted disc works too (see *Less space* below)
 ```powershell
 python port/android/tv/trim_game.py "SSX Tricky (USA).iso" build/android-game-small --keep-intro --no-pack
 ```
+
+If `files/game` is already there, delete it on the phone first: adb would put the new folder inside it.
 
 ```powershell
 adb push build/android-game-small /sdcard/Android/data/com.opentricky.phone/files/game

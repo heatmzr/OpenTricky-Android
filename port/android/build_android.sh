@@ -172,5 +172,6 @@ cp "port/android/assets/tablet/SSX Tricky env.txt" "dist/android/SSX Tricky env 
 echo
 echo "Done: dist/android/OpenTricky-Phone.apk"
 echo "Install:  adb install -r dist/android/OpenTricky-Phone.apk"
-echo "Game:     adb push game_files /sdcard/Android/data/com.opentricky.phone/files/game"
+echo "Game:     adb push \"SSX Tricky (USA).iso\" /sdcard/Android/data/com.opentricky.phone/files/"
+echo "          (your own disc image; not game_files, which holds only what the build needs)"
 echo "See docs/android/BUILDING.md."

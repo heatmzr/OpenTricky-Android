@@ -15,12 +15,13 @@ You need:
 - a disc image (`.iso`; rename a `.xiso` file to end in `.iso`) of your own *SSX Tricky* Xbox disc, USA
   release; no game files come with the app;
 - a computer on the same network with **adb** (Android's
-  [platform-tools](https://developer.android.com/tools/releases/platform-tools)) and **Python 3**;
+  [platform-tools](https://developer.android.com/tools/releases/platform-tools)), **Python 3** with
+  `pip install numpy pillow`, and on Windows **[Git Bash](https://git-scm.com/downloads)** for one step;
 - a **Bluetooth controller** (Xbox or DualSense) for races; the remote works in menus.
 
 1. Download `OpenTricky-Android-<version>-tv.apk` from
    [Releases](https://github.com/heatmzr/OpenTricky-Android/releases), and the source code of the same
-   release (it has the `trim_game.py` used in step 4).
+   release. Unzip it: the commands in step 4 run from the unzipped folder.
 2. Turn on wireless debugging and connect adb: section 1 below.
 3. Install it: `adb -s <tv-address>:<port> install -r OpenTricky-Android-<version>-tv.apk`. Start it once
    from the apps row (it says the disc is missing), then press Home.
@@ -28,7 +29,7 @@ You need:
    Chromecast has too little room for the 3 GB disc image itself; the trimmed folder is about 1.1 GB. On an
    Android TV device with room to spare, copying the `.iso` into
    `/sdcard/Android/data/com.opentricky.tv/files/` works too.
-5. Pair the controller (section 4), keep the TV awake, and start **SSX Tricky**.
+5. Pair the controller (section 4), keep the TV awake, and start **SSX Tricky (OpenTricky)**.
 
 Saves are kept when you install a newer release over the old one. An APK signed with a different key (for
 example one you built yourself) does not install over it: uninstalling first deletes the saves.
@@ -47,7 +48,8 @@ The same as the phone build ([docs/android/BUILDING.md](../android/BUILDING.md),
 - the **Android SDK**, with NDK 27.2, CMake 3.22.1, build-tools 34 or later and platform `android-34`
   inside it;
 - a **JDK**, 17 or later;
-- **Python 3** with `pip install capstone numpy pillow`;
+- **Python 3** with `pip install capstone numpy pillow`, and **objdump** on the `PATH` (part of binutils; in MSYS2:
+  `pacman -S mingw-w64-ucrt-x86_64-binutils`, then `export PATH=/c/msys64/ucrt64/bin:$PATH`);
 - **your own disc image** (`.iso`);
 - about **1 GB of free disk space** (2 GB for both the 64- and the 32-bit builds), and **internet on the
   first build**, which downloads SDL 2.32.10.

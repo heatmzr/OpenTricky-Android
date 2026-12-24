@@ -7,11 +7,15 @@ Tested on Quest 3.
 
 ## 1. Install the APK
 
+Download `OpenTricky-Android-<version>-quest.apk` from
+[Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
+
 Turn on developer mode for your headset (Meta Horizon app on your phone → Devices → Developer Mode),
 then connect the headset to a PC with a USB cable and allow USB debugging inside the headset.
 
-- **SideQuest:** drag `OpenTricky-Quest.apk` onto SideQuest's window, or use "Install APK from folder".
-- **adb:** `adb install -r OpenTricky-Quest.apk`
+- **SideQuest:** drag the APK onto SideQuest's window, or use "Install APK from folder".
+- **adb** (from Android's [platform-tools](https://developer.android.com/tools/releases/platform-tools)):
+  `adb install -r OpenTricky-Android-<version>-quest.apk`
 
 The app shows up in the headset under **Library → Unknown sources**.
 
@@ -23,14 +27,15 @@ Start the app once, then quit it. That creates its folder on the headset:
 Android/data/com.opentricky.quest/files/
 ```
 
-Copy your disc image (`.iso`) into that folder. With the headset plugged in, the PC shows it as a USB
+Copy your disc image (`.iso`; rename a `.xiso` file to end in `.iso`) into that folder. With the headset plugged in, the PC shows it as a USB
 drive (accept "Allow access to data" in the headset first). Or use adb:
 
 ```
 adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.quest/files/
 ```
 
-An extracted disc also works: put its files in a folder called `game` (with `default.xbe` inside).
+The whole extracted disc also works, in a folder called `game` (with `default.xbe` and `data` inside). It is used
+instead of the `.iso` when both are there, so it must be complete.
 
 ## 3. Play
 

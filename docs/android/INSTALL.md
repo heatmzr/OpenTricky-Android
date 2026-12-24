@@ -13,7 +13,7 @@ No game files come with the app.
 1. Download `OpenTricky-Android-<version>-phone.apk` from
    [Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
 2. Open it on the phone. Android asks you to allow installs from your browser or file manager: allow it once.
-3. Start **SSX Tricky** once, then close it. This creates the app's folder.
+3. Start **SSX Tricky (OpenTricky)** once, then close it. This creates the app's folder.
 
 The release lists each APK's SHA-256 checksum, if you want to check your download.
 
@@ -28,7 +28,7 @@ Android/data/com.opentricky.phone/files/
 There are two ways to do it:
 - **With a USB cable:** connect the phone to a computer, choose "File transfer" on the phone, and copy the
   `.iso` into that folder.
-- **With adb:**
+- **With adb** (from Android's [platform-tools](https://developer.android.com/tools/releases/platform-tools), with USB debugging on):
   ```
   adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.phone/files/
   ```
@@ -45,8 +45,27 @@ controller (such as a DualSense) over Bluetooth to play with a pad instead. See
 - **Settings:** `files/settings.ini` in the same folder.
 - **Saves:** `files/Saves`. Saves are kept when you update the app, as long as you install the new
   release over the old one.
-- **Less space:** you can use an extracted, trimmed game folder instead of the `.iso`. See "Less space"
-  in [BUILDING.md](BUILDING.md), and keep its `--no-pack` option.
+- **Less space:** see below.
+
+## Less space (optional)
+
+The disc image takes about 3 GB. A trimmed game folder takes about 1.6 GB: the DVD extras' videos are cut to
+a second each, and the rest of the game stays as it is. You make it on a computer with
+[Python 3](https://www.python.org/downloads/) and adb:
+
+1. On the [Releases](https://github.com/heatmzr/OpenTricky-Android/releases) page, download **Source code (zip)**
+   of the same release and unzip it.
+2. Open a terminal in the unzipped folder (on Windows, `py` may be the name instead of `python`):
+   ```
+   pip install numpy pillow
+   python port/android/tv/trim_game.py "path/to/SSX Tricky (USA).iso" game-small --keep-intro --no-pack
+   ```
+   Don't leave out `--no-pack`: with packed sound files the phone app stops at the start.
+3. Delete any older `game` folder in the app's folder, then copy the new one there as `game`:
+   ```
+   adb push game-small /sdcard/Android/data/com.opentricky.phone/files/game
+   ```
+4. Start the game. Once it runs, you can delete the `.iso` from the phone.
 
 ## Problems
 

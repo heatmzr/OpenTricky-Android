@@ -46,9 +46,9 @@ Still missing: late spins/flips and rail spins (D-pad only). Shove versus right-
 
 ## 4. Adaptive design
 
-Two view modes, one control language:
+The game starts on a flat screen ([INSTALL.md](INSTALL.md) says how to change the view). Two more view modes, one control language:
 
-- **Chase view (3D, default for new players):** the game's camera behind the rider, in stereo. Your head looks around; the camera does not turn with your head.
+- **Chase view (3D):** the game's camera behind the rider, in stereo. Your head looks around; the camera does not turn with your head.
 - **First person (POV):** from the rider's head, with comfort options (horizon lock, vignette, snap recentre).
 
 The game's state decides what each control does. The state comes from the rider block, which still has to be reverse-engineered (AUDIT #5): grounded, crouching, airborne, on rail, crashed, Uber-ready.

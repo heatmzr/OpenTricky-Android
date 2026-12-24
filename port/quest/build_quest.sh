@@ -172,5 +172,6 @@ cp "port/quest/assets/SSX Tricky env.txt" dist/quest/ 2>/dev/null || true
 echo
 echo "Done: dist/quest/OpenTricky-Quest.apk"
 echo "Install:  adb install -r dist/quest/OpenTricky-Quest.apk"
-echo "Game:     adb push game_files/... or your .iso to /sdcard/Android/data/com.opentricky.quest/files/"
+echo "Game:     adb push \"SSX Tricky (USA).iso\" /sdcard/Android/data/com.opentricky.quest/files/"
+echo "          (your own disc image; not game_files, which holds only what the build needs)"
 echo "See docs/quest/BUILDING.md."
