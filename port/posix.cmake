@@ -225,6 +225,9 @@ add_library(ssx_miniz STATIC third_party/miniz/miniz.c)
 target_include_directories(ssx_miniz PUBLIC third_party/miniz)
 target_compile_definitions(ssx_miniz PUBLIC ${OT_MINIZ_DEFS})
 target_link_libraries(ssx_host PRIVATE ssx_miniz)
+# nv2a_designs.c calls it from inside xbox_nv2a: said here so that GNU ld, which
+# reads static libraries in order, gets miniz after it.
+target_link_libraries(xbox_nv2a PRIVATE ssx_miniz)
 if(OT_PACKED_FILES)
     add_library(ot_pack STATIC src/ot_pack.c src/ot_pack_fd.c)
     target_include_directories(ot_pack PUBLIC src)

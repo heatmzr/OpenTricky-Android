@@ -335,9 +335,53 @@ static int x64_modrm_len(const uint8_t *m)
     return len;
 }
 
+/* The two-operand arithmetic of opcodes 00..3B and 80/81/83, by its 3-bit
+ * number: ADD 0, OR 1, AND 4, SUB 5, XOR 6, CMP 7 (ADC and SBB are not done).
+ * Returns a op b in `size` bytes and leaves the flags as the CPU would (AF
+ * clear after a logical operation, where it is undefined). */
+static uint64_t x64_alu(ucontext_t *uc, int kind, uint64_t a, uint64_t b, int size)
+{
+    const uint64_t mask = size == 8 ? ~0ull : (1ull << (size * 8)) - 1;
+    const uint64_t top = 1ull << (size * 8 - 1);
+    uint64_t r, f = 0;
+    a &= mask; b &= mask;
+    switch (kind) {
+    case 0:  r = (a + b) & mask;
+             if (r < a) f |= 0x001;
+             if (~(a ^ b) & (a ^ r) & top) f |= 0x800;
+             f |= (a ^ b ^ r) & 0x10;
+             break;
+    case 1:  r = a | b; break;
+    case 4:  r = a & b; break;
+    case 6:  r = a ^ b; break;
+    default: r = (a - b) & mask;            /* SUB, CMP */
+             if (a < b) f |= 0x001;
+             if ((a ^ b) & (a ^ r) & top) f |= 0x800;
+             f |= (a ^ b ^ r) & 0x10;
+             break;
+    }
+    if (!r) f |= 0x040;
+    if (r & top) f |= 0x080;
+    if (!__builtin_parityll(r & 0xFF)) f |= 0x004;
+    uc->uc_mcontext.gregs[REG_EFL] =
+        (greg_t)(((uint64_t)uc->uc_mcontext.gregs[REG_EFL] & ~0x8D5ull) | f);
+    return r;
+}
+
+static void x64_set_reg(ucontext_t *uc, int reg, uint64_t val, int size)
+{
+    greg_t *d = x64_reg(uc, reg);
+    if (size == 1) *d = (greg_t)(((uint64_t)*d & ~0xFFull) | (val & 0xFF));
+    else if (size == 2) *d = (greg_t)(((uint64_t)*d & ~0xFFFFull) | (val & 0xFFFF));
+    else if (size == 4) *d = (greg_t)(val & 0xFFFFFFFFu);
+    else *d = (greg_t)val;
+}
+
 /* The subset the Windows decoders handle: MOV r/m<->r, MOV r/m,imm,
- * MOVZX/MOVSX from memory. 8-bit registers without REX (AH..BH) are not
- * produced for these accesses by GCC and are rejected. */
+ * MOVZX/MOVSX from memory, and the arithmetic, CMP and TEST that GCC folds a
+ * register read into (`cmp [0xFE820010], ecx`, the DSOUND poll of the boot).
+ * 8-bit registers without REX (AH..BH) are not produced for these accesses by
+ * GCC and are rejected. */
 static bool x64_emulate(ucontext_t *uc, uintptr_t addr)
 {
     const uint8_t *ip = (const uint8_t *)uc->uc_mcontext.gregs[REG_RIP];
@@ -406,8 +450,57 @@ static bool x64_emulate(ucontext_t *uc, uintptr_t addr)
             break;
         }
         return false;
-    default:
-        return false;
+    case 0x80: case 0x81: case 0x83: {      /* arithmetic r/m, imm */
+        int kind = (op[1] >> 3) & 7, ml = x64_modrm_len(op + 1);
+        const uint8_t *im = op + 1 + ml;
+        uint64_t imm;
+        if (kind == 2 || kind == 3) return false;
+        if (op[0] == 0x80) size = 1;
+        if (op[0] != 0x81) { imm = (uint64_t)(int64_t)*(const int8_t *)im; len = 1 + ml + 1; }
+        else if (size == 2) { imm = *(const uint16_t *)im; len = 1 + ml + 2; }
+        else { imm = (uint64_t)(int64_t)*(const int32_t *)im; len = 1 + ml + 4; }
+        if (!host_trap_access(addr, (unsigned)size, 0, &val)) return false;
+        val = x64_alu(uc, kind, val, imm, size);
+        if (kind != 7 && !host_trap_access(addr, (unsigned)size, 1, &val)) return false;
+        break;
+    }
+    case 0x84: case 0x85:                   /* TEST r/m, r */
+        if (op[0] == 0x84) { size = 1; if (!rex && ((op[1] >> 3) & 7) >= 4) return false; }
+        reg = ((op[1] >> 3) & 7) | rex_r;
+        len = 1 + x64_modrm_len(op + 1);
+        if (!host_trap_access(addr, (unsigned)size, 0, &val)) return false;
+        x64_alu(uc, 4, val, (uint64_t)*x64_reg(uc, reg), size);
+        break;
+    case 0xF6: case 0xF7: {                 /* TEST r/m, imm */
+        int ml = x64_modrm_len(op + 1);
+        const uint8_t *im = op + 1 + ml;
+        uint64_t imm;
+        if (((op[1] >> 3) & 7) > 1) return false;
+        if (op[0] == 0xF6) { size = 1; imm = *im; len = 1 + ml + 1; }
+        else if (size == 2) { imm = *(const uint16_t *)im; len = 1 + ml + 2; }
+        else { imm = (uint64_t)(int64_t)*(const int32_t *)im; len = 1 + ml + 4; }
+        if (!host_trap_access(addr, (unsigned)size, 0, &val)) return false;
+        x64_alu(uc, 4, val, imm, size);
+        break;
+    }
+    default: {                              /* arithmetic r/m, r and r, r/m */
+        int kind = op[0] >> 3, form = op[0] & 7;
+        uint64_t rv;
+        if (op[0] > 0x3B || form > 3 || kind == 2 || kind == 3) return false;
+        if (!(form & 1)) { size = 1; if (!rex && ((op[1] >> 3) & 7) >= 4) return false; }
+        reg = ((op[1] >> 3) & 7) | rex_r;
+        len = 1 + x64_modrm_len(op + 1);
+        rv = (uint64_t)*x64_reg(uc, reg);
+        if (!host_trap_access(addr, (unsigned)size, 0, &val)) return false;
+        if (form < 2) {
+            val = x64_alu(uc, kind, val, rv, size);
+            if (kind != 7 && !host_trap_access(addr, (unsigned)size, 1, &val)) return false;
+        } else {
+            val = x64_alu(uc, kind, rv, val, size);
+            if (kind != 7) x64_set_reg(uc, reg, val, size);
+        }
+        break;
+    }
     }
     uc->uc_mcontext.gregs[REG_RIP] += p + len;
     return true;
