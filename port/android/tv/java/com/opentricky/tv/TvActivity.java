@@ -80,7 +80,9 @@ public class TvActivity extends PhoneActivity {
     private void discOnUsbDrive() {
         File[] dirs = getExternalFilesDirs(null);
         if (dirs == null || dirs.length < 2 || dirs[0] == null) return;
-        if (new File(dirs[0], "game/default.xbe").isFile()) return;
+        // Both files, as the game asks: a half-copied folder gives way to the disc image.
+        if (new File(dirs[0], "game/default.xbe").isFile()
+            && new File(dirs[0], "game/data/fonts/title.ffn").isFile()) return;
         for (int i = 1; i < dirs.length; i++) {
             File[] isos = dirs[i] == null ? null
                 : dirs[i].listFiles((d, n) -> n.toLowerCase().endsWith(".iso") || n.toLowerCase().endsWith(".xiso"));
