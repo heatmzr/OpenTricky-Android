@@ -146,6 +146,25 @@ int main(void)
             p = pad(); CHECK(p.buttons == 0x0300, "L1 and R1 together: both, got %04x", p.buttons);
             ot_touch_test_now = 3500;
             p = pad(); CHECK(p.buttons == 0, "both over, got %04x", p.buttons);
+            /* the same grab twice, both unread: two presses, up between them */
+            down(2, lx, ly); up(2);
+            ot_touch_test_now = 3510; down(2, lx, ly);
+            ot_touch_test_now = 3515; up(2);
+            p = pad(); CHECK(p.buttons == 0x0100, "L1 twice: the first, got %04x", p.buttons);
+            ot_touch_test_now = 3570;
+            p = pad(); CHECK(p.buttons == 0, "L1 twice: up between, got %04x", p.buttons);
+            ot_touch_test_now = 3575;
+            p = pad(); CHECK(p.buttons == 0x0100, "L1 twice: the second, got %04x", p.buttons);
+            ot_touch_test_now = 3630;
+            p = pad(); CHECK(p.buttons == 0, "L1 twice over, got %04x", p.buttons);
+            /* Back in a race, then a menu before the next read: no Start there */
+            ot_touch_back();
+            ot_touch_set_context(0, 0);
+            p = pad(); CHECK(p.buttons == 0, "race over: Back's Start doesn't reach the menu, got %04x", p.buttons);
+            ot_touch_back();                    /* Back in a menu: Circle, also when that changes the screen */
+            ot_touch_set_context(1, 1);
+            p = pad(); CHECK(p.buttons == 0x2000, "menu's Back stays, got %04x", p.buttons);
+            ot_touch_test_now = 3800; (void)pad();
             /* a race, a menu and a race again before the next read: gone */
             down(2, lx, ly); up(2);
             ot_touch_set_context(0, 0); ot_touch_set_context(1, 1);
@@ -154,21 +173,21 @@ int main(void)
              * check for pads doesn't take a press away */
             ot_touch_set_hidden(1);
             down(4, W * 0.5f, H * 0.5f); up(4); (void)pad();
-            ot_touch_test_now = 3600;
+            ot_touch_test_now = 3850;
             down(2, lx, ly); up(2);
             ot_touch_set_hidden(1);
             p = pad(); CHECK(p.buttons == 0x0100, "pads checked again: the press stays, got %04x", p.buttons);
             ot_touch_set_hidden(0);
-            ot_touch_test_now = 3700; (void)pad();
+            ot_touch_test_now = 3950; (void)pad();
             /* the jump: where the thumb lifts decides whether it is cancelled */
             where(TC_CROSS, &rx, &ry, &rr);
             down(1, rx, ry); (void)pad(); move(1, rx - 2.1f * rr, ry); (void)pad(); up_at(1, rx - 2.5f * rr, ry);
             p = pad(); CHECK(p.buttons == 0x1040, "lifted outside: jump cancelled, got %04x", p.buttons);
-            ot_touch_test_now = 4000; (void)pad();
+            ot_touch_test_now = 4200; (void)pad();
             down(1, rx, ry); (void)pad(); move(1, rx - 2.5f * rr, ry); (void)pad(); up_at(1, rx, ry);
             p = pad(); CHECK(p.buttons == 0, "lifted back on it: a jump, got %04x", p.buttons);
             /* the app left the screen: what the port was pressing ends too */
-            ot_touch_test_now = 4300;
+            ot_touch_test_now = 4500;
             down(1, rx, ry); (void)pad(); move(1, rx - 2.5f * rr, ry); up(1);
             ot_touch_back();
             ot_touch_finger(0, 0, -1, 0, 0);

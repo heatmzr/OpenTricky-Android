@@ -291,8 +291,16 @@ static const Quick *quick_now(uint32_t t, int layout)
             if (!read) k->first = t ? t : 1;
             return k;
         }
-        quick_pop();
-        if (read && s_quick_n) s_quick[0].lift = t;     /* it waited for this one: its time starts now */
+        {
+            Quick was = *k;
+            quick_pop();
+            if (read && s_quick_n) {
+                k = &s_quick[0];
+                k->lift = t;                    /* it waited for this one: its time starts now */
+                if (k->layout == layout && ((k->buttons & was.buttons) || (k->lt && was.lt) || (k->rt && was.rt)))
+                    return NULL;                /* the same button again: one read with it up */
+            }
+        }
     }
     return NULL;
 }
@@ -916,6 +924,8 @@ void ot_touch_set_context(int race, int on_ground)
     if (lay != s_layout && !s_editing) {
         s_layout = lay;
         s_quick_n = 0;                      /* a press for the screen before this one */
+        s_l3_p.armed = s_start_p.armed = s_shove_p.armed = 0;   /* so are these; Back's Circle may be the change */
+        s_l3_cross = 0;
         if (lay == TL_RACE) s_tilt_recenter = 1;    /* tilt: centred as you hold the phone now */
         for (i = 0; i < MAXF; i++)          /* what the fingers held belongs to the other layout */
             if (s_f[i].used && s_f[i].kind != F_REVEAL) s_f[i].kind = F_STALE;
