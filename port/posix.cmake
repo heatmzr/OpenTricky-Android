@@ -111,6 +111,18 @@ if(ANDROID)
         add_compile_definitions(XBOX_STACK_UNCHECKED=1)
     endif()
 endif()
+# GCC 16 may join a volatile load or store with the instruction next to it.
+# The fault handler (xboxrecomp/src/platform/host_fault.c) steps over single
+# accesses to the trapped hardware registers and knows only some of the joined
+# forms: keep them apart. C only (no C++ file here reads game memory).
+# Compilers without the option skip it. Not for the Switch: not measured there.
+if(NOT NINTENDO_SWITCH)
+    include(CheckCCompilerFlag)
+    check_c_compiler_flag(-fno-fuse-ops-with-volatile-access OT_HAVE_NO_FUSE_VOLATILE)
+    if(OT_HAVE_NO_FUSE_VOLATILE)
+        add_compile_options("$<$<COMPILE_LANGUAGE:C>:-fno-fuse-ops-with-volatile-access>")
+    endif()
+endif()
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 
 file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
