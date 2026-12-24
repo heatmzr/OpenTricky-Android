@@ -14,16 +14,16 @@ Alpha 1 and keeps your saves.
 - Tablet: with `OT_TOUCH_MENU_BUTTONS=auto` (not the default), the menus have their Back button again.
 - Disc images named `.xiso` are found, also on a TV's USB drive.
 - Phone, tablet and TV: a `game` folder without `data/fonts/title.ffn` gives way to a disc image beside it.
-- Rumble: the game's rumble now reaches the controller, the phone's motor and the Quest controllers, and a
-  second controller is seen. In Alpha 1 neither worked. Not yet tried on a device.
+- Rumble: the game's rumble now reaches the controller, the phone's motor and the Quest controllers (not
+  a Bluetooth controller on Quest), and a second controller is seen. In Alpha 1 neither worked. Not yet tried on a device.
 - TV (32-bit): a full disc image can be read past 2 GB. In Alpha 1 the videos stored there could not be.
 - Touch: very quick touches are no longer lost, also a quick flick from a held grab; two quick grabs in a row
   arrive one after the other; Back and a tap that skips a video work when the game runs slowly; a thumb that
   steers beats tilt; a finger held while the screen changes no longer taps the next menu.
 - Phone and tablet: Back pauses, or goes back, also while a controller hides the touch controls.
 - Touch: where the thumb lifts decides whether a jump is cancelled; nothing stays pressed when the app is left.
-- Quest: a Bluetooth controller stays in use after the pause when the headset comes off, and only the controller
-  in use rumbles.
+- Quest: a Bluetooth controller stays in use after the pause when the headset comes off, and the Quest
+  controllers no longer rumble while you play on it. Bluetooth controllers don't rumble on Quest yet.
 - TV: a half-copied `game` folder no longer hides a disc image on a USB drive.
 - An update replaces every bundled file that changed, and a full disk no longer leaves half a file.
 - The licence texts of the code in the apps are inside them, in `assets/LICENSES.txt`.
