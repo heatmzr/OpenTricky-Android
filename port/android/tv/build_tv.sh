@@ -9,7 +9,8 @@
 #   TV_ABI=armeabi-v7a port/android/tv/build_tv.sh [...]    (Chromecast with Google TV)
 #
 # Same tools and variables as port/android/build_android.sh. 64-bit (the
-# default): the native libraries come from port/build-android (built here if
+# default): the native libraries come from port/build-android, or
+# port/build-android-release with OT_RELEASE=1 (built here if
 # missing or stale, by build_android.sh's own configure step). 32-bit
 # (TV_ABI=armeabi-v7a, for 32-bit-only devices such as the Chromecast with
 # Google TV): its own build folder, port/build-android-v7a, configured here.
@@ -29,12 +30,18 @@ winpath() { if [ "$ON_WINDOWS" = 1 ]; then cygpath -m "$1"; else printf '%s' "$1
 newest() { ls -1d "$1"/*/ 2>/dev/null | sort -V | tail -1 | sed 's:/$::'; }
 exe() { if [ "$ON_WINDOWS" = 1 ] && [ -f "$1.exe" ]; then printf '%s.exe' "$1"; elif [ "$ON_WINDOWS" = 1 ] && [ -f "$1.bat" ]; then printf '%s.bat' "$1"; else printf '%s' "$1"; fi; }
 
-echo "== [1/4] native code (the phone build's, port/build-android)"
 # TV_ABI=armeabi-v7a TV_BUILD=port/build-android-v7a: the 32-bit build (Chromecast GTV is 32-bit only)
 # TV_DEBUGGABLE=1: a debuggable app, for profiling with simpleperf (test builds only)
+# OT_VERSION_CODE, OT_VERSION_NAME: instead of the manifest's (every release: code + 1,
+# Android refuses an update with a lower one)
+# OT_RELEASE=1: an APK to hand out: only the repository's icon and banner, and
+# no folder names of this PC in the code (checked before packaging)
 ABI="${TV_ABI:-arm64-v8a}"
 BUILD="${TV_BUILD:-port/build-android}"
+# build_android.sh compiles a release (OT_RELEASE=1) in a folder of its own
+[ "${OT_RELEASE:-0}" = 1 ] && BUILD="${TV_BUILD:-port/build-android-release}"
 [ "$ABI" = armeabi-v7a ] && BUILD="${TV_BUILD:-port/build-android-v7a}"
+echo "== [1/4] native code ($BUILD)"
 APK_NAME="OpenTricky-TV$([ "$ABI" = armeabi-v7a ] && echo -32bit || true).apk"
 if [ "$ABI" = armeabi-v7a ] && [ "${TV_PACKAGE_ONLY:-0}" != 1 ]; then
     : "${ANDROID_SDK:?set ANDROID_SDK to your Android SDK}"
@@ -61,9 +68,11 @@ if [ "$ABI" = armeabi-v7a ] && [ "${TV_PACKAGE_ONLY:-0}" != 1 ]; then
     # every access would be a __tls_get_addr call (a fifth of the game thread on
     # a Chromecast). XBOX_GUEST_GTLS_SLOT keeps them in one struct reached
     # through bionic's app TLS slot instead (xboxrecomp/src/kernel/xbox_guest_regs.h).
+    PATHMAP=""
+    [ "${OT_RELEASE:-0}" = 1 ] && PATHMAP=" \"-ffile-prefix-map=$(winpath "$ROOT")=.\" \"-ffile-prefix-map=$(winpath "$NDK")=ndk\""
     "$(exe "$CM/bin/cmake")" -S port -B "$BUILD" -DOT_PACKED_FILES=ON \
-        -DCMAKE_C_FLAGS="-ftls-model=local-dynamic -DXBOX_GUEST_GTLS_SLOT=1 -include ../../xboxrecomp/src/kernel/xbox_guest_regs.h" \
-        -DCMAKE_CXX_FLAGS="-ftls-model=local-dynamic" >/dev/null
+        -DCMAKE_C_FLAGS="-ftls-model=local-dynamic -DXBOX_GUEST_GTLS_SLOT=1 -include ../../xboxrecomp/src/kernel/xbox_guest_regs.h$PATHMAP" \
+        -DCMAKE_CXX_FLAGS="-ftls-model=local-dynamic$PATHMAP" >/dev/null
 elif { [ ! -f "$BUILD/build.ninja" ] || [ -n "${1:-}" ]; } && [ "${TV_PACKAGE_ONLY:-0}" != 1 ]; then
     # configure (and translate, if needed) exactly as the phone build does;
     # it also writes the phone APK, which is harmless
@@ -81,7 +90,7 @@ if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/javac" ] && [ ! -x "$JAVA_H
     JAVA_HOME="$(cd "$(dirname "$JC")/.." && pwd)"
 fi
 JBIN="$(cygpath -u "$JAVA_HOME" 2>/dev/null || echo "$JAVA_HOME")/bin"
-# TV_PACKAGE_ONLY=1: repackage the libraries already in port/build-android
+# TV_PACKAGE_ONLY=1: repackage the libraries already in the build folder
 [ "${TV_PACKAGE_ONLY:-0}" = 1 ] || "$CMAKE" --build "$BUILD" -j "${PHONE_JOBS:-4}"
 
 echo "== [2/4] resources (banner, icon)"
@@ -92,6 +101,7 @@ mkdir -p "$PKG/assets/res" "$PKG/lib/$ABI" "$PKG/classes" "$PKG/dex" "$PKG/flat"
 # made from your disc: it stays in build/, never in the repository); else
 # the drawn ones in port/android/tv/res.
 ICONS="$ROOT/build/app-icons"
+[ "${OT_RELEASE:-0}" = 1 ] && ICONS="$ROOT/build/no-app-icons-in-release"
 if [ -f "$ICONS/banner_320x180.png" ] && [ -d "$ICONS/res" ]; then
     cp -r "$ICONS/res" "$PKG/res"
     mkdir -p "$PKG/res/drawable-xhdpi"
@@ -108,7 +118,7 @@ cp "$BUILD/libmain.so" "$PKG/lib/$ABI/"
 cp "$(find "$BUILD/SDL2" -name libSDL2.so | head -1)" "$PKG/lib/$ABI/"
 # Strip the symbols (libmain 112 -> 38 MB on the 32-bit build): the TV is short
 # of storage, and the libraries are unpacked on the device as well.
-for s in "${ANDROID_NDK:-}"/toolchains/llvm/prebuilt/*/bin/llvm-strip*; do
+for s in "${ANDROID_NDK:-$(newest "$ANDROID_SDK/ndk")}"/toolchains/llvm/prebuilt/*/bin/llvm-strip*; do
     [ -f "$s" ] || continue
     for so in "$PKG/lib/$ABI/"*.so; do "$s" --strip-unneeded "$so"; done
     echo "   stripped: $(du -sm "$PKG/lib/$ABI" | cut -f1) MB of libraries"
@@ -129,10 +139,19 @@ while IFS= read -r f; do printf '"%s"\n' "$(winpath "$f")"; done < "$PKG/java_so
 "$(exe "$BT/d8")" --release --min-api 29 --lib "$(winpath "$PLATFORM_JAR")" \
     --output "$(winpath "$PKG/dex")" "$(winpath "$PKG/classes.jar")"
 
+if [ "${OT_RELEASE:-0}" = 1 ]; then
+    # any Windows folder (the game's own D:\default.xbe has none), this repository, the home folder
+    if LC_ALL=C grep -aohiE '\b[A-Z]:[/\][A-Z0-9_. -]{2,60}[/\]' "$PKG/lib/$ABI/"*.so | sort | uniq -c | grep . \
+       || LC_ALL=C grep -aohF -e "$ROOT/" -e "$HOME/" "$PKG/lib/$ABI/"*.so | sort | uniq -c | grep .; then
+        echo "OT_RELEASE=1: the libraries hold the folder names above: build in a fresh $BUILD"; exit 1
+    fi
+fi
 "$(exe "$BT/aapt2")" link -o "$(winpath "$PKG/base.apk")" \
     --manifest "$(winpath "$ROOT/$TV/AndroidManifest.xml")" \
     -I "$(winpath "$PLATFORM_JAR")" -A "$(winpath "$PKG/assets")" \
     --min-sdk-version 29 --target-sdk-version 32 ${TV_DEBUGGABLE:+--debug-mode} \
+    ${OT_VERSION_CODE:+--version-code "$OT_VERSION_CODE"} ${OT_VERSION_NAME:+--version-name "$OT_VERSION_NAME"} \
+    --replace-version \
     "$(winpath "$PKG/res.zip")"
 "$PY" - "$PKG/base.apk" "$PKG" "$ABI" <<'EOF'
 import os, sys, zipfile

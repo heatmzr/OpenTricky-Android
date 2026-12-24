@@ -60,7 +60,9 @@ mkdir -p build
 NEW_STAMP="$("$PY" port/tools/gen_cache.py stamp | tr -d '\r')"
 if [ -d "$GEN" ] && [ "$(cat "$STAMP" 2>/dev/null | tr -d '\r')" = "$NEW_STAMP" ]; then
     echo "   up to date"
-elif [ -n "$(ls -A "$GEN" 2>/dev/null)" ] && [ "${PHONE_REGEN:-0}" != 1 ]; then
+elif [ -n "$(ls -A "$GEN" 2>/dev/null)" ] && [ -f "$STAMP" ] && [ "${PHONE_REGEN:-0}" != 1 ]; then
+    # (no stamp next to a filled gen/: a translation stopped part-way, since
+    # the stamp is removed before translating; that case translates again)
     # The stamp covers all of port/src, host files included (the phone's
     # own too); the translated code is shared with the Quest build in the
     # same tree. Kept as it is: PHONE_REGEN=1 translates again.
@@ -83,8 +85,15 @@ if [ ! -f "$DEPS/SDL2-$SDL_VER/CMakeLists.txt" ]; then
 fi
 
 echo "== [3/5] compiling for phones (arm64-v8a)"
+# OT_RELEASE=1 (an APK to hand out) has its own build folder, compiled without
+# this PC's folder names in the code's file names.
 BUILD=port/build-android
+[ "${OT_RELEASE:-0}" = 1 ] && BUILD=port/build-android-release
 if [ ! -f "$BUILD/build.ninja" ]; then
+    PATHMAP=()
+    [ "${OT_RELEASE:-0}" = 1 ] && for v in C CXX; do
+        PATHMAP+=("-DCMAKE_${v}_FLAGS=\"-ffile-prefix-map=$(winpath "$ROOT")=.\"")
+    done
     "$CMAKE" -S port -B "$BUILD" -G Ninja \
         -DCMAKE_MAKE_PROGRAM="$(winpath "$NINJA")" \
         -DCMAKE_TOOLCHAIN_FILE="$(winpath "$ANDROID_NDK")/build/cmake/android.toolchain.cmake" \
@@ -93,7 +102,7 @@ if [ ! -f "$BUILD/build.ninja" ]; then
         -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" \
         -DOT_PHONE=ON \
         -DOT_SDL2_SOURCE="$(winpath "$DEPS/SDL2-$SDL_VER")" \
-        ${PHONE_OPTS:-}
+        ${PATHMAP[@]+"${PATHMAP[@]}"} ${PHONE_OPTS:-}
 fi
 "$CMAKE" --build "$BUILD" -j "${PHONE_JOBS:-4}"
 
@@ -103,6 +112,17 @@ rm -rf "$PKG"
 mkdir -p "$PKG/assets/res" "$PKG/lib/arm64-v8a" "$PKG/classes" "$PKG/dex"
 cp "$BUILD/libmain.so" "$PKG/lib/arm64-v8a/"
 cp "$(find "$BUILD/SDL2" -name libSDL2.so | head -1)" "$PKG/lib/arm64-v8a/"
+# Strip the symbols: a much smaller install, and no build paths from them in
+# the APK. The full libmain.so stays in the build folder for crash traces.
+STRIP=""
+for s in "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip*; do
+    if [ -f "$s" ]; then STRIP="$s"; break; fi
+done
+if [ -n "$STRIP" ]; then
+    for so in "$PKG"/lib/arm64-v8a/*.so; do "$STRIP" --strip-unneeded "$(winpath "$so")"; done
+else
+    echo "   warning: llvm-strip not found in the NDK; the app will be larger"
+fi
 # the port's own pictures (what the Windows build links in as resources)
 ( cd "$BUILD/romfs/res" && ls -1 ) > "$PKG/assets/res_list.txt"
 cp "$BUILD/romfs/res/"* "$PKG/assets/res/"
@@ -124,21 +144,30 @@ rm -f "$PKG/classes.jar"
 # The app icon: the game's logo cut from your disc by
 # port/tools/make_app_icons.py into build/app-icons (never in the repo, the
 # same icons as the Quest build). Made here when the disc was given; without
-# the folder the app keeps the plain icon.
+# the folder the app keeps the plain icon. OT_RELEASE=1 (an APK to hand
+# out) always keeps the plain icon: nothing from the disc goes in.
 ICONS="$ROOT/build/app-icons"
-if [ ! -d "$ICONS/res" ] && [ -n "$ISO" ]; then "$PY" port/tools/make_app_icons.py "$ISO" "$ICONS" || true; fi
+if [ "${OT_RELEASE:-0}" != 1 ] && [ ! -d "$ICONS/res" ] && [ -n "$ISO" ]; then "$PY" port/tools/make_app_icons.py "$ISO" "$ICONS" || true; fi
 MANIFEST="$ROOT/port/android/AndroidManifest.xml"
 RES_ZIP=()
-if [ -d "$ICONS/res" ]; then
+if [ "${OT_RELEASE:-0}" = 1 ]; then
+    echo "   OT_RELEASE=1: the plain app icon"
+elif [ -d "$ICONS/res" ]; then
     "$(exe "$BT/aapt2")" compile --dir "$(winpath "$ICONS/res")" -o "$(winpath "$PKG/icons.zip")"
     sed 's|<application|<application android:icon="@mipmap/icon" android:roundIcon="@mipmap/icon"|' "$MANIFEST" > "$PKG/AndroidManifest.xml"
     MANIFEST="$PKG/AndroidManifest.xml"
     RES_ZIP=("$(winpath "$PKG/icons.zip")")
 fi
+# The version is in AndroidManifest.xml: raise versionCode for every release
+# (Android refuses an update with a lower one). OT_VERSION_CODE and
+# OT_VERSION_NAME override it for one build.
+VER=()
+[ -n "${OT_VERSION_CODE:-}" ] && VER+=(--version-code "$OT_VERSION_CODE" --replace-version)
+[ -n "${OT_VERSION_NAME:-}" ] && VER+=(--version-name "$OT_VERSION_NAME" --replace-version)
 "$(exe "$BT/aapt2")" link -o "$(winpath "$PKG/base.apk")" \
     --manifest "$(winpath "$MANIFEST")" \
     -I "$(winpath "$PLATFORM_JAR")" -A "$(winpath "$PKG/assets")" \
-    --min-sdk-version 29 --target-sdk-version 32 ${RES_ZIP[@]+"${RES_ZIP[@]}"}
+    --min-sdk-version 29 --target-sdk-version 32 ${RES_ZIP[@]+"${RES_ZIP[@]}"} ${VER[@]+"${VER[@]}"}
 "$PY" - "$PKG/base.apk" "$PKG" <<'EOF'
 import os, sys, zipfile
 apk, pkg = sys.argv[1], sys.argv[2]
