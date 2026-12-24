@@ -3,8 +3,8 @@
      Quest build (com.opentricky.quest): both can be installed. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.opentricky.phone"
-    android:versionCode="1"
-    android:versionName="0.1.3-phone1"
+    android:versionCode="2"
+    android:versionName="alpha.2-dev"
     android:installLocation="auto">
 
     <!-- 32 as the Quest build: SDL 2's Java registers its USB receiver
