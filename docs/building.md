@@ -22,7 +22,8 @@ OpenTricky is built from three parts:
 ## One command (Windows)
 
 Get the source: **Code → Download ZIP** on the project page and unpack it, or
-`git clone https://github.com/heatmzr/OpenTricky-Android.git`. Then, in a Command Prompt in that folder:
+`git clone https://github.com/heatmzr/OpenTricky-Android.git`. Use a folder without spaces in its path: the build
+may fail otherwise. Then, in a Command Prompt in that folder:
 
 ```bat
 build.bat "C:\path\to\SSX Tricky (USA).iso"
