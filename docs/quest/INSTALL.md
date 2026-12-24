@@ -10,14 +10,23 @@ Tested on Quest 3.
 Download `OpenTricky-Android-<version>-quest.apk` from
 [Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
 
-Turn on developer mode for your headset (Meta Horizon app on your phone → Devices → Developer Mode),
-then connect the headset to a PC with a USB cable and allow USB debugging inside the headset.
+Turn on developer mode for your headset, once:
+
+1. Signed in with the account your headset uses, create a free developer organization and verify your account.
+   Without them, Developer Mode can't be turned on. [Meta's setup page](https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup/)
+   has the links and what Meta asks for.
+2. In the Meta Horizon app on your phone: the headset icon → your headset → **Headset Settings** → **Developer Mode**.
+
+Then connect the headset to a PC with a USB cable and allow USB debugging inside the headset.
 
 - **SideQuest:** drag the APK onto SideQuest's window, or use "Install APK from folder".
 - **adb** (from Android's [platform-tools](https://developer.android.com/tools/releases/platform-tools)):
   `adb install -r OpenTricky-Android-<version>-quest.apk`
 
 The app shows up in the headset under **Library → Unknown sources**.
+
+**Updating:** install the new APK the same way, over the old one. Don't uninstall first: that deletes your saves
+and the disc image.
 
 ## 2. Copy your disc image
 

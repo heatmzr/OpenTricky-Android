@@ -28,14 +28,16 @@ You need:
 4. Make the game folder and copy it to the TV: sections 2 and 3 below (skip the `adb install` there). The
    Chromecast has too little room for the 3 GB disc image itself; the trimmed folder is about 1.1 GB. On an
    Android TV device with room to spare, copying the `.iso` into
-   `/sdcard/Android/data/com.opentricky.tv/files/` works too.
+   `/sdcard/Android/data/com.opentricky.tv/files/` works too:
+   `adb -s <tv-address>:<port> push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.tv/files/`
 5. Pair the controller (section 4), keep the TV awake, and start **SSX Tricky (OpenTricky)**.
 
-Saves are kept when you install a newer release over the old one. An APK signed with a different key (for
+**Updating from an older release:** connect adb (section 1), then only the install command in step 3. The game
+folder and your saves stay on the TV. An APK signed with a different key (for
 example one you built yourself) does not install over it: uninstalling first deletes the saves.
 
 Expect about 9-12 frames per second in races on a Chromecast with Google TV: playable, not smooth. Problems:
-open an issue on [GitHub](https://github.com/heatmzr/OpenTricky-Android/issues) with your device model;
+see [Help and bugs](../../README.md#help-and-bugs) in the README, and give your device model;
 please don't attach game files or builds.
 
 ## Build it yourself
@@ -112,6 +114,8 @@ reads directly (no quality is lost: the same sounds, losslessly compressed).
 python port/android/tv/trim_game.py "path\to\SSX Tricky (USA).iso" build/tv-game/game
 ```
 
+On Windows, `py` may be the name instead of `python`.
+
 **64-bit build** (`OpenTricky-TV.apk`, built without `TV_ABI`): add `--no-pack` to that command. That build cannot
 read the packed archives; its folder is about 300 MB larger. The release APK is the 32-bit build, which reads them.
 
@@ -168,7 +172,15 @@ no HD textures. For speed checks, `XBOX_SHOW_FPS=1` and `XBOX_PERF=1` in `SSX Tr
 Keep the TV's screen on while the game starts: with the TV asleep or on its screensaver, Android gives the
 game no screen and it waits at a black screen.
 
-To remove: `adb uninstall com.opentricky.tv` (deletes the game files and saves too).
+To remove the app, copy your saves to the PC first, because removing it deletes them and the game files:
+
+```powershell
+adb -s <tv-address>:<port> pull /sdcard/Android/data/com.opentricky.tv/files/Saves
+```
+
+```powershell
+adb -s <tv-address>:<port> uninstall com.opentricky.tv
+```
 
 ## Status (2026-12-20)
 

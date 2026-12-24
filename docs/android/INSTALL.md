@@ -12,7 +12,9 @@ No game files come with the app.
 
 1. Download `OpenTricky-Android-<version>-phone.apk` from
    [Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
-2. Open it on the phone. Android asks you to allow installs from your browser or file manager: allow it once.
+   The simplest way is the phone's own browser.
+2. Open the downloaded file on the phone. Android asks you to allow installs from your browser or file manager:
+   allow it once.
 3. Start **SSX Tricky (OpenTricky)** once, then close it. This creates the app's folder.
 
 The release lists each APK's SHA-256 checksum, if you want to check your download.
@@ -70,5 +72,5 @@ a second each, and the Trick Book shows one picture per rider. Everything else s
 
 ## Problems
 
-Open an issue on [GitHub](https://github.com/heatmzr/OpenTricky-Android/issues) with your phone model and
-Android version. Please don't attach game files or builds.
+See [Help and bugs](../../README.md#help-and-bugs) in the README. Say which phone model and Android version
+you have. Please don't attach game files or builds.
