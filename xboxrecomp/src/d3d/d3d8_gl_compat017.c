@@ -192,6 +192,9 @@ int  d3d8_sync_gate(void)      { return 0; }
 int  d3d8_sync_queued(void)    { return 0; }
 long d3d8_sync_retired(void)   { return 0; }
 int  d3d8_sync_immediate(void) { return 1; }   /* no compositor queue to time against */
+/* XBOX_HIDDEN, a game run unseen by the launcher, is Windows only: never here. */
+int  d3d8_HostHidden(void)     { return 0; }
+int  d3d8_HostNoDraw(void)     { return 0; }
 void d3d8_sync_gate_stats(double *stats_minus_count, unsigned long long *resync)
 {
     if (stats_minus_count) *stats_minus_count = 0.0;
