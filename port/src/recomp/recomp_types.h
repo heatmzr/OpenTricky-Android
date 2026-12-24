@@ -60,7 +60,14 @@
                       * fcos/fsin/fpatan/fyl2x/fscale sites translate
                       * into the C library's equivalents. */
 #if defined(__SSE2__)
-#include <emmintrin.h>   /* XMM_BINOP_FTZ */
+/* XMM_BINOP_FTZ: SSE2 where the host has it, plain C on ARM (the same bits:
+ * port/tests/sse_ftz_test.c builds both ways). */
+#if defined(__SSE2__) && !defined(RECOMP_FTZ_PLAIN_C)
+#define RECOMP_FTZ_SSE2 1
+#include <emmintrin.h>
+#else
+#define RECOMP_FTZ_SSE2 0
+#endif
 #endif
 
 /* MSVC's __forceinline -> gcc/clang equivalent on POSIX. */
@@ -879,6 +886,7 @@ extern __thread uint64_t g_mm[8];
 extern __thread int g_sse_ftz;          /* bit 15 of the MXCSR this thread loaded */
 void   recomp_ldmxcsr(uint32_t mxcsr);
 #if defined(__SSE2__)
+#if RECOMP_FTZ_SSE2
 __m128 recomp_ps_underflow(__m128 r, __m128 a, __m128 b, char op) __attribute__((noinline, cold));
 
 /* a op b, in this order: the compiler is free to swap the two sides of a sum or of a product. */
@@ -906,6 +914,23 @@ static inline int recomp_ps_tiny(__m128 r)
     if (__builtin_expect(recomp_ps_tiny(_r_), 0)) _r_ = recomp_ps_underflow(_r_, _a_, _b_, #op[0]); \
     _mm_storeu_ps((d).l, _r_); \
 } while (0)
+#else
+void recomp_ps_underflow_c(recomp_xmm_t *r, const recomp_xmm_t *a, const recomp_xmm_t *b, char op) __attribute__((noinline, cold));
+
+static inline void recomp_ps_binop_ftz(recomp_xmm_t *d, recomp_xmm_t b, char op)
+{
+    recomp_xmm_t a = *d, r;
+    int i, tiny = 0;
+    for (i = 0; i < 4; i++)
+        r.l[i] = op == '+' ? a.l[i] + b.l[i] : op == '*' ? a.l[i] * b.l[i]
+               : op == '-' ? a.l[i] - b.l[i] : a.l[i] / b.l[i];
+    /* 0 < |r| <= 2^-126, on integers */
+    for (i = 0; i < 4; i++) tiny |= r.u[i] + r.u[i] - 1u < 0x01000000u;
+    if (__builtin_expect(tiny, 0)) recomp_ps_underflow_c(&r, &a, &b, op);
+    *d = r;
+}
+#define XMM_BINOP_FTZ(d, s, op) recomp_ps_binop_ftz(&(d), (s), #op[0])
+#endif
 #else
 /* No SSE (ARM): the same rule, one lane at a time. Of two NaNs, the first operand's, quieted, as the
  * Xbox CPU returns; an invalid operation gives its default NaN (0xFFC00000). */

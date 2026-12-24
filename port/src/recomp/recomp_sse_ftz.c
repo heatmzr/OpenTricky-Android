@@ -28,6 +28,7 @@ static float ss_underflow(float r, float a, float b, char op)
 }
 
 #if defined(__SSE2__)
+#if RECOMP_FTZ_SSE2
 __m128 recomp_ps_underflow(__m128 r, __m128 a, __m128 b, char op)
 {
     recomp_xmm_t vr, va, vb;
@@ -38,6 +39,15 @@ __m128 recomp_ps_underflow(__m128 r, __m128 a, __m128 b, char op)
             vr.l[i] = ss_underflow(vr.l[i], va.l[i], vb.l[i], op);
     return _mm_loadu_ps(vr.l);
 }
+#else
+void recomp_ps_underflow_c(recomp_xmm_t *r, const recomp_xmm_t *a, const recomp_xmm_t *b, char op)
+{
+    int i;
+    for (i = 0; i < 4; i++)
+        if (r->u[i] + r->u[i] - 1u < 0x01000000u)
+            r->l[i] = ss_underflow(r->l[i], a->l[i], b->l[i], op);
+}
+#endif
 #else
 float recomp_ss_underflow(float r, float a, float b, char op) { return ss_underflow(r, a, b, op); }
 #endif
