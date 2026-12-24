@@ -245,14 +245,57 @@ static int16_t s_shove_x, s_shove_y;
  * a chord that gained a button after the last read, the flick of an Uber):
  * kept from the first read after the lift for QUICK_MS, so it still reaches
  * the game, a chord's buttons all at once. Dropped if nobody reads it within
- * QUICK_DROP_MS. Presses the game did read end at the lift, as before. */
+ * QUICK_DROP_MS. Presses the game did read end at the lift, as before.
+ * Two of them whose fingers were down together are one press; one that began
+ * after the other's lift waits its turn, so L1 then R1 is never both. */
 #define QUICK_MS 50
 #define QUICK_DROP_MS 500
-static uint32_t s_quick_lift;            /* when it was stored */
-static uint16_t s_quick_buttons;
-static uint8_t  s_quick_lt, s_quick_rt;
-static uint32_t s_quick_first;           /* the first read that had it, 0 none yet */
-static int      s_quick_layout;          /* the screen it was for: dropped on another */
+#define QUICK_MAX 4
+typedef struct {
+    uint32_t lift;                       /* when it was stored, or its turn came */
+    uint32_t up;                         /* the last lift of its fingers */
+    uint32_t first;                      /* the first read that had it, 0 none yet */
+    uint16_t buttons;
+    uint8_t  lt, rt;
+    int      layout;                     /* the screen it was for: dropped on another */
+} Quick;
+static Quick s_quick[QUICK_MAX];         /* oldest first */
+static int   s_quick_n;
+static void quick_pop(void)
+{
+    memmove(&s_quick[0], &s_quick[1], sizeof s_quick[0] * (QUICK_MAX - 1));
+    s_quick_n--;
+}
+static void quick_add(const OtTouchPad *q, uint32_t down, uint32_t now, int layout)
+{
+    Quick *k = s_quick_n ? &s_quick[s_quick_n - 1] : NULL;
+    if (!k || k->layout != layout || ((int32_t)(down - k->up) >= 0 && s_quick_n < QUICK_MAX)) {
+        if (s_quick_n == QUICK_MAX) quick_pop();
+        k = &s_quick[s_quick_n++];
+        memset(k, 0, sizeof *k);
+        k->layout = layout;
+    }
+    k->buttons |= q->buttons;
+    if (q->lt > k->lt) k->lt = q->lt;
+    if (q->rt > k->rt) k->rt = q->rt;
+    k->first = 0;
+    k->lift = k->up = now;
+}
+/* The press whose turn it is at this read, or NULL. */
+static const Quick *quick_now(uint32_t t, int layout)
+{
+    while (s_quick_n) {
+        Quick *k = &s_quick[0];
+        int read = k->first != 0;
+        if (k->layout == layout && (read ? t - k->first < QUICK_MS : t - k->lift <= QUICK_DROP_MS)) {
+            if (!read) k->first = t ? t : 1;
+            return k;
+        }
+        quick_pop();
+        if (read && s_quick_n) s_quick[0].lift = t;     /* it waited for this one: its time starts now */
+    }
+    return NULL;
+}
 static char    s_file[1100];
 static char    s_msg[64];
 static int     s_tilt_on, s_tilt_have, s_tilt_recenter = 1;
@@ -764,14 +807,7 @@ static int finger_up(Finger *f)
         finger_pad(f, &q);
         keep = !f->seen || (f->kind == F_CHORD && ((q.buttons & ~f->rd_buttons) || (q.lt && !f->rd_lt) ||
                                                    (q.rt && !f->rd_rt)));
-        if (keep && (q.buttons || q.lt || q.rt)) {
-            s_quick_buttons |= q.buttons;
-            if (q.lt > s_quick_lt) s_quick_lt = q.lt;
-            if (q.rt > s_quick_rt) s_quick_rt = q.rt;
-            s_quick_first = 0;
-            s_quick_layout = s_layout;
-            s_quick_lift = now_ms();
-        }
+        if (keep && (q.buttons || q.lt || q.rt)) quick_add(&q, f->t0, now_ms(), s_layout);
     }
     if (f->kind == F_EDBTN) {
         float ex, ey, ew, eh;
@@ -825,7 +861,7 @@ void ot_touch_finger(int down, int up, long long id, float nx, float ny)
     LOCK();
     if (id == -1) {                         /* everything up (the app left the screen) */
         memset(s_f, 0, sizeof s_f);
-        s_quick_buttons = s_quick_lt = s_quick_rt = 0;
+        s_quick_n = 0;
         UNLOCK();
         return;
     }
@@ -860,7 +896,7 @@ void ot_touch_set_hidden(int hidden)
 {
     LOCK();
     if (hidden && !s_hidden) s_reveal = 0;
-    if (hidden) s_quick_buttons = s_quick_lt = s_quick_rt = 0;
+    if (hidden) s_quick_n = 0;
     s_hidden = hidden;
     UNLOCK();
 }
@@ -921,7 +957,7 @@ void ot_touch_video_frame(void)
     LOCK();
     if (!VIDEO_ON(now_ms())) {              /* fingers down before it start over */
         memset(s_f, 0, sizeof s_f);
-        s_quick_buttons = s_quick_lt = s_quick_rt = 0;
+        s_quick_n = 0;
     }
     s_video_last = now_ms();
     if (!s_video_last) s_video_last = 1;
@@ -941,7 +977,7 @@ int ot_touch_active(void)
 void ot_touch_pad_used(void)
 {
     LOCK();
-    if (s_reveal && !s_editing) { s_reveal = 0; memset(s_f, 0, sizeof s_f); s_quick_buttons = s_quick_lt = s_quick_rt = 0; }
+    if (s_reveal && !s_editing) { s_reveal = 0; memset(s_f, 0, sizeof s_f); s_quick_n = 0; }
     UNLOCK();
 }
 
@@ -1090,15 +1126,12 @@ int ot_touch_get_pad(OtTouchPad *p)
                 break;
             }
         }
-        if (s_quick_buttons || s_quick_lt || s_quick_rt) {     /* a quick press the game has not read */
-            if (!s_quick_first && t - s_quick_lift > QUICK_DROP_MS) s_quick_first = 1;   /* nobody read it: drop */
-            if (!s_quick_first) s_quick_first = t ? t : 1;
-            if (t - s_quick_first >= QUICK_MS || s_quick_layout != s_layout)
-                s_quick_buttons = s_quick_lt = s_quick_rt = 0;
-            else {
-                p->buttons |= s_quick_buttons;
-                if (s_quick_lt > p->lt) p->lt = s_quick_lt;
-                if (s_quick_rt > p->rt) p->rt = s_quick_rt;
+        {
+            const Quick *k = quick_now(t, s_layout);           /* a quick press the game has not read */
+            if (k) {
+                p->buttons |= k->buttons;
+                if (k->lt > p->lt) p->lt = k->lt;
+                if (k->rt > p->rt) p->rt = k->rt;
             }
         }
     }

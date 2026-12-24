@@ -115,6 +115,35 @@ int main(void)
         down(2, lx, ly); up(2);
         ot_touch_finger(0, 0, -1, 0, 0);
         p = pad(); CHECK(p.buttons == 0, "app left: stored press gone, got %04x", p.buttons);
+        /* two quick grabs, one after the other: each on its own, in order */
+        {
+            float rx, ry, rr;
+            where(TC_R1, &rx, &ry, &rr);
+            ot_touch_test_now = 3000; down(2, lx, ly);
+            ot_touch_test_now = 3005; up(2);
+            ot_touch_test_now = 3010; down(3, rx, ry);
+            ot_touch_test_now = 3015; up(3);
+            p = pad(); CHECK(p.buttons == 0x0100, "L1 then R1 unread: L1 first, got %04x", p.buttons);
+            ot_touch_test_now = 3050;
+            p = pad(); CHECK(p.buttons == 0x0100, "L1 then R1: still L1, got %04x", p.buttons);
+            ot_touch_test_now = 3070;
+            p = pad(); CHECK(p.buttons == 0x0200, "L1 then R1: then R1, got %04x", p.buttons);
+            ot_touch_test_now = 3125;
+            p = pad(); CHECK(p.buttons == 0, "L1 then R1 over, got %04x", p.buttons);
+            /* L1 read and past its time, no read since, then R1: R1 only */
+            down(2, lx, ly); up(2);
+            p = pad(); CHECK(p.buttons == 0x0100, "L1 read, got %04x", p.buttons);
+            ot_touch_test_now = 3300; down(3, rx, ry);
+            ot_touch_test_now = 3305; up(3);
+            p = pad(); CHECK(p.buttons == 0x0200, "L1 long over, then R1: R1 only, got %04x", p.buttons);
+            ot_touch_test_now = 3400; (void)pad();
+            /* fingers down together: one press, both at once */
+            down(2, lx, ly); ot_touch_test_now = 3403; down(3, rx, ry);
+            ot_touch_test_now = 3406; up(2); up(3);
+            p = pad(); CHECK(p.buttons == 0x0300, "L1 and R1 together: both, got %04x", p.buttons);
+            ot_touch_test_now = 3500;
+            p = pad(); CHECK(p.buttons == 0, "both over, got %04x", p.buttons);
+        }
     }
     /* the d-pad read, then rolling to another direction as it lifts: no extra direction */
     {
