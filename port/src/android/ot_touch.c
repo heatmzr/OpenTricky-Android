@@ -958,7 +958,14 @@ int ot_touch_get_pad(OtTouchPad *p)
         UNLOCK();
         return on;
     }
-    if (!visible_locked()) { UNLOCK(); return 0; }
+    if (!visible_locked()) {
+        /* hidden (a controller plays): the phone's Back still pauses or backs
+         * out; only that, and it does not bring the controls back */
+        if (t < s_start_until)  p->buttons |= XINPUT_GAMEPAD_START;
+        if (t < s_circle_until) p->buttons |= XINPUT_GAMEPAD_B;
+        UNLOCK();
+        return p->buttons != 0;
+    }
     if (!s_editing) {
         for (i = 0; i < MAXF; i++) {
             Finger *f = &s_f[i];

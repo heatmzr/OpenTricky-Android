@@ -177,6 +177,20 @@ int main(void)
     CHECK(ot_touch_active(), "touch brings them back");
     ot_touch_pad_used();
     CHECK(!ot_touch_active(), "the controller used: hidden again");
+    /* the phone's Back with a controller: still Circle in a menu, Start in a
+     * race, the controls stay hidden, and nothing else comes from touch */
+    ot_touch_back();
+    { OtTouchPad q; CHECK(ot_touch_get_pad(&q) && q.buttons == 0x2000 && !q.lx && !q.lt,
+                          "hidden: back = circle in menus, got %04x", q.buttons); }
+    CHECK(!ot_touch_active(), "hidden: back keeps the controls hidden");
+    ot_touch_test_now += 200;
+    { OtTouchPad q; CHECK(!ot_touch_get_pad(&q), "hidden: back over"); }
+    ot_touch_set_context(1, 0);
+    ot_touch_back();
+    { OtTouchPad q; CHECK(ot_touch_get_pad(&q) && q.buttons == 0x0010, "hidden: back = start in a race, got %04x", q.buttons); }
+    CHECK(!ot_touch_active(), "hidden: pause keeps the controls hidden");
+    ot_touch_test_now += 200;
+    ot_touch_set_context(0, 0);
     ot_touch_set_hidden(0);
 
     /* the editor: enter, move Cross, done */
