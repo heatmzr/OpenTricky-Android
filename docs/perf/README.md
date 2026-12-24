@@ -53,7 +53,7 @@ So the SSX way is: fog ramp to hide the edge, clumped trees, coarse far terrain.
 3. **One item per tree** (course data: trunk + leaves merged into one model object, or 10-tree clumps, which
    a custom track pack can build). Halves the item count per tree, so more trees fit under the 1,700 pool.
 
-After the freeze (shared code): raise the item and node pools (port hook on Grid_AllocBuffers 0x104A50),
+Later (shared code): raise the item and node pools (port hook on Grid_AllocBuffers 0x104A50),
 the 10,000-patch slot table, and the pushbuffer.
 
 ## 5. Options built

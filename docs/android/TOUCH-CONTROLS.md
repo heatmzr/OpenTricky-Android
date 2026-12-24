@@ -235,4 +235,4 @@ No shared game code changed: the phone hooks in at link time (`-Wl,--wrap`). `ot
 
 ## 8. Tested and not tested
 
-See the status list in [BUILDING.md](BUILDING.md#status).
+See [Status in BUILDING.md](BUILDING.md#status).

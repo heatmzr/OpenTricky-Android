@@ -2,10 +2,9 @@
 <!-- Copyright (c) 2026 heatmzr -->
 # Netplay: in-room multiplayer (plan)
 
-Goal: family members on different devices race each other in the same room.
-The devices are the Quest 3, the Galaxy S26, the Tab S6, the Chromecast TV and
-the Windows PC. Status: first version, **off by default** (`XBOX_NET` unset).
-It is not in the Christmas builds' feature list.
+Goal: people on different devices race each other in the same room: Quest,
+Android phones and tablets, Android TV and Windows.
+Status: first version, **off by default** (`XBOX_NET` unset).
 
 ## Chosen approach: hybrid "driven ghost"
 
@@ -52,7 +51,7 @@ the same inputs. The evidence says it won't:
 A cross-build determinism test isn't needed to choose: the chosen design
 works whether or not the copies are deterministic.
 
-### Christmas fallback: the game's own split screen
+### Without netplay: the game's own split screen
 
 The game's 2-player split screen needs nothing from netplay. It needs two
 pads on one device (PC or TV). On the TV that means two Bluetooth pads, since
@@ -144,7 +143,7 @@ Later this becomes a menu item: Multiplayer, then Host or Join.
   mismatch is logged and ignored.
 - Shared code touched (additive, inert when off): `port/CMakeLists.txt`,
   `port/posix.cmake`, `port/src/main.c` (init), `port/src/recomp_manual.c`
-  (lookup). Nothing more is touched in shared code after Dec 23.
+  (lookup).
 
 ## Test
 

@@ -66,7 +66,7 @@ The virtual D-pad (right stick → `ANALOG_PAD` only while airborne or on a rail
 
 **Optional motion layer (later, off by default):** from Blur, what worked. Controller roll steers, blended with the stick (adjustable). A grip held plus the hand's position picks the grab: hand forward = nose, back = tail, down = indy/melon. **No drawn shapes** for Ubers: keep the game's grab + B.
 
-**Family mode:** chase view, motion off, "assist" thresholds (longer air window, bigger deadzone, auto-recentre), and the tutorial below.
+**Easy mode:** chase view, motion off, "assist" thresholds (longer air window, bigger deadzone, auto-recentre), and the tutorial below.
 
 ## 5. Learning the game's UI, for a tutorial
 

@@ -132,7 +132,7 @@ Below that, on the big picture, only the far edges step (x < 90 or x > 550,
 ; on Character Select the side zones are wider and slant with the stage's perspective (the middle runs from x 205–435 at the top to 160–480 at the feet), so a tap
 on the rider standing left or right of the centre steps to that rider) and
 the rest chooses: a tap on the picture
-must never step (user report on the S26). For a
+must never step. For a
 vertical list, each row runs from 6 px above its text to the next row's
 (30 px for the last), and a tap on the current row chooses it.
 

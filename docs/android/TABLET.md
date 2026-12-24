@@ -141,7 +141,7 @@ What to look for:
 
 ## 8. Results on the real Tab S6 (2026-12-19)
 
-A borrowed SM-T860 runs Android 12 at density 360 (711 dp wide, not the 800 dp of the default density). It has 5.3 GB of RAM reported. The APK and a disc image made from our own copy of the game were installed. Results:
+The SM-T860 used runs Android 12 at density 360 (711 dp wide, not the 800 dp of the default density). It has 5.3 GB of RAM reported. The APK and a disc image made from our own copy of the game were installed. Results:
 
 - **Detection:** the log said `smallest width 711 dp: tablet` and `[tablet] form factor tablet`, and the tablet's settings.ini and env.txt were written on the first run.
 - **Picture:** 1920x1200 with anisotropic filtering (8x).

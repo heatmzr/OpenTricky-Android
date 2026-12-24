@@ -100,7 +100,7 @@ What to try first, and what the log should say (`OT_XR_LOG=1`):
 3. A race: around you, not on a screen. `[VRSTEREO] world up = ...` and `rider bones span ... m` (should be about 1.2-1.8 m). If the world looks tiny or huge, set `OT_XR_WORLD_SCALE`.
 4. Pause: the screen comes back, flat or 3D.
 5. Both sticks held 1 s: screen → screen3d → chase → pov.
-6. Comfort: if the chase camera's turns feel bad, try screen3d (the family mode).
+6. Comfort: if the chase camera's turns feel bad, try screen3d.
 
 ## Stage 2 plan: true stereo first person (spec §4, phases 1-2)
 
