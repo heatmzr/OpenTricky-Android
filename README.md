@@ -15,10 +15,10 @@
 
 ## Get it
 
-- **Download:** the phone and tablet APK is on [Releases](https://github.com/heatmzr/OpenTricky-Android/releases)
-  (Android TV and Meta Quest APKs will follow). Each release lists its checksum and the commit it was
-  built from. Then follow [docs/android/INSTALL.md](docs/android/INSTALL.md) to put
-  your game files on the device.
+- **Download:** the APKs are on [Releases](https://github.com/heatmzr/OpenTricky-Android/releases). Each release
+  lists their checksums and the commit they were built from. Then follow the guide for your device:
+  [phone or tablet](docs/android/INSTALL.md), [Meta Quest](docs/quest/INSTALL.md) or
+  [Android TV / Chromecast](docs/android-tv/INSTALL.md).
 - **Or build it yourself** from the source here (guides below).
 
 Please don't share your own builds: point people to the Releases page instead.
