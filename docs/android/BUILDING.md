@@ -67,7 +67,7 @@ The file's name must end in `.iso`: rename a `.xiso` file first. Don't push the 
 
 A `game` folder with the whole extracted disc works too (see *Less space* below). When there is both a `game` folder and an `.iso`, the folder is used, even if it is incomplete: delete a `game` folder that doesn't hold the whole game.
 
-**Less space:** the disc image is 3,012 MB; the extracted folder is 2,872 MB. Without the DVD extras' videos (they play about a second, then return to the menu) it is about 1.6 GB. Make that folder from your own disc on the PC, then push it as `game`:
+**Less space:** the disc image is 3,012 MB; the extracted folder is 2,872 MB. Without the DVD extras' videos (they play about a second, then return to the menu) it is about 1.5 GB. Make that folder from your own disc on the PC, then push it as `game`:
 
 ```powershell
 python port/android/tv/trim_game.py "SSX Tricky (USA).iso" build/android-game-small --keep-intro --no-pack

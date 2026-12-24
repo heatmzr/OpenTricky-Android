@@ -1,6 +1,6 @@
 # Quest 3 VR: what is built, what is approximated, what comes next
 
-Status against [OpenTricky_Quest3_VR_Design_Spec.md](OpenTricky_Quest3_VR_Design_Spec.md). Evidence for every game fact is in [AUDIT.md](AUDIT.md). Lessons from other ports are in [prior-art.md](prior-art.md).
+Status against [OpenTricky_Quest3_VR_Design_Spec.md](OpenTricky_Quest3_VR_Design_Spec.md).
 
 ## On a Quest 3 (2026-12-16, first device runs)
 

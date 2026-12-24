@@ -49,7 +49,7 @@ controller (such as a DualSense) over Bluetooth to play with a pad instead. See
 
 ## Less space (optional)
 
-The disc image takes about 3 GB. A trimmed game folder takes about 1.6 GB: the DVD extras' videos are cut to
+The disc image takes about 3 GB. A trimmed game folder takes about 1.5 GB: the DVD extras' videos are cut to
 a second each, and the Trick Book shows one picture per rider. Everything else stays as it is. You make it on a computer with
 [Python 3](https://www.python.org/downloads/) and adb:
 
