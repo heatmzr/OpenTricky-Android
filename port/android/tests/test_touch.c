@@ -567,6 +567,45 @@ int main(void)
     ot_touch_test_on_item = 0;
     }
 
+    /* slow frames (an emulator at 3-4 fps reads every 250-330 ms): a press
+     * the port makes for a set time (Back, a tap on a video) still reaches a
+     * read, once; at 60 fps it lasts as before; nobody reading: dropped */
+    {
+        int i, n;
+        ot_touch_test_now += 2000;
+        ot_touch_set_hidden(0);
+        ot_touch_set_context(0, 0);
+        p = pad(); CHECK(p.buttons == 0, "slow frames: nothing held, got %04x", p.buttons);
+        ot_touch_back();                        /* Back in a menu: Circle */
+        ot_touch_test_now += 300;               /* the next read comes 300 ms later */
+        p = pad(); CHECK(p.buttons & 0x2000, "slow frames: back reaches the next read, got %04x", p.buttons);
+        ot_touch_test_now += 300;
+        p = pad(); CHECK(!(p.buttons & 0x2000), "slow frames: back once, got %04x", p.buttons);
+        ot_touch_set_context(1, 0);             /* Back in a race: Start */
+        ot_touch_back();
+        ot_touch_test_now += 250;
+        p = pad(); CHECK(p.buttons & 0x0010, "slow frames: back = start reaches the next read, got %04x", p.buttons);
+        ot_touch_test_now += 250;
+        p = pad(); CHECK(!(p.buttons & 0x0010), "slow frames: start once, got %04x", p.buttons);
+        ot_touch_set_context(0, 0);
+        ot_touch_video_frame();                 /* a video: a quick tap skips it */
+        down(40, 2000, 900); up(40);
+        ot_touch_test_now += 200;
+        ot_touch_video_frame();
+        { OtTouchPad q; CHECK(ot_touch_get_pad(&q) && q.buttons == 0x0010, "slow frames: a tap on a video reaches the next read, got %04x", q.buttons); }
+        ot_touch_test_now += 1000;              /* the video ended */
+        ot_touch_back();                        /* nobody reads for 1.5 s: no late Circle */
+        ot_touch_test_now += 1500;
+        p = pad(); CHECK(!(p.buttons & 0x2000), "slow frames: an unread back is dropped, got %04x", p.buttons);
+        ot_touch_back();                        /* 60 fps: about 120 ms, as before */
+        for (i = n = 0; i < 20; i++) {
+            p = pad();
+            if (p.buttons & 0x2000) n++;
+            ot_touch_test_now += 16;
+        }
+        CHECK(n >= 7 && n <= 8, "60 fps: back held 7-8 reads, got %d", n);
+    }
+
     printf("%s: %d failure(s)\n", fails ? "FAILED" : "ok", fails);
     return fails != 0;
 }

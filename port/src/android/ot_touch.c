@@ -213,7 +213,33 @@ static int     s_easy;                   /* easy mode (OT_TOUCH_EASY, the editor
 static unsigned s_easy_n;                /* easy mode: the next grab in k_easy_grab */
 #define EASY_SCALE 1.15f
 static float   s_sbx, s_sby;    /* the floating stick's base while held */
-static uint32_t s_l3_until, s_l3_cross, s_start_until, s_circle_until, s_shove_until;
+static uint32_t s_l3_cross;
+/* Presses the port makes itself for a set time (Back: Start or Circle; a tap
+ * on a video: Start; the stick's click: L3; a quick swipe: the shove). Timed
+ * from the first read that has them, not from the touch, so a slow frame
+ * (an emulator at 3 fps reads every 300 ms) can't let one start and end
+ * between two reads; at 60 fps that is one frame later at most, the same
+ * length. Dropped if nobody reads it within PULSE_DROP_MS. */
+typedef struct { uint32_t armed, first, len; } Pulse;
+#define PULSE_DROP_MS 1000u
+static Pulse s_l3_p, s_start_p, s_circle_p, s_shove_p;
+static void pulse_arm(Pulse *p, uint32_t now, uint32_t len)
+{
+    p->armed = now ? now : 1;
+    p->first = 0;
+    p->len = len;
+}
+static int pulse_on(Pulse *p, uint32_t t)
+{
+    if (!p->armed) return 0;
+    if (!p->first) {
+        if (t - p->armed > PULSE_DROP_MS) { p->armed = 0; return 0; }   /* nobody read it */
+        p->first = t ? t : 1;
+    }
+    if (t - p->first < p->len) return 1;
+    p->armed = 0;
+    return 0;
+}
 static int16_t s_shove_x, s_shove_y;
 /* A press the game never read (a finger down and up between two reads, or
  * a chord that gained a button after the last read, the flick of an Uber):
@@ -674,7 +700,7 @@ static int finger_move(Finger *f, float x, float y)
             f->fired = 1;
             s_shove_x = (int16_t)(32767.0f * ddx / l);
             s_shove_y = (int16_t)(-32767.0f * ddy / l);
-            s_shove_until = now_ms() + 200;
+            pulse_arm(&s_shove_p, now_ms(), 200);
             hap = OT_HAPTIC_TICK;
         }
         break;
@@ -753,7 +779,7 @@ static int finger_up(Finger *f)
         if (f->x >= ex && f->x <= ex + ew && f->y >= ey && f->y <= ey + eh) hap = ed_press(f->ctl);
     } else if (f->kind == F_CTL && f->ctl == TC_CROSS) {
         if (f->cancel) {                    /* L3 while still crouched, then let go */
-            s_l3_until = now_ms() + 150;
+            pulse_arm(&s_l3_p, now_ms(), 150);
             s_l3_cross = 1;
             hap = OT_HAPTIC_HEAVY;
         } else if (now_ms() - f->t0 > 120) hap = OT_HAPTIC_CLICK;
@@ -805,7 +831,7 @@ void ot_touch_finger(int down, int up, long long id, float nx, float ny)
     }
     if (VIDEO_ON(now_ms()) && s_mode != 0 && !s_editing) {
         /* a video: no controls on screen; a tap skips it (Start) */
-        if (down) s_start_until = now_ms() + 150;
+        if (down) pulse_arm(&s_start_p, now_ms(), 150);
         UNLOCK();
         return;
     }
@@ -825,8 +851,8 @@ void ot_touch_back(void)
 {
     LOCK();
     if (s_editing) { s_editing = 0; s_sel = -1; layout_save(); say("layout saved"); }
-    else if (s_layout == TL_RACE) s_start_until = now_ms() + 120;     /* pause */
-    else s_circle_until = now_ms() + 120;                            /* back out of a menu */
+    else if (s_layout == TL_RACE) pulse_arm(&s_start_p, now_ms(), 120);   /* pause */
+    else pulse_arm(&s_circle_p, now_ms(), 120);                          /* back out of a menu */
     UNLOCK();
 }
 
@@ -1017,7 +1043,7 @@ int ot_touch_get_pad(OtTouchPad *p)
     memset(p, 0, sizeof *p);
     LOCK();
     if (VIDEO_ON(t) && s_mode != 0) {
-        int on = t < s_start_until;
+        int on = pulse_on(&s_start_p, t);
         if (on) p->buttons = XINPUT_GAMEPAD_START;
         UNLOCK();
         return on;
@@ -1025,8 +1051,8 @@ int ot_touch_get_pad(OtTouchPad *p)
     if (!visible_locked()) {
         /* hidden (a controller plays): the phone's Back still pauses or backs
          * out; only that, and it does not bring the controls back */
-        if (t < s_start_until)  p->buttons |= XINPUT_GAMEPAD_START;
-        if (t < s_circle_until) p->buttons |= XINPUT_GAMEPAD_B;
+        if (pulse_on(&s_start_p, t))  p->buttons |= XINPUT_GAMEPAD_START;
+        if (pulse_on(&s_circle_p, t)) p->buttons |= XINPUT_GAMEPAD_B;
         UNLOCK();
         return p->buttons != 0;
     }
@@ -1093,13 +1119,13 @@ int ot_touch_get_pad(OtTouchPad *p)
         }
         if (!steer) p->lx = (int16_t)(32767.0f * s_tilt_val);
     }
-    if (t < s_l3_until) {
+    if (pulse_on(&s_l3_p, t)) {
         p->buttons |= XINPUT_GAMEPAD_LEFT_THUMB;
         if (s_l3_cross) p->buttons |= XINPUT_GAMEPAD_A;
     } else s_l3_cross = 0;
-    if (t < s_start_until)  p->buttons |= XINPUT_GAMEPAD_START;
-    if (t < s_circle_until) p->buttons |= XINPUT_GAMEPAD_B;
-    if (t < s_shove_until)  { p->rx = s_shove_x; p->ry = s_shove_y; }
+    if (pulse_on(&s_start_p, t))  p->buttons |= XINPUT_GAMEPAD_START;
+    if (pulse_on(&s_circle_p, t)) p->buttons |= XINPUT_GAMEPAD_B;
+    if (pulse_on(&s_shove_p, t))  { p->rx = s_shove_x; p->ry = s_shove_y; }
     UNLOCK();
     return 1;
 }
