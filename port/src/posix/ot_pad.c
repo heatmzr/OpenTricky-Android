@@ -151,6 +151,20 @@ static SHORT axis(SDL_GameController *c, SDL_GameControllerAxis a, int flip)
     return (SHORT)v;
 }
 
+#ifdef OT_XR
+/* Player 1's rumble goes to the controller in use, the Touch controllers or
+ * the pad; the other one is stopped when that changes. Called locked. */
+static XINPUT_VIBRATION s_rumble1;
+static void rumble_player1(int changed)
+{
+    int pad = s_src.src == OT_SRC_PAD && s_pad[0];
+    WORD l = s_rumble1.wLeftMotorSpeed, r = s_rumble1.wRightMotorSpeed;
+    ot_xr_rumble(pad ? 0 : l, pad ? 0 : r);
+    if (pad) SDL_GameControllerRumble(s_pad[0], l, r, 10000);
+    else if (changed && s_pad[0]) SDL_GameControllerRumble(s_pad[0], 0, 0, 0);
+}
+#endif
+
 DWORD XInputGetState(DWORD idx, XINPUT_STATE *st)
 {
     static const struct { SDL_GameControllerButton b; WORD bit; } map[] = {
@@ -234,6 +248,7 @@ DWORD XInputGetState(DWORD idx, XINPUT_STATE *st)
                 static unsigned seen;
                 if (s_src.switches != seen) {
                     seen = s_src.switches;
+                    rumble_player1(1);          /* the rumble moves along */
                     fprintf(stderr, "[PAD] player 1: %s\n", src == OT_SRC_PAD
                             ? "Bluetooth pad (both sticks held 1 s = next view mode)" : "Touch controllers");
                 }
@@ -305,7 +320,13 @@ DWORD XInputSetState(DWORD idx, XINPUT_VIBRATION *v)
     DWORD r = ERROR_DEVICE_NOT_CONNECTED;
     if (idx >= 4 || !v || !s_lock) return r;
 #ifdef OT_XR
-    if (idx == 0) { ot_xr_rumble(v->wLeftMotorSpeed, v->wRightMotorSpeed); r = ERROR_SUCCESS; }
+    if (idx == 0) {
+        SDL_LockMutex(s_lock);
+        s_rumble1 = *v;
+        rumble_player1(0);
+        SDL_UnlockMutex(s_lock);
+        return ERROR_SUCCESS;
+    }
 #endif
     SDL_LockMutex(s_lock);
     if (s_pad[idx]) {

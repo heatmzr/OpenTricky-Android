@@ -23,6 +23,7 @@ static Uint32 t_ms = 1000;
 static int    bt_on;
 static Uint32 bt_buttons;               /* 1 << SDL_GameControllerButton */
 static Sint16 bt_axis[SDL_CONTROLLER_AXIS_MAX];
+static int    bt_l, bt_r, xr_l, xr_r;  /* what each one was last told to rumble */
 static int    obj;                      /* what the opaque pointers point at */
 
 Uint32 SDL_GetTicks(void) { return t_ms; }
@@ -43,7 +44,7 @@ void SDL_GameControllerClose(SDL_GameController *c) { (void)c; }
 SDL_bool SDL_GameControllerGetAttached(SDL_GameController *c) { (void)c; return bt_on ? SDL_TRUE : SDL_FALSE; }
 Uint8 SDL_GameControllerGetButton(SDL_GameController *c, SDL_GameControllerButton b) { (void)c; return (bt_buttons >> b) & 1; }
 Sint16 SDL_GameControllerGetAxis(SDL_GameController *c, SDL_GameControllerAxis a) { (void)c; return bt_axis[a]; }
-int SDL_GameControllerRumble(SDL_GameController *c, Uint16 l, Uint16 r, Uint32 ms) { (void)c; (void)l; (void)r; (void)ms; return 0; }
+int SDL_GameControllerRumble(SDL_GameController *c, Uint16 l, Uint16 r, Uint32 ms) { (void)c; (void)ms; bt_l = l; bt_r = r; return 0; }
 const Uint8 *SDL_GetKeyboardState(int *n) { static Uint8 k[SDL_NUM_SCANCODES]; *n = SDL_NUM_SCANCODES; return k; }
 
 /* ── the made-up Touch controllers ── */
@@ -54,7 +55,7 @@ static uint32_t s_pause_t0;
 
 int  ot_xr_mode(void) { return 0; }
 void ot_xr_set_mode(int m) { (void)m; }
-void ot_xr_rumble(uint16_t l, uint16_t r) { (void)l; (void)r; }
+void ot_xr_rumble(uint16_t l, uint16_t r) { xr_l = l; xr_r = r; }
 /* as in ot_xr.c: Start alone for 4+ reads and 100+ ms, marked as a pause */
 int ot_xr_get_pad(OtXrPad *pad)
 {
@@ -168,6 +169,26 @@ int main(void)
     frames(2);
     CHECK(s_src.src == OT_SRC_TOUCH && g.wButtons == XINPUT_GAMEPAD_A, "Touch A after the pause: Touch");
     idle();
+
+    /* rumble: only the controller in use, and it moves along on a change */
+    {
+        XINPUT_VIBRATION v = { 30000, 20000 }, off = { 0, 0 };
+        CHECK(XInputSetState(0, &v) == ERROR_SUCCESS && xr_l == 30000 && xr_r == 20000 && !bt_l && !bt_r, "rumble: Touch only");
+        bt_buttons = 1u << SDL_CONTROLLER_BUTTON_A;
+        frames(2);
+        CHECK(s_src.src == OT_SRC_PAD && bt_l == 30000 && bt_r == 20000 && !xr_l && !xr_r, "rumble moves to the pad");
+        idle();
+        v.wLeftMotorSpeed = 10000;
+        XInputSetState(0, &v);
+        CHECK(bt_l == 10000 && !xr_l && !xr_r, "rumble: the pad only");
+        s_pad_touch.buttons = XINPUT_GAMEPAD_A;
+        frames(2);
+        CHECK(xr_l == 10000 && !bt_l && !bt_r, "rumble moves back to Touch");
+        XInputSetState(0, &off);
+        CHECK(!xr_l && !xr_r && !bt_l && !bt_r, "rumble off");
+        idle();
+        CHECK(XInputSetState(1, &v) == ERROR_DEVICE_NOT_CONNECTED, "no second pad: no rumble");
+    }
 
     /* no pad at all, the Touch controllers awake or asleep */
     bt_on = 0;
