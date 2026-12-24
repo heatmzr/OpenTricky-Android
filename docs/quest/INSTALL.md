@@ -37,9 +37,12 @@ An extracted disc also works: put its files in a folder called `game` (with `def
 Start the app from **Unknown sources**. The first start unpacks a few files and takes a little longer.
 
 - **Controllers:** Touch controllers, or a Bluetooth pad paired with the headset.
-- **Views:** hold **Menu** (left controller) for the view picker, or hold **both sticks** in for one
-  second to go to the next view. The game starts in **chase** view (behind the rider, in 3D). The
-  big **3D screen** in front of you is the calmest view if you are new to VR.
+- **Views:** the game starts on a **flat screen** in front of you. To change the view, hold **Menu**
+  (left controller), push a stick, then let go of **Menu**: up for the flat screen, right for the
+  **3D screen**, down for **chase** (behind the rider, in 3D). Or hold **both sticks** in for one
+  second to go to the next view.
+- **Menus:** press **A** to skip the fly-over before a race. To leave the pause menu, choose
+  **Continue**: **B** does not close it.
 - **Recentre:** hold the Meta button on the right controller.
 - **First person (POV)** is in progress and may not feel right yet. If you feel any discomfort, take
   the headset off, and use chase or the screen view.
