@@ -42,7 +42,11 @@ Sources and confidence are in the research notes. Confirmed or seen in excerpts:
 | Fix (this build): `XBOX_CTL_STICK_TRICKS` (on by default on Android) | Spin/flip from the stick or D-pad. Prewind from the stick, as config 2. Not yet tested on device. |
 | `OT_PAD_TRACE=1` | Logs what the controllers send (`[PAD]`) and what the game reads after the bindings (`[PAD-GAME]`). Use it on any "button does nothing" report. |
 
-Still missing: late spins/flips and rail spins (D-pad only). Shove versus right-stick tricks share the right stick.
+In the air a firm stick push also presses the D-pad (`OT_VR_STICK_DPAD=0` turns it off), so a spin or flip started in the air keeps
+going. Crouched, a mostly sideways push winds only a spin and a mostly up or down one only a flip (`OT_VR_WIND_GUARD=0`: as before).
+Neither is tested on a headset in this version.
+
+Still missing: rail spins (D-pad only). Shove versus right-stick tricks share the right stick.
 
 ## 4. Adaptive design
 

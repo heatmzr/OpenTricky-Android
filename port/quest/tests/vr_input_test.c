@@ -7,10 +7,15 @@
  *   ./vr_input_test
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include "ot_vr_input.h"
 
+#define PAD_DUP    0x0001
+#define PAD_DDOWN  0x0002
+#define PAD_DLEFT  0x0004
+#define PAD_DRIGHT 0x0008
 #define PAD_START  0x0010
 #define PAD_BACK   0x0020
 #define PAD_LTHUMB 0x0040
@@ -202,6 +207,21 @@ int main(void)
     r.ly = -1.0f; ot_vr_adapter_step(&a, &r, 2450, &p);
     r.menu = 0; r.ly = 0.0f; ot_vr_adapter_step(&a, &r, 2500, &p);
     CHECK(a.pick_seq == 2 && a.pick_mode == 2, "left stick down = chase");
+
+    /* Menu let go with the picking stick and a button still held: the game
+     * gets neither until each is let go; the other stick steers on */
+    ot_vr_adapter_init(&a, NULL);
+    r = idle(); r.menu = 1; ot_vr_adapter_step(&a, &r, 3000, &p);
+    ot_vr_adapter_step(&a, &r, 3400, &p);
+    r.rx = -1.0f; r.a = 1; ot_vr_adapter_step(&a, &r, 3450, &p);
+    r.menu = 0; ot_vr_adapter_step(&a, &r, 3500, &p);
+    CHECK(a.pick_seq == 1 && a.pick_mode == 3, "picked with the stick still pushed");
+    CHECK(p.rx == 0 && !p.buttons, "on closing: nothing reaches the game");
+    r.lx = 0.8f; ot_vr_adapter_step(&a, &r, 3600, &p);
+    CHECK(p.rx == 0 && p.lx > 0 && !p.buttons, "still pushed: kept back, the left stick steers");
+    r.rx = 0.0f; r.a = 0; ot_vr_adapter_step(&a, &r, 3700, &p);
+    r.rx = -1.0f; r.a = 1; ot_vr_adapter_step(&a, &r, 3750, &p);
+    CHECK(p.rx < -30000 && (p.buttons & PAD_A), "let go once: both work again");
 
 
     /* ── motion (off by default) ─────────────────────────────────────── */
@@ -458,7 +478,10 @@ int main(void)
         CHECK(p.ly < (int)(0.3805f * 32767.0f), "riding: Y not lifted");
 
         /* F5: crouched with A held, a light Y is lifted past the game's dead zone */
-        ot_vr_adapter_init(&a, NULL);
+        /* (with the wind guard off: the guard leaves a light push to the
+         * game's own dead zone, as on a pad) */
+        c.wind_guard = 0;
+        ot_vr_adapter_init(&a, &c);
         r = idle(); r.rider = OT_VR_RIDER_CROUCH; r.a = 1; r.ly = 0.3f;
         ot_vr_adapter_step(&a, &r, 23000, &p);
         CHECK(p.ly > (int)(0.3805f * 32767.0f), "crouch + A: Y lifted");
@@ -467,6 +490,41 @@ int main(void)
         ot_vr_adapter_step(&a, &r, 23100, &p);
         CHECK(p.ly < (int)(0.3805f * 32767.0f), "crouch lift off: plain");
         c.crouch_lift_y = 1;
+        c.wind_guard = 1;
+        ot_vr_adapter_init(&a, &c);
+        ot_vr_adapter_step(&a, &r, 23200, &p);
+        CHECK(p.ly < (int)(0.3805f * 32767.0f), "wind guard: a light lean winds no flip");
+
+        /* the wind guard, both sticks, every direction: 20 degrees off
+         * sideways winds a spin only, 20 off up / down a full flip only,
+         * 45 both; in the air the same, stick and D-pad agreeing */
+        {
+            const float dz = 0.3805f * 32767.0f;
+            int k, q, t = 23300;
+            for (k = 0; k < 2; k++) for (q = 0; q < 4; q++) {
+                static const float deg[3] = { 20.0f, 70.0f, 45.0f };
+                int n;
+                for (n = 0; n < 3; n++) {
+                    float x = cosf(deg[n] / 57.29578f) * (q & 1 ? -1 : 1), y = sinf(deg[n] / 57.29578f) * (q & 2 ? -1 : 1);
+                    int spin, flip;
+                    ot_vr_adapter_init(&a, NULL);
+                    r = idle(); r.rider = OT_VR_RIDER_CROUCH; r.a = 1;
+                    if (k) { r.rx = x; r.ry = y; } else { r.lx = x; r.ly = y; }
+                    ot_vr_adapter_step(&a, &r, t += 16, &p);
+                    spin = abs(p.lx) >= dz; flip = abs(p.ly) >= dz;
+                    if (n == 0) CHECK(spin && p.ly == 0, "sideways: a spin, no flip wound");
+                    if (n == 1) CHECK(!spin && abs(p.ly) == 32767, "up / down: a full flip, no spin wound");
+                    if (n == 2) CHECK(spin && flip, "diagonal: both (a cork)");
+                    CHECK(p.lx * x >= 0.0f && p.ly * y >= 0.0f, "wind signs");
+                    r.a = 0; r.rider = OT_VR_RIDER_AIR;
+                    a.prev_rider = OT_VR_RIDER_TAKEOFF;
+                    ot_vr_adapter_step(&a, &r, t += 16, &p);
+                    CHECK((abs(p.lx) >= 16384) == (n != 1) && (abs(p.ly) >= 16384) == (n != 0), "air: stick");
+                    CHECK(((p.buttons & (PAD_DLEFT | PAD_DRIGHT)) != 0) == (n != 1) &&
+                          ((p.buttons & (PAD_DUP | PAD_DDOWN)) != 0) == (n != 0), "air: D-pad");
+                }
+            }
+        }
 
         /* F2 off by default: a flick comes back at once */
         ot_vr_adapter_init(&a, NULL);
@@ -704,6 +762,97 @@ int main(void)
         ot_vr_adapter_step(&a, &r, 0xFFFFFF00u + 10u, &p);
         CHECK(p.buttons & PAD_START, "near wrap: a real pulse still fires");
     }
+
+    /* Touch has no D-pad: in the air a firm stick push also presses it, so
+     * an air-started flip keeps turning (the game's LateFlip reads the D-pad
+     * only); a light push, or the ground, presses nothing */
+    {
+        OtVrAdapter a;
+        OtVrRaw r;
+        OtXrPad p;
+        const uint16_t dpad = PAD_DUP | PAD_DDOWN | PAD_DLEFT | PAD_DRIGHT;
+        uint32_t t = 5000;
+        ot_vr_adapter_init(&a, NULL);
+        r = idle();
+        r.rider = OT_VR_RIDER_TAKEOFF;                  /* a jump: the bump latch stays off */
+        ot_vr_adapter_step(&a, &r, t += 16, &p);
+        r.rider = OT_VR_RIDER_AIR;
+        r.ly = -1.0f;
+        ot_vr_adapter_step(&a, &r, t += 16, &p);
+        CHECK((p.buttons & dpad) == PAD_DDOWN, "air, stick down: D-pad down only");
+        r.ly = 1.0f;
+        ot_vr_adapter_step(&a, &r, t += 16, &p);
+        CHECK((p.buttons & dpad) == PAD_DUP, "air, stick up: D-pad up");
+        r.ly = 0.0f; r.lx = 0.8f;
+        ot_vr_adapter_step(&a, &r, t += 16, &p);
+        CHECK((p.buttons & dpad) == PAD_DRIGHT, "air, stick right: D-pad right");
+        r.lx = 0.0f; r.ly = 0.45f;
+        ot_vr_adapter_step(&a, &r, t += 16, &p);
+        CHECK(!(p.buttons & dpad), "air, light push: no D-pad (tilt only)");
+        r.rider = OT_VR_RIDER_GROUND; r.ly = 1.0f;
+        ot_vr_adapter_step(&a, &r, t += 16, &p);
+        CHECK(!(p.buttons & dpad), "ground: no D-pad");
+    }
+    {   /* a bump (liftoff) with the stick resting forward: the latch still
+         * holds D-pad up/down back */
+        OtVrAdapter a;
+        OtVrRaw r;
+        OtXrPad p;
+        ot_vr_adapter_init(&a, NULL);
+        r = idle();
+        r.rider = OT_VR_RIDER_GROUND; r.ly = 0.9f;
+        ot_vr_adapter_step(&a, &r, 6000, &p);
+        r.rider = OT_VR_RIDER_LIFTOFF;
+        ot_vr_adapter_step(&a, &r, 6016, &p);
+        CHECK(!(p.buttons & (PAD_DUP | PAD_DDOWN)), "bump: no D-pad flip from a resting thumb");
+    }
+    {   /* the D-pad splits its directions where the snap does: a push that
+         * snaps to one axis never presses the other's */
+        const uint16_t dpad = PAD_DUP | PAD_DDOWN | PAD_DLEFT | PAD_DRIGHT;
+        OtVrAdapter a;
+        OtVrRaw r;
+        OtXrPad p;
+        int deg, bad = 0;
+        for (deg = 0; deg < 360; deg++) {
+            int off = deg % 90, axis = off < 29 || off > 61, cork = off > 31 && off < 59, n;
+            uint16_t b;
+            ot_vr_adapter_init(&a, NULL);
+            r = idle();
+            r.rider = OT_VR_RIDER_TAKEOFF;
+            ot_vr_adapter_step(&a, &r, 6500, &p);
+            r.rider = OT_VR_RIDER_AIR;
+            r.lx = cosf((float)deg * 0.0174533f); r.ly = sinf((float)deg * 0.0174533f);
+            ot_vr_adapter_step(&a, &r, 6516, &p);
+            b = p.buttons & dpad;
+            n = !!(b & PAD_DUP) + !!(b & PAD_DDOWN) + !!(b & PAD_DLEFT) + !!(b & PAD_DRIGHT);
+            if ((axis && (n != 1 || (p.lx && p.ly))) || (cork && (n != 2 || !p.lx || !p.ly))) bad++;
+            if ((b & PAD_DUP && p.ly <= 0) || (b & PAD_DDOWN && p.ly >= 0) ||
+                (b & PAD_DRIGHT && p.lx <= 0) || (b & PAD_DLEFT && p.lx >= 0)) bad++;
+        }
+        CHECK(!bad, "all round: the stick and the D-pad agree");
+    }
+    {   /* OT_VR_STICK_DPAD=0 turns it off */
+        OtVrConfig c;
+        OtVrAdapter a;
+        OtVrRaw r;
+        OtXrPad p;
+        ot_vr_config_default(&c);
+        c.stick_dpad = 0;
+        ot_vr_adapter_init(&a, &c);
+        r = idle();
+        r.rider = OT_VR_RIDER_TAKEOFF;
+        ot_vr_adapter_step(&a, &r, 7000, &p);
+        r.rider = OT_VR_RIDER_AIR; r.ly = -1.0f;
+        ot_vr_adapter_step(&a, &r, 7016, &p);
+        CHECK(!(p.buttons & (PAD_DUP | PAD_DDOWN | PAD_DLEFT | PAD_DRIGHT)), "stick_dpad off: no D-pad");
+    }
+
+    /* the D-pad splits where the stick does: 26 degrees off is still pure */
+    ot_vr_adapter_init(&a, NULL);
+    r = idle(); r.rider = OT_VR_RIDER_AIR; r.lx = 0.90f; r.ly = 0.44f;
+    a.prev_rider = OT_VR_RIDER_TAKEOFF;
+    ot_vr_adapter_step(&a, &r, 30000, &p);
+    CHECK((p.buttons & 0x000F) == PAD_DRIGHT && p.ly == 0, "26 degrees off sideways: a spin only");
 
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     printf("vr_input_test: all passed\n");

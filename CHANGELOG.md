@@ -24,6 +24,9 @@ Alpha 1 and keeps your saves.
 - Touch: where the thumb lifts decides whether a jump is cancelled; nothing stays pressed when the app is left.
 - Quest: a Bluetooth controller stays in use after the pause when the headset comes off, and the Quest
   controllers no longer rumble while you play on it. Bluetooth controllers don't rumble on Quest yet.
+- Quest controllers: a slightly untidy spin no longer turns into a flip as well, and a spin or flip started in the
+  air keeps going. What you still hold when the view picker closes no longer reaches the game. Not yet tried in a
+  headset in this version.
 - TV: a half-copied `game` folder no longer hides a disc image on a USB drive.
 - An update replaces every bundled file that changed, and a full disk no longer leaves half a file.
 - The licence texts of the code in the apps are inside them, in `assets/LICENSES.txt`.

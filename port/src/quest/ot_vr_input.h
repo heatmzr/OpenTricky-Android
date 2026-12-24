@@ -153,8 +153,10 @@ typedef struct OtVrConfig {
     int      flip_snap;                 /* F1 OT_VR_FLIP_SNAP=1 (on): in the air and the crouch, a push near an axis is that axis at full */
     float    flip_snap_min;             /* OT_VR_FLIP_SNAP_MIN=0.5: the push that snaps (the game's own 0.5, so no new flips) */
     unsigned flip_hold_ms;              /* F2 OT_VR_FLIP_HOLD=1 (off by default): a flick held this long (OT_VR_FLIP_HOLD_MS=180) */
+    int      stick_dpad;                /* OT_VR_STICK_DPAD=1 (on): in the air a firm stick push also presses the D-pad (Touch has none) */
     int      flip_buzz;                 /* F3 OT_VR_FLIP_BUZZ=1 (on): a buzz when the crouch wind-up reaches 0.9 */
     int      crouch_lift_y;             /* F5 OT_VR_CROUCH_LIFT_Y=1 (on): crouch Y past the game's dead zone, A held on the ground only */
+    int      wind_guard;                /* OT_VR_WIND_GUARD=1 (on): crouched, a mostly sideways push winds no flip and a mostly up / down one no spin; no lift of Y (0 = as before) */
     /* SSX Blur-style scheme (OT_VR_SCHEME=blur: motion steer + motion spin +
      * tilt grabs; each also on its own variable). Off by default. */
     int      tilt_grab;                 /* OT_VR_TILT_GRAB=1: in the air, left grip held + left-hand tilt picks the grab */
@@ -194,6 +196,7 @@ typedef struct OtVrAdapter {
      * with nothing picked: nothing changes. Nothing reaches the game while open. */
     uint32_t menu_down_ms;
     int      menu_held, picker_open, pick;  /* pick: OT_XR_MODE_*, -1 none yet */
+    int      pick_sticks, stick_wait;       /* bit 0 left, 1 right: the sticks that picked; kept from the game until centred */
     unsigned pick_seq;
     int      pick_mode;
     /* motion */

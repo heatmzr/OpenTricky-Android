@@ -11,6 +11,8 @@
 /* XInput button bits (win32_compat.h; repeated so this file needs no Win32) */
 #define PAD_DUP    0x0001
 #define PAD_DDOWN  0x0002
+#define PAD_DLEFT  0x0004
+#define PAD_DRIGHT 0x0008
 #define PAD_START  0x0010
 #define PAD_BACK   0x0020
 #define PAD_LTHUMB 0x0040
@@ -48,7 +50,9 @@ void ot_vr_config_default(OtVrConfig *c)
     c->flip_snap_min = 0.5f;
     c->flip_hold_ms = 0u;
     c->flip_buzz = 1;
+    c->stick_dpad = 1;
     c->crouch_lift_y = 1;
+    c->wind_guard = 1;
     c->tilt_grab = 0;
     c->tilt_grab_deg = 25.0f;
     c->motion_blend = 1.0f;
@@ -103,6 +107,8 @@ void ot_vr_config_from_env(OtVrConfig *c)
     else
         c->flip_hold_ms = 0u;
     c->flip_buzz = envf("OT_VR_FLIP_BUZZ", (float)c->flip_buzz, 0.0f, 1.0f) >= 0.5f;
+    c->stick_dpad = envf("OT_VR_STICK_DPAD", (float)c->stick_dpad, 0.0f, 1.0f) >= 0.5f;
+    c->wind_guard = envf("OT_VR_WIND_GUARD", (float)c->wind_guard, 0.0f, 1.0f) >= 0.5f;
     c->crouch_lift_y = envf("OT_VR_CROUCH_LIFT_Y", (float)c->crouch_lift_y, 0.0f, 1.0f) >= 0.5f;
     if (r && !strcmp(r, "always")) c->rotate_mode = OT_VR_ROTATE_ALWAYS;
     else if (r && !strcmp(r, "off")) c->rotate_mode = OT_VR_ROTATE_OFF;
@@ -228,6 +234,32 @@ static void flip_snap(float *x, float *y, float min, int keep_x)
         *y = sy;
         if (!keep_x) *x = sx;
     }
+}
+
+/* The wind-up in the crouch is analog, so a little of the other axis is stored
+ * too and comes out as a cork. A real pad's 0.3805 dead zone drops it up to 22
+ * degrees off; here the lifts past that dead zone let it in from 9 degrees.
+ * Within 30 degrees of sideways: a spin, no flip wound. Within 30 degrees of
+ * up / down: a flip at full. Between: both, the flip as far as it is pushed,
+ * as on a pad. Returns 1 when X must stay unlifted (a flip, no spin with it). */
+static int wind_guard(float *x, float *y, float min, int keep_x)
+{
+    float ax = fabsf(*x), ay = fabsf(*y);
+    const float t30 = 0.57735027f;          /* tan 30 */
+    const int firm = ax * ax + ay * ay >= min * min;
+    if (ay <= ax * t30) {
+        *y = 0.0f;
+        if (firm && !keep_x) *x = *x < 0.0f ? -1.0f : 1.0f;
+        return 0;
+    }
+    if (!firm) return 0;
+    if (ax <= ay * t30) {
+        *y = *y < 0.0f ? -1.0f : 1.0f;
+        if (!keep_x) *x = 0.0f;
+        return 1;
+    }
+    if (!keep_x) *x = *x < 0.0f ? -1.0f : 1.0f;
+    return 0;
 }
 
 /* ── motion (docs/re/notes/vr-motion-controls.md §3, rows 1 and 2) ───── */
@@ -409,7 +441,7 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
     int a_dn, b_dn, x_dn, y_dn, lc_dn, rc_dn, menu_dn;
     int g[4], gv[4];
     float lx, ly, rx, ry, slx, sly;
-    int rotating, takeover, i;
+    int rotating, takeover, i, closed = 0, x_plain = 0;
 
     memset(out, 0, sizeof *out);
     if (!in->active[0] && !in->active[1]) {
@@ -458,19 +490,29 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
     if (a->both_held) lc_dn = 0;
     if (x_dn || lc_dn)     out->buttons |= PAD_LTHUMB;     /* L3: cancel the charge */
     /* Menu: tap = Start, hold = the view-mode picker (ot_vr_input.h) */
-    if (menu_dn && !a->menu_held) { a->menu_held = 1; a->menu_down_ms = now_ms; a->picker_open = 0; a->pick = -1; }
+    if (menu_dn && !a->menu_held) { a->menu_held = 1; a->menu_down_ms = now_ms; a->picker_open = 0; a->pick = -1; a->pick_sticks = 0; }
     if (menu_dn && !a->picker_open && now_ms - a->menu_down_ms >= c->pick_hold_ms) a->picker_open = 1;
     if (menu_dn && a->picker_open) {
         float px = in->active[1] ? in->rx : 0.0f, py = in->active[1] ? in->ry : 0.0f;
         float qx = in->active[0] ? in->lx : 0.0f, qy = in->active[0] ? in->ly : 0.0f;
-        if (qx * qx + qy * qy > px * px + py * py) { px = qx; py = qy; }
+        int which = 2;
+        if (qx * qx + qy * qy > px * px + py * py) { px = qx; py = qy; which = 1; }
         if (px * px + py * py >= 0.36f) {          /* past 0.6 of the way: the direction picks */
+            a->pick_sticks |= which;
             if (fabsf(py) >= fabsf(px)) a->pick = py > 0.0f ? 0 : 2;   /* up flat, down chase */
             else a->pick = px > 0.0f ? 1 : 3;                          /* right 3D screen, left POV */
         }
     }
     if (!menu_dn && a->menu_held) {
-        if (a->picker_open) { if (a->pick >= 0) { a->pick_mode = a->pick; a->pick_seq++; } }
+        if (a->picker_open) {
+            if (a->pick >= 0) { a->pick_mode = a->pick; a->pick_seq++; }
+            /* what is still held was for the picker: the game gets it only
+             * once let go (a stick left pushed would shove, brake or step
+             * the menu) */
+            a->stick_wait = a->pick_sticks;
+            for (i = 0; i < VRI_COUNT; i++) a->need_neutral[i] = 1;
+            closed = 1;
+        }
         else a->pulse_start_until = now_ms + c->pulse_ms;
         a->menu_held = 0;
         a->picker_open = 0;
@@ -515,6 +557,12 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
     ly = in->active[0] ? in->ly : 0.0f;
     rx = in->active[1] ? in->rx : 0.0f;
     ry = in->active[1] ? in->ry : 0.0f;
+    if (a->stick_wait) {                    /* the picker's stick, until it is back near the centre */
+        if (lx * lx + ly * ly < 0.09f) a->stick_wait &= ~1;
+        if (rx * rx + ry * ry < 0.09f) a->stick_wait &= ~2;
+        if (a->stick_wait & 1) lx = ly = 0.0f;
+        if (a->stick_wait & 2) rx = ry = 0.0f;
+    }
     deadzone(c->deadzone, &lx, &ly);
     deadzone(c->deadzone, &rx, &ry);
     slx = lx;
@@ -532,6 +580,30 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
      * deliberate right-stick push takes the left stick's place. */
     takeover = rotating && sqrtf(rx * rx + ry * ry) >= c->rotate_threshold;
     if (takeover) { lx = rx; ly = ry; }
+    /* In the air the game turns full spins and flips from the D-pad; the
+     * stick alone only tilts the rider part way and back (as on a real pad's
+     * stick). Touch has no D-pad, so a firm push (past 0.55) in the air
+     * presses it in 8 directions, as the phone's touch stick does. The air
+     * latch below still drops up/down after a bump. With the axis snap on
+     * (F1) the directions are split where it splits them, 30 degrees from an
+     * axis: with even eighths a push 22 to 30 degrees off straight was a pure
+     * flip on the stick and a flip with a late spin on the D-pad, a cork. */
+    if (c->stick_dpad && (in->rider == OT_VR_RIDER_AIR || in->rider == OT_VR_RIDER_LIFTOFF ||
+                          in->rider == OT_VR_RIDER_TAKEOFF) &&
+        lx * lx + ly * ly > 0.55f * 0.55f) {
+        float deg = atan2f(ly, lx) * RAD2DEG;            /* 0 right, 90 up */
+        int s = (int)floorf((deg + 22.5f + 360.0f) / 45.0f) % 8;
+        static const uint16_t k8[8] = { PAD_DRIGHT, PAD_DRIGHT | PAD_DUP, PAD_DUP, PAD_DUP | PAD_DLEFT,
+                                        PAD_DLEFT, PAD_DLEFT | PAD_DDOWN, PAD_DDOWN, PAD_DDOWN | PAD_DRIGHT };
+        if (c->flip_snap) {
+            const float t30 = 0.57735027f;               /* tan 30, as flip_snap() */
+            const float ax = fabsf(lx), ay = fabsf(ly);
+            if (ay > ax * t30) out->buttons |= ly > 0.0f ? PAD_DUP : PAD_DDOWN;
+            if (ax > ay * t30) out->buttons |= lx > 0.0f ? PAD_DRIGHT : PAD_DLEFT;
+        } else {
+            out->buttons |= k8[s];
+        }
+    }
     {   /* flip assists (docs/re/notes/vr-flips.md, section 3) */
         const int air = in->rider == OT_VR_RIDER_AIR || in->rider == OT_VR_RIDER_LIFTOFF ||
                         in->rider == OT_VR_RIDER_TAKEOFF;
@@ -542,7 +614,9 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
          * flip_snap_min near an axis becomes that axis at full: thumb arcs
          * no longer cork, and a crouch push winds fully. While crouched
          * without the right stick, X stays analog (it also steers). */
-        if (c->flip_snap && (air || crouch))
+        if (c->wind_guard && c->flip_snap && crouch && !air)
+            x_plain = wind_guard(&lx, &ly, c->flip_snap_min, !takeover);
+        else if (c->flip_snap && (air || crouch))
             flip_snap(&lx, &ly, c->flip_snap_min, crouch && !air && !takeover);
         /* F2 commit hold (off by default, needs run check R1): in the air, a
          * flick of Flip is kept OT_VR_FLIP_HOLD_MS so it passes the game's
@@ -569,14 +643,14 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
         }
         /* F5: crouch Y lifted past the game's dead zone, A held on the
          * ground only; riding and the air keep Y plain (the bump fix) */
-        if (c->crouch_lift_y && a->a_held && crouch && !air)
+        if (c->crouch_lift_y && !(c->wind_guard && c->flip_snap) && a->a_held && crouch && !air)
             ly = past_game_deadzone(ly, c->axis_deadzone, c->game_deadzone);
     }
     /* Only X is lifted past the game's dead zone (steering): Y keeps the
      * plain value, so the game's own 0.3805 still ignores a light forward
      * lean, as on a real pad. Lifting Y too flipped riders a bump threw up
      * while the stick rested a little forward. */
-    lx = past_game_deadzone(lx, c->axis_deadzone, c->game_deadzone);
+    if (!x_plain) lx = past_game_deadzone(lx, c->axis_deadzone, c->game_deadzone);
 
     motion_step(a, in, now_ms);
     /* motion steering: on the ground only; the stick wins when it is pushed */
@@ -629,7 +703,7 @@ void ot_vr_adapter_step(OtVrAdapter *a, const OtVrRaw *in, uint32_t now_ms, OtXr
     out->ly = to_axis(ly);
     out->rx = to_axis(rx);
     out->ry = to_axis(ry);
-    if (a->picker_open) {                   /* the picker has the sticks and buttons */
+    if (a->picker_open || closed) {         /* the picker has the sticks and buttons */
         memset(out, 0, sizeof *out);
         a->pulse_start_until = 0;
     }

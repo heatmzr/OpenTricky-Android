@@ -108,6 +108,7 @@ These are on by default there and make the controls differ from OpenTricky on a 
 | Bump latch: when a bump, not a jump, throws the rider up, a stick already held forward or back is ignored until it is centred, for half a second at most. Touch and Quest controllers only | `android/ot_touch.c`, `quest/ot_vr_input.c` | `OT_TOUCH_AIR_LATCH=0`, `OT_VR_AIR_LATCH=0` |
 | The touch stick also presses the D-pad, steers from just past the game's dead zone, and sliding the thumb adds grab buttons | `android/ot_touch.c` | `OT_TOUCH_STICK_DPAD=0`, `OT_TOUCH_GAME_DEADZONE=0`; sliding has no switch |
 | The Quest's right stick does spins and flips around a jump or grab | `quest/ot_vr_input.c` | `OT_VR_ROTATE=off` |
+| Quest controllers: in the air a firm stick push also presses the D-pad, which they don't have; crouched, a slightly untidy push winds only the spin or flip it is nearest to | `quest/ot_vr_input.c` | `OT_VR_STICK_DPAD=0`, `OT_VR_WIND_GUARD=0` |
 
 ## How much code that is
 
