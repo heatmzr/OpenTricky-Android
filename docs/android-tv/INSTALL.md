@@ -136,7 +136,7 @@ MSYS_NO_PATHCONV=1 adb -s $S push build/tv-game/game $D/
 
 About 5-10 minutes over Wi-Fi.
 
-**Disc image on a USB drive instead.** With a USB-C hub, the app also finds an `.iso` in its folder on a USB
+**Disc image on a USB drive instead.** With a USB-C hub, the app also finds an `.iso` or `.xiso` (Alpha 1: only `.iso`) in its folder on a USB
 drive (`Android/data/com.opentricky.tv/files/` on the drive, made when the app first sees the drive), so the
 TV's own storage then holds only the app. It is used only when there is no `game` folder on the TV: delete one
 that is there first.
