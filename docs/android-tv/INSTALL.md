@@ -15,8 +15,8 @@ You need:
 - a disc image (`.iso`; rename a `.xiso` file to end in `.iso`) of your own *SSX Tricky* Xbox disc, USA
   release; no game files come with the app;
 - a computer on the same network with **adb** (Android's
-  [platform-tools](https://developer.android.com/tools/releases/platform-tools)), **Python 3** with
-  `pip install numpy pillow`, and on Windows **[Git Bash](https://git-scm.com/downloads)** for one step;
+  [platform-tools](https://developer.android.com/tools/releases/platform-tools)), **Python 3**,
+  and on Windows **[Git Bash](https://git-scm.com/downloads)** for one step;
 - a **Bluetooth controller** (Xbox or DualSense) for races; the remote works in menus.
 
 1. Download `OpenTricky-Android-<version>-tv.apk` from

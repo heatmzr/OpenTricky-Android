@@ -50,14 +50,13 @@ controller (such as a DualSense) over Bluetooth to play with a pad instead. See
 ## Less space (optional)
 
 The disc image takes about 3 GB. A trimmed game folder takes about 1.6 GB: the DVD extras' videos are cut to
-a second each, and the rest of the game stays as it is. You make it on a computer with
+a second each, and the Trick Book shows one picture per rider. Everything else stays as it is. You make it on a computer with
 [Python 3](https://www.python.org/downloads/) and adb:
 
 1. On the [Releases](https://github.com/heatmzr/OpenTricky-Android/releases) page, download **Source code (zip)**
    of the same release and unzip it.
 2. Open a terminal in the unzipped folder (on Windows, `py` may be the name instead of `python`):
    ```
-   pip install numpy pillow
    python port/android/tv/trim_game.py "path/to/SSX Tricky (USA).iso" game-small --keep-intro --no-pack
    ```
    Don't leave out `--no-pack`: with packed sound files the phone app stops at the start.
