@@ -213,7 +213,8 @@ DWORD XInputGetState(DWORD idx, XINPUT_STATE *st)
                 ts.buttons = xp.buttons; ts.lt = xp.lt; ts.rt = xp.rt;
                 ts.lx = xp.lx; ts.ly = xp.ly; ts.rx = xp.rx; ts.ry = xp.ry;
             }
-            src = ot_pad_source_step(&s_src, c != NULL, &ps, xr_on ? &ts : NULL);
+            /* the pause on focus loss is nobody's press: it doesn't take over */
+            src = ot_pad_source_step(&s_src, c != NULL, &ps, xr_on && !xp.pause ? &ts : NULL);
             if (src == OT_SRC_PAD) {
                 if (ot_pad_chord_step(&s_src, &ps, SDL_GetTicks()))
                     ot_xr_set_mode((ot_xr_mode() + 1) % OT_XR_MODE_COUNT);

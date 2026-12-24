@@ -341,6 +341,7 @@ int ot_xr_get_pad(OtXrPad *pad)
         } else {
             memset(pad, 0, sizeof *pad);
             pad->buttons = 0x0010;          /* XINPUT_GAMEPAD_START */
+            pad->pause = 1;                 /* not a Touch press: the pad in use stays (ot_pad.c) */
             on = 1;
         }
     }
