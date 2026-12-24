@@ -3,7 +3,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.opentricky.quest"
     android:versionCode="2"
-    android:versionName="alpha.2-dev"
+    android:versionName="alpha.2"
     android:installLocation="auto">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="32" />

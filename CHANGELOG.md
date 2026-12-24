@@ -1,8 +1,8 @@
 # Changelog
 
-## Fixes in the source (2026-12-23)
+## Alpha 2 (android-alpha.2)
 
-After the same outside review. Not in the Alpha 1 APKs; they will be in the next ones.
+Fixes after an outside review. Installs over Alpha 1 and keeps your saves.
 
 - Quest: the race pauses when the headset comes off or the system menu opens. Not yet tried in a headset.
 - Quest: no button presses by themselves after about 25 days without a headset restart.
@@ -10,6 +10,8 @@ After the same outside review. Not in the Alpha 1 APKs; they will be in the next
 - Tablet: the menu's Back button is back with automatic menu buttons.
 - Disc images named `.xiso` are found, also on a TV's USB drive.
 - Phone, tablet and TV: a `game` folder without `data/fonts/title.ffn` gives way to a disc image beside it.
+- Smaller apps: they no longer carry debugging data or folder names from the PC they were built on
+  (`OT_RELEASE=1` in the build scripts).
 
 ## Guides (2026-12-23)
 
