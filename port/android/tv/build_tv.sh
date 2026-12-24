@@ -91,7 +91,11 @@ if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/javac" ] && [ ! -x "$JAVA_H
 fi
 JBIN="$(cygpath -u "$JAVA_HOME" 2>/dev/null || echo "$JAVA_HOME")/bin"
 # TV_PACKAGE_ONLY=1: repackage the libraries already in the build folder
-[ "${TV_PACKAGE_ONLY:-0}" = 1 ] || "$CMAKE" --build "$BUILD" -j "${PHONE_JOBS:-4}"
+if [ "${TV_PACKAGE_ONLY:-0}" != 1 ]; then
+    # also when the phone script wasn't needed above: the source may be newer
+    PYTHON="$PY" bash port/tools/gen_update.sh
+    "$CMAKE" --build "$BUILD" -j "${PHONE_JOBS:-4}"
+fi
 
 echo "== [2/4] resources (banner, icon)"
 PKG="$ROOT/build/android-tv-apk"

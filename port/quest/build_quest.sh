@@ -56,18 +56,7 @@ echo "== [1/5] the translated game"
 if [ -n "$ISO" ]; then
     "$PY" port/tools/extract_iso.py "$ISO" game_files
 fi
-GEN=port/src/recomp/gen
-STAMP=build/gen.stamp
-mkdir -p build
-NEW_STAMP="$("$PY" port/tools/gen_cache.py stamp | tr -d '\r')"
-if [ -d "$GEN" ] && [ "$(cat "$STAMP" 2>/dev/null | tr -d '\r')" = "$NEW_STAMP" ]; then
-    echo "   up to date"
-else
-    [ -f game_files/default.xbe ] || { echo "no game_files/default.xbe: give the disc image"; exit 1; }
-    rm -f "$STAMP"
-    PYTHON="$PY" bash port/tools/fork_regen.sh
-    echo "$NEW_STAMP" > "$STAMP"
-fi
+PYTHON="$PY" bash port/tools/gen_update.sh
 
 echo "== [2/5] SDL2 and the OpenXR loader"
 DEPS="$ROOT/build/quest-deps"

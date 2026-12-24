@@ -54,25 +54,7 @@ echo "== [1/5] the translated game"
 if [ -n "$ISO" ]; then
     "$PY" port/tools/extract_iso.py "$ISO" game_files
 fi
-GEN=port/src/recomp/gen
-STAMP=build/gen.stamp
-mkdir -p build
-NEW_STAMP="$("$PY" port/tools/gen_cache.py stamp | tr -d '\r')"
-if [ -d "$GEN" ] && [ "$(cat "$STAMP" 2>/dev/null | tr -d '\r')" = "$NEW_STAMP" ]; then
-    echo "   up to date"
-elif [ -n "$(ls -A "$GEN" 2>/dev/null)" ] && [ -f "$STAMP" ] && [ "${PHONE_REGEN:-0}" != 1 ]; then
-    # (no stamp next to a filled gen/: a translation stopped part-way, since
-    # the stamp is removed before translating; that case translates again)
-    # The stamp covers all of port/src, host files included (the phone's
-    # own too); the translated code is shared with the Quest build in the
-    # same tree. Kept as it is: PHONE_REGEN=1 translates again.
-    echo "   kept as it is (the stamp differs; PHONE_REGEN=1 to translate again)"
-else
-    [ -f game_files/default.xbe ] || { echo "no game_files/default.xbe: give the disc image"; exit 1; }
-    rm -f "$STAMP"
-    PYTHON="$PY" bash port/tools/fork_regen.sh
-    echo "$NEW_STAMP" > "$STAMP"
-fi
+PYTHON="$PY" bash port/tools/gen_update.sh
 
 echo "== [2/5] SDL2"
 # the same download as the Quest build's (build/quest-deps), shared

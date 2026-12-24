@@ -46,7 +46,7 @@ Options:
 
 - The build folder is `port/build-android`.
 - `PHONE_JOBS` sets how many files compile at once (default 4).
-- `PHONE_REGEN=1` translates the game again. When `gen/` is empty, it is translated anyway. When `gen/` already exists (for example from a Quest build in the same tree), it is kept, even if the script thinks it may be out of date.
+- After you update the source, the script translates the game again by itself when the translation has changed. `GEN_REGEN=1` translates it again anyway; `GEN_REGEN=0` keeps what is there, even if it doesn't match.
 - **The signing key:** on the first build, the script makes its own key, `$HOME/.android/opentricky-android.keystore`. `OT_ANDROID_KEYSTORE` picks another file. Back the key up (see [The signing key](#the-signing-key-back-it-up)).
 
 ## Install (phone connected with USB debugging on)
