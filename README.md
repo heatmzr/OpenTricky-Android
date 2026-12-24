@@ -85,4 +85,6 @@ reuse them. Third-party code keeps its own licence (`port/third_party/`, `xboxre
 
 ## Help and bugs
 
-Open an issue on this repository. Please don't attach game files or builds.
+If this repository has an **Issues** tab, open an issue there. If it doesn't, reports aren't being taken here yet.
+
+Say which device and which release you have, and what happened. Please don't attach game files or builds.
