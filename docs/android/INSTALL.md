@@ -10,7 +10,7 @@ No game files come with the app.
 
 ## 1. Install the app
 
-1. Download `OpenTricky-Android-<version>-phone.apk` from
+1. Download `OpenTricky-Android-<version>-phone.apk` (for example `OpenTricky-Android-alpha.2-phone.apk`) from
    [Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
    The simplest way is the phone's own browser.
 2. Open the downloaded file on the phone. Android asks you to allow installs from your browser or file manager:
@@ -29,7 +29,7 @@ Android/data/com.opentricky.phone/files/
 
 There are two ways to do it:
 - **With a USB cable:** connect the phone to a computer, choose "File transfer" on the phone, and copy the
-  `.iso` into that folder.
+  disc image (`.iso` or `.xiso`; Alpha 1 finds only `.iso`) into that folder.
 - **With adb** (from Android's [platform-tools](https://developer.android.com/tools/releases/platform-tools), with USB debugging on):
   ```
   adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.phone/files/

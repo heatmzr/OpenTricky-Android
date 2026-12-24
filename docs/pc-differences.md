@@ -17,7 +17,7 @@ version this tree is based on. The compile check further down was made against 0
 
 | What | Difference | To get OpenTricky's behaviour |
 |---|---|---|
-| **Movies** | The intro and other movies are enlarged so that the black border the game draws round them is outside the picture. | Settings → Display → Movies → *Original*, or `XBOX_VIDEO_FIT=original`. The *Original Xbox* preset doesn't change this setting. |
+| **Movies** | The intro and other movies are enlarged so that the black border the game draws round them is outside the picture. | `XBOX_VIDEO_FIT=original`. The launcher's Settings → Display → Movies → *Original* has no effect yet. The *Original Xbox* preset doesn't change this setting. |
 | **Race camera between 4:3 and 16:9** (16:10, 3:2) | OpenTricky moves the camera in on these screens, which shows the rider about 11% bigger at 16:10. Here it stays at the game's own distance. Nothing changes at 4:3, 16:9 or wider. | No switch |
 | **Designs folder** | If you put a folder named `designs` beside `SSX Tricky.exe`, its pictures replace rider textures ([custom riders](custom-riders.md)). Without the folder, nothing is read. | Remove the folder, or `XBOX_DESIGNS=0`. |
 
@@ -50,7 +50,7 @@ The files are in `port/src/`. `tvthin.c` (speed-ups for Android TV) is compiled 
 - **Online play.** OpenTricky's online play isn't in its public source, so it can't be built from here or from
   OpenTricky's repository. Local multiplayer above is separate and doesn't connect to it.
 
-The launcher is OpenTricky 0.1.10's, unchanged. It hasn't been built or tried from this tree yet, and its update check
+The launcher is OpenTricky 0.1.12's, unchanged. It hasn't been built or tried from this tree yet, and its update check
 looks at OpenTricky's releases, not this fork's.
 
 ## How the additions connect to the original code

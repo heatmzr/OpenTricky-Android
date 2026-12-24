@@ -3,11 +3,11 @@
 **Alpha.** 3D screen and chase views; first-person in progress. You need your own copy of
 *SSX Tricky* (USA, original Xbox). No game files come with the app.
 
-Tested on Quest 3.
+Alpha 1 was tested on Quest 3. Alpha 2 hasn't been tried in a headset yet.
 
 ## 1. Install the APK
 
-Download `OpenTricky-Android-<version>-quest.apk` from
+Download `OpenTricky-Android-<version>-quest.apk` (for example `OpenTricky-Android-alpha.2-quest.apk`) from
 [Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
 
 Turn on developer mode for your headset, once:
@@ -53,7 +53,7 @@ Start the app from **Unknown sources**. The first start unpacks a few files and 
 - **Controllers:** Touch controllers, or a Bluetooth pad paired with the headset.
 - **Views:** the game starts on a **flat screen** in front of you. To change the view, hold **Menu**
   (left controller), push a stick, then let go of **Menu**: up for the flat screen, right for the
-  **3D screen**, down for **chase** (behind the rider, in 3D). Or hold **both sticks** in for one
+  **3D screen**, down for **chase** (behind the rider, in 3D), left for **first person** (in progress). Or hold **both sticks** in for one
   second to go to the next view.
 - **Menus:** press **A** to skip the fly-over before a race. To leave the pause menu, choose
   **Continue**: **B** does not close it.

@@ -3,7 +3,7 @@
 
 # OpenTricky on Android TV and the Chromecast with Google TV: install
 
-For personal use only. The APK holds code translated from **your own** SSX Tricky (USA) Xbox disc.
+You need your own copy of the game: a disc image of *SSX Tricky* for the original Xbox, USA release.
 Never share or upload the game files. Please don't share your own builds either: point people to the
 [Releases page](https://github.com/heatmzr/OpenTricky-Android/releases) instead.
 
@@ -19,7 +19,7 @@ You need:
   and on Windows **[Git Bash](https://git-scm.com/downloads)** for one step;
 - a **Bluetooth controller** (Xbox or DualSense) for races; the remote works in menus.
 
-1. Download `OpenTricky-Android-<version>-tv.apk` from
+1. Download `OpenTricky-Android-<version>-tv.apk` (for example `OpenTricky-Android-alpha.2-tv.apk`) from
    [Releases](https://github.com/heatmzr/OpenTricky-Android/releases), and the source code of the same
    release. Unzip it: the commands in step 4 run from the unzipped folder.
 2. Turn on wireless debugging and connect adb: section 1 below.
@@ -47,7 +47,7 @@ please don't attach game files or builds.
 The same as the phone build ([docs/android/BUILDING.md](../android/BUILDING.md), "What you need"):
 
 - a bash shell (Git Bash or MSYS2 on Windows, or any shell on Linux);
-- the **Android SDK**, with NDK 27.2, CMake 3.22.1, build-tools 34 or later and platform `android-34`
+- the **Android SDK**, with NDK 27.2, CMake 3.22.1, build-tools 36 or later and platform `android-34`
   inside it;
 - a **JDK**, 17 or later;
 - **Python 3** with `pip install capstone numpy pillow`, and **objdump** on the `PATH` (part of binutils; in MSYS2:
@@ -129,7 +129,7 @@ adb -s <tv-address>:<port> install -r "dist/android-tv/OpenTricky-TV-32bit.apk"
 
 Start it once from the apps row (it says the disc is missing), press Home, then copy the folder. Android
 does not let adb create folders inside another app's folder, so make them first (Git Bash, from the
-repository):
+unzipped source folder or your clone):
 
 ```bash
 D=/sdcard/Android/data/com.opentricky.tv/files
@@ -142,8 +142,8 @@ About 5-10 minutes over Wi-Fi.
 
 **Disc image on a USB drive instead.** With a USB-C hub, the app also finds an `.iso` or `.xiso` (Alpha 1: only `.iso`) in its folder on a USB
 drive (`Android/data/com.opentricky.tv/files/` on the drive, made when the app first sees the drive), so the
-TV's own storage then holds only the app. It is used only when there is no `game` folder on the TV: delete one
-that is there first.
+TV's own storage then holds only the app. A complete `game` folder on the TV is used first: delete it
+if you want the drive instead. An obviously incomplete one gives way by itself (not in Alpha 1).
 
 ## 4. Controller
 
@@ -182,7 +182,7 @@ adb -s <tv-address>:<port> pull /sdcard/Android/data/com.opentricky.tv/files/Sav
 adb -s <tv-address>:<port> uninstall com.opentricky.tv
 ```
 
-## Status (2026-12-20)
+## Status (Alpha 1, 2026-12-20)
 
 On a Chromecast with Google TV 4K (32-bit build): installs, the remote works in menus, and races run at
 about 9-12 frames per second (the game's logic is kept at full rate; the picture is what drops). A Bluetooth

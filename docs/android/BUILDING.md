@@ -1,6 +1,6 @@
 # Building and installing OpenTricky on an Android phone
 
-For personal use only. The APK contains code translated from **your own** SSX Tricky (USA) Xbox disc. Never share the APK or the game files, and never upload them anywhere.
+For personal use only. The APK you build contains code translated from **your own** SSX Tricky (USA) Xbox disc. Please don't share your build: point people to the [Releases page](https://github.com/heatmzr/OpenTricky-Android/releases) instead. Never share or upload the game files.
 
 ## Build
 
@@ -11,7 +11,7 @@ The build runs in a bash shell: Git Bash or MSYS2 on Windows, or any shell on Li
 - **Android SDK** with:
   - NDK 27.2 (`ndk;27.2.12479018`; r26 or later should work);
   - CMake 3.22.1 (`cmake;3.22.1`);
-  - build-tools 34 or later (36.1.0 was used);
+  - build-tools 36 or later (36.1.0 was used);
   - platform `android-34`.
 
   Install them with Android Studio's SDK Manager or with `sdkmanager`.

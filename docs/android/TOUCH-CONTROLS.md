@@ -71,7 +71,7 @@ Sources were checked on 2026-12-18. Items marked *unverified* came from player r
 ### Bumps and flips
 
 - **Steering** starts just past the game's own dead zone (0.38), so the rider turns from the first few millimetres of thumb movement. Up and down are left as they were: the game's dead zone still ignores a light forward lean, and a flip takes a firm push (`OT_TOUCH_GAME_DEADZONE=0` goes back to the old curve).
-- **The bump latch**: when the rider leaves the ground without a jump (a bump), up and down on the stick are ignored until the thumb comes back near the centre once, or for half a second at most. Without it, a thumb resting forward started a front flip at the bump that could not finish before landing: a crash. Steering, spins and grabs stay live, and a jump's air is never latched (`OT_TOUCH_AIR_LATCH=0` turns it off). See docs/re/notes/liftoff-crash.md.
+- **The bump latch**: when the rider leaves the ground without a jump (a bump), up and down on the stick are ignored until the thumb comes back near the centre once, or for half a second at most. Without it, a thumb resting forward started a front flip at the bump that could not finish before landing: a crash. Steering, spins and grabs stay live, and a jump's air is never latched (`OT_TOUCH_AIR_LATCH=0` turns it off).
 
 ### Tilt steering (optional, off by default)
 

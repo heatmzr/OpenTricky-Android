@@ -5,8 +5,9 @@
 Now built on OpenTricky 0.1.12 (Alpha 1 was on 0.1.7), plus fixes after two outside reviews. Installs over
 Alpha 1 and keeps your saves.
 
-- OpenTricky's changes from 0.1.8 to 0.1.12 to the game, its picture and its controllers. Its launcher and its
-  online play are for Windows and aren't in these apps.
+- OpenTricky's changes from 0.1.8 to 0.1.12 that reach these apps: for example, a trick's points fly to the score
+  evenly on wide screens, and trick names are a little smaller so that their lines don't touch. Its launcher, its
+  online play and its controller changes are for Windows and aren't in these apps.
 - OpenTricky 0.1.12's console-exact maths also runs on ARM.
 - Quest: the race pauses when the headset comes off or the system menu opens. Not yet tried in a headset.
 - Quest: no button presses by themselves after about 25 days without a headset restart.
@@ -25,6 +26,8 @@ Alpha 1 and keeps your saves.
 - Touch: where the thumb lifts decides whether a jump is cancelled; nothing stays pressed when the app is left.
 - Quest: a Bluetooth controller stays in use after the pause when the headset comes off, and the Quest
   controllers no longer rumble while you play on it. Bluetooth controllers don't rumble on Quest yet.
+- Quest: the headset's own entry for the Touch controllers no longer takes player 1's place, which could make a
+  Bluetooth controller player 2. Not yet tried in a headset.
 - Quest controllers: a slightly untidy spin no longer turns into a flip as well, and a spin or flip started in the
   air keeps going. What you still hold when the view picker closes no longer reaches the game. Not yet tried in a
   headset in this version.
@@ -34,6 +37,9 @@ Alpha 1 and keeps your saves.
 - Building it yourself: a changed translation tool now translates the game again.
 - Smaller apps: they no longer carry debugging data or folder names from the PC they were built on
   (`OT_RELEASE=1` in the build scripts).
+- Known issue: the *Movies* setting has no effect. Movies always fill the screen, also with `Videos=original`.
+- The README says plainly that this is an unofficial fork, and how it works. Wrong lines in the README and the
+  guides were corrected.
 
 ## Guides (2026-12-23)
 
@@ -43,7 +49,7 @@ Corrections after an outside review. No change to the game; the Alpha 1 APKs sta
 - "Less space" needs `--no-pack` on phones, tablets and 64-bit TV builds.
 - Alpha 1 finds only disc images whose name ends in `.iso`: rename a `.xiso` file.
 - Quest: the game starts on a flat screen, not in chase view. The build keeps its signing key outside `build/`.
-- Install guides linked from the README, and a bug form for Android and Quest.
+- Install guides linked from the README, and a bug form for phones, tablets, TV and Quest.
 
 ## Alpha 1 (android-alpha.1, 2026-12-20)
 

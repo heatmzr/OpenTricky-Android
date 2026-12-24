@@ -1,9 +1,14 @@
-<h1 align="center">OpenTricky for Android</h1>
+<h1 align="center">OpenTricky-Android</h1>
 
 <p align="center">
   <b>SSX Tricky on your Android phone</b>, plus tablets, Android TV and Meta Quest (VR).<br>
-  A fan port built on <a href="https://github.com/GiZcesi/OpenTricky">OpenTricky</a>.
+  An unofficial fork based on <a href="https://github.com/GiZcesi/OpenTricky">OpenTricky</a> by GiZcesi.
 </p>
+
+> [!NOTE]
+> **This is not the official OpenTricky.** It is made separately, and the OpenTricky team doesn't support it.
+> For the PC game or online play, go to [OpenTricky](https://github.com/GiZcesi/OpenTricky) and ask there.
+> For these Android and Quest apps, ask [here](#help-and-bugs).
 
 > [!WARNING]
 > **Alpha.** This is early, work-in-progress code shared so that people can try it and help. Expect
@@ -55,8 +60,8 @@ What this fork adds to OpenTricky. ✅ works · 🟡 works, still being tuned or
 | **Controllers on Android** | 🟡 | DualSense tested on a phone, with PS2 button pictures. Alpha 1 has no rumble from the game and sees only one pad; fixed in Alpha 2, not yet tried on a device. On Quest, Bluetooth controllers don't rumble yet. Other pads and two pads at once (each with its own rumble) not yet tested. |
 | **Tap-to-select menus** | 🟡 | Tap menu items and swipe the carousels. On by default only on the screens tested so far (title, Select Mode, character select and the menus after them); the pause menu, points screens, name entry and DVD jukebox are built but stay off until they're tested on a phone. [Guide](docs/android/TAP-MENUS.md) |
 | **Tablet layout** | 🟡 | The same app detects a tablet and uses a layout for holding it by its sides. Played on a Galaxy Tab S6 (60 fps in races); the latest control tweaks are not yet tried on it. [Guide](docs/android/TABLET.md) |
-| **Play your own music** | 🔧 | Your music app keeps playing over the game: the game's own music steps aside, and in races its effects and voices are raised over your music, with a dip at "It's Tricky". Fixed but not yet tested in a race on a real phone. [Guide](docs/android/MUSIC-MIXING.md) |
-| **Full-width menus** | 🔧 | With `Menus=Wide` (off by default), the menus' 3D fills wide screens; text and panels stay 4:3 in the centre. Wide replacements for full-screen menu pictures are supported but none has been seen on screen yet. [Guide](docs/WIDE-MENUS.md) |
+| **Play your own music** | 🔧 | In races, your music app keeps playing over the game: the game's own music steps aside, and its effects and voices are raised over your music, with a dip at "It's Tricky". In the menus your music is paused, unless you choose otherwise. Fixed but not yet tested in a race on a real phone. [Guide](docs/android/MUSIC-MIXING.md) |
+| **Full-width menus** | 🔧 | With `Menus=Wide` (on by default on Quest only), the menus' 3D fills wide screens; text and panels stay 4:3 in the centre. Wide replacements for full-screen menu pictures are supported but none has been seen on screen yet. [Guide](docs/WIDE-MENUS.md) |
 | **Meta Quest VR** | 🟡 | Native VR on Quest 3 with Touch controllers or a pad: a big 3D screen in front of you, or a chase camera around the rider. A first-person view is in progress. [Guide](docs/quest/INSTALL.md), [controls](docs/quest/CONTROLS.md) |
 | **Android TV / Chromecast** | 🟡 | Tested on a Chromecast with Google TV 4K (32-bit build): menus with the remote, races at about 9–12 fps, so playable but not smooth. A Bluetooth pad and 2-player split screen are not yet tested there. [Guide](docs/android-tv/INSTALL.md) |
 | **Local multiplayer** | 🔧 | Race each other on the same Wi-Fi, across devices. Off by default; so far tested only between Windows copies on one computer (up to 6 players), not yet on phones, Quest or TV. [Plan](docs/netplay/PLAN.md) |
@@ -64,7 +69,13 @@ What this fork adds to OpenTricky. ✅ works · 🟡 works, still being tuned or
 | **Load your own riders** | 🟡 | Your own outfit textures and colours, and reshaped rider models (`XBOX_RIDER_FILES`, off by default). Tested on Windows only; Quest, phone and TV not yet tested on a device. No custom riders are included. [Guide](docs/custom-riders.md) |
 | **HD texture packs** | 🔧 | Runs on the Quest 3; on Android it loads within a tablet's memory limit in the emulator, not yet tested on real phones and tablets. [Guide](docs/android/TEXTURE-PACKS.md) |
 | **Distance fog** | 🔧 | Softens the hard edge where the scenery stops being drawn. [Notes](docs/perf/README.md) |
-| **Settings presets** | 🟡 | Including an "Original Xbox" preset meant to keep the game as it was; not yet checked end to end. |
+
+## How it works
+
+It isn't an emulator. The game's own Xbox code is translated to C on a computer, from a disc image, with
+[xboxrecomp](https://github.com/sp00nznet/xboxrecomp), then compiled into an app for Android. The parts that
+stood in for the Xbox's graphics, sound and controllers on a PC run here on OpenGL ES, Android's sound and SDL,
+and on OpenXR for the headset. The app reads the pictures, music and videos from your own disc image.
 
 ## Where it comes from
 
@@ -85,6 +96,13 @@ reuse them. Third-party code keeps its own licence (`port/third_party/`, `xboxre
 
 ## Help and bugs
 
-If this repository has an **Issues** tab, open an issue there. If it doesn't, reports aren't being taken here yet.
+Open an [issue](https://github.com/heatmzr/OpenTricky-Android/issues) here. Say which device and which release you
+have, and what happened. Please don't attach game files or builds. Please don't report problems with these apps to
+OpenTricky: they are made here.
 
-Say which device and which release you have, and what happened. Please don't attach game files or builds.
+## Legal
+
+- This is an unofficial fan project. It isn't affiliated with or endorsed by Electronic Arts, EA Canada, Microsoft,
+  Meta or Google. *SSX* and *SSX Tricky* are trademarks of Electronic Arts. Other names belong to their owners.
+- **No disc image, music or video from the game is distributed.**
+- It is based on OpenTricky, but isn't part of it. The OpenTricky name and logo belong to the OpenTricky project.

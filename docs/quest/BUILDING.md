@@ -75,4 +75,4 @@ The `.iso` takes about 75 s to push over USB (3 GB at about 38 MB/s). The game r
 - **Build options**: `OT_FAST_MEMCHECK` stays OFF on Quest. ON crashes race loads (DESIGN-STATUS, "Fixed on device"). Changing it in an existing `port/build-quest/` needs `-DOT_FAST_MEMCHECK=OFF` (CMake caches the old value).
 - **Colours washed out or too dark**: note the swapchain format in the `[XR] screen swapchain` line and report it.
 - **Flat window instead of VR**: `OT_XR=0` is set, or the log says `OpenXR unavailable`.
-- **Controls**: the map is in [DESIGN-STATUS.md](DESIGN-STATUS.md); thresholds are the `OT_VR_*` lines of `SSX Tricky env.txt`.
+- **Controls**: the map is in [CONTROLS.md](CONTROLS.md); thresholds are the `OT_VR_*` lines of `SSX Tricky env.txt`.

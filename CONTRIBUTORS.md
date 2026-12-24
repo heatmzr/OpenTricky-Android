@@ -2,7 +2,7 @@
 
 OpenTricky continues [SSX Tricky PC](https://github.com/MatiasRiveraC/SSX-Tricky-PC). The people who made SSX Tricky PC are listed after the OpenTricky section.
 
-## OpenTricky for Android
+## OpenTricky-Android
 
 - **heatmzr**: the Android phone, tablet, TV and Meta Quest ports, and this repository.
 

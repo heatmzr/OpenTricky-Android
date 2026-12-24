@@ -1,4 +1,4 @@
-# Contributing to OpenTricky for Android
+# Contributing to OpenTricky-Android
 
 Thanks for helping! Bug reports, tests on different phones and headsets, fixes and ideas are all welcome.
 
@@ -7,7 +7,7 @@ Thanks for helping! Bug reports, tests on different phones and headsets, fixes a
 - **No game content, ever.** Never commit, attach or link a disc image (ISO), the game's executable
   (`default.xbe`), game data, music, video, code generated from the game (`port/src/recomp/gen/`), or a
   built APK. Never ask for or offer these in issues or pull requests. Anything like that is removed.
-- **The original game first.** With the "Original Xbox" preset, the game must look and play like the
+- **The original game first.** With the extras turned off, the game must look and play like the
   original. New visual or gameplay extras must be optional.
 - **Test before you send.** Build from your own disc (see [docs/android/BUILDING.md](docs/android/BUILDING.md)
   or [docs/quest/BUILDING.md](docs/quest/BUILDING.md)) and play the part you changed. Say in the pull
