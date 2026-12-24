@@ -277,7 +277,7 @@ static void read_context(void)
      * race): the menu layout, so short taps reach ot_tapmenu */
     if (in_race && ot_tapmenu_race_menu_up()) in_race = ground = 0;
     ot_touch_set_context(in_race, ground);
-    ot_touch_set_paused(otrm_pause() != 0);
+    ot_touch_set_paused(otrm_pause() != 0 || otrm_panel(0x9, 0x19D4D8u) != 0);  /* the race's, the replay's */
     ot_touch_set_rider_event(in_race ? ev : -1);   /* the bump latch (liftoff-crash.md) */
 }
 
