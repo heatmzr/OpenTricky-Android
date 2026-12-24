@@ -1080,8 +1080,18 @@ int ot_touch_get_pad(OtTouchPad *p)
     if (s_layout == TL_MENU && !s_editing) p->buttons |= ot_tapmenu_pad(t);    /* a tap's burst */
 #endif
     if (s_tilt_on && s_tilt_have && s_layout == TL_RACE && !s_editing) {
-        int16_t tx = (int16_t)(32767.0f * s_tilt_val);
-        if (abs(tx) > abs(p->lx)) p->lx = tx;       /* a thumb on the stick wins */
+        /* a thumb really steering on the stick wins, whichever way: mostly
+         * sideways, or past half the ring sideways. A thumb pushed mainly up
+         * or down (speed, a tuck) or resting leaves steering to the tilt. */
+        int steer = 0;
+        for (i = 0; i < MAXF; i++) {
+            float cx, cy, r, dx, dy;
+            if (!s_f[i].used || s_f[i].kind != F_STICK || !p->lx) continue;
+            ctl_px(s_layout, TC_STICK, &cx, &cy, &r);
+            dx = fabsf(s_f[i].x - s_sbx); dy = fabsf(s_f[i].y - s_sby);
+            if (dx >= dy || dx > 0.5f * r) steer = 1;
+        }
+        if (!steer) p->lx = (int16_t)(32767.0f * s_tilt_val);
     }
     if (t < s_l3_until) {
         p->buttons |= XINPUT_GAMEPAD_LEFT_THUMB;

@@ -293,6 +293,27 @@ int main(void)
     down(13, 400, 700); move(13, 400 + 0.15f * H, 700);   /* the stick, full right, wins */
     p = pad(); CHECK(p.lx > 30000, "stick over tilt, got %d", p.lx);
     up(13);
+    /* tilt full left, the thumb steering a little right: the thumb steers */
+    ot_touch_tilt(93.0f - 40.0f, 1);
+    down(13, 400, 700); move(13, 400 + 0.05f * H, 700);
+    p = pad(); CHECK(p.lx > 0, "a thumb steering against tilt wins, got %d", p.lx);
+    move(13, 400, 700);                         /* the thumb rests in the middle: tilt again */
+    p = pad(); CHECK(p.lx == -32767, "thumb in the middle: tilt, got %d", p.lx);
+    up(13);
+    p = pad(); CHECK(p.lx == -32767, "thumb lifted: tilt, got %d", p.lx);
+    /* the thumb pushed up (or down) and a little sideways: not steering, tilt steers */
+    down(13, 400, 700); move(13, 400 + 0.03f * H, 700 - 0.15f * H);
+    p = pad(); CHECK(p.lx == -32767 && p.ly > 0, "thumb up, a little right: tilt steers, got lx %d ly %d", p.lx, p.ly);
+    move(13, 400 - 0.03f * H, 700 + 0.15f * H);
+    p = pad(); CHECK(p.lx == -32767 && p.ly < 0, "thumb down, a little left: tilt steers, got lx %d ly %d", p.lx, p.ly);
+    up(13);
+    ot_touch_tilt(93.0f + 40.0f, 1);            /* tilt full right, the same thumbs */
+    down(13, 400, 700); move(13, 400 - 0.03f * H, 700 - 0.15f * H);
+    p = pad(); CHECK(p.lx == 32767, "tilt right, thumb up a little left: tilt steers, got %d", p.lx);
+    move(13, 400 - 0.12f * H, 700 - 0.15f * H); /* up and well to the left: the thumb steers */
+    p = pad(); CHECK(p.lx < 0, "tilt right, thumb up and well left: the thumb steers, got %d", p.lx);
+    up(13);
+    ot_touch_tilt(93.0f - 10.0f, 1);
     ot_touch_set_context(0, 0);
     p = pad(); CHECK(p.lx == 0, "no tilt in menus, got %d", p.lx);
     ot_touch_tilt(0, 0);
