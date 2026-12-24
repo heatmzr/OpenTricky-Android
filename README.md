@@ -52,7 +52,7 @@ What this fork adds to OpenTricky. ✅ works · 🟡 works, still being tuned or
 | Feature | State | Notes |
 |---|---|---|
 | **Touch controls** | 🟡 | On-screen pad made for SSX: slide across grab buttons, drag-off to cancel a jump, a layout editor, an easy mode. Ubers and flips still being tuned. [Guide](docs/android/TOUCH-CONTROLS.md) |
-| **Controllers on Android** | 🟡 | DualSense tested on a phone, with rumble and PS2 button pictures; other pads and two pads at once (each with its own rumble) not yet tested. |
+| **Controllers on Android** | 🟡 | DualSense tested on a phone, with PS2 button pictures. Alpha 1 has no rumble from the game and sees only one pad; fixed in Alpha 2, not yet tried on a device. Other pads and two pads at once (each with its own rumble) not yet tested. |
 | **Tap-to-select menus** | 🟡 | Tap menu items and swipe the carousels. On by default only on the screens tested so far (title, Select Mode, character select and the menus after them); the pause menu, points screens, name entry and DVD jukebox are built but stay off until they're tested on a phone. [Guide](docs/android/TAP-MENUS.md) |
 | **Tablet layout** | 🟡 | The same app detects a tablet and uses a layout for holding it by its sides. Played on a Galaxy Tab S6 (60 fps in races); the latest control tweaks are not yet tried on it. [Guide](docs/android/TABLET.md) |
 | **Play your own music** | 🔧 | Your music app keeps playing over the game: the game's own music steps aside, and in races its effects and voices are raised over your music, with a dip at "It's Tricky". Fixed but not yet tested in a race on a real phone. [Guide](docs/android/MUSIC-MIXING.md) |

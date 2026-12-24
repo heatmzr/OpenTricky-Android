@@ -132,6 +132,7 @@ done
 cp "$BUILD/romfs/res/"* "$PKG/assets/res/"
 # the TV's own first-run files (no tablet/ folder: OT_FORM=tv)
 cp "$TV/assets/SSX Tricky env.txt" "$TV/assets/settings.ini" "$PKG/assets/"
+"$PY" "$(winpath "$ROOT/port/tools/android_licences.py")" "$(winpath "$PKG/assets/LICENSES.txt")" "$(winpath "$ROOT/build/quest-deps/SDL2-2.32.10")"
 
 SDL_JAVA="$ROOT/build/quest-deps/SDL2-2.32.10/android-project/app/src/main/java"
 find "$SDL_JAVA" port/android/java "$TV/java" -name '*.java' > "$PKG/java_sources.txt"

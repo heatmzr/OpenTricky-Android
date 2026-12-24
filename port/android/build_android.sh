@@ -109,6 +109,7 @@ fi
 ( cd "$BUILD/romfs/res" && ls -1 ) > "$PKG/assets/res_list.txt"
 cp "$BUILD/romfs/res/"* "$PKG/assets/res/"
 cp "port/android/assets/SSX Tricky env.txt" port/android/assets/settings.ini "$PKG/assets/"
+"$PY" "$(winpath "$ROOT/port/tools/android_licences.py")" "$(winpath "$PKG/assets/LICENSES.txt")" "$(winpath "$DEPS/SDL2-$SDL_VER")"
 # a tablet's own first-run files (DeviceSetup.java, docs/android/TABLET.md)
 cp -r port/android/assets/tablet "$PKG/assets/"
 

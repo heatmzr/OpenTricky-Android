@@ -115,6 +115,7 @@ fi
 ( cd "$BUILD/romfs/res" && ls -1 ) > "$PKG/assets/res_list.txt"
 cp "$BUILD/romfs/res/"* "$PKG/assets/res/"
 cp "port/quest/assets/SSX Tricky env.txt" port/quest/assets/settings.ini "$PKG/assets/"
+"$PY" "$(winpath "$ROOT/port/tools/android_licences.py")" "$(winpath "$PKG/assets/LICENSES.txt")" "$(winpath "$DEPS/SDL2-$SDL_VER")" "$(winpath "$DEPS/openxr")"
 
 # Java: SDL's activity and ours
 # javac's @file splits on spaces, so every path is quoted (and, on Windows,
