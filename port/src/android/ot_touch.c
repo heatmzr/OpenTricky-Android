@@ -793,9 +793,15 @@ static int near_control(float x, float y)
     return -1;
 }
 
-static int finger_up(Finger *f)
+static int finger_up(Finger *f, float x, float y)
 {
     int hap = -1;
+    if (f->kind == F_CTL && f->ctl == TC_CROSS && !s_editing) {
+        /* where the thumb lifted decides, not its last move before that */
+        float cx, cy, r;
+        ctl_px(s_layout, TC_CROSS, &cx, &cy, &r);
+        f->cancel = dist(x, y, cx, cy) > 2.2f * r;
+    }
     if (!s_editing) {
         /* down and up between two reads, or a chord that gained a button
          * since the last read: keep it (a chord: all of it) for the next read.
@@ -862,6 +868,8 @@ void ot_touch_finger(int down, int up, long long id, float nx, float ny)
     if (id == -1) {                         /* everything up (the app left the screen) */
         memset(s_f, 0, sizeof s_f);
         s_quick_n = 0;
+        s_l3_p.armed = s_start_p.armed = s_circle_p.armed = s_shove_p.armed = 0;
+        s_l3_cross = 0;
         UNLOCK();
         return;
     }
@@ -876,7 +884,7 @@ void ot_touch_finger(int down, int up, long long id, float nx, float ny)
     f = finger(id, down);
     if (f) {
         if (down) hap = finger_down(f, x, y);
-        else if (up) hap = finger_up(f);
+        else if (up) hap = finger_up(f, x, y);
         else hap = finger_move(f, x, y);
     }
     UNLOCK();
@@ -896,8 +904,8 @@ void ot_touch_set_hidden(int hidden)
 {
     LOCK();
     if (hidden && !s_hidden) s_reveal = 0;
-    if (hidden) s_quick_n = 0;
     s_hidden = hidden;
+    if (!visible_locked()) s_quick_n = 0;   /* called again and again: a press on shown controls stays */
     UNLOCK();
 }
 
@@ -907,6 +915,7 @@ void ot_touch_set_context(int race, int on_ground)
     LOCK();
     if (lay != s_layout && !s_editing) {
         s_layout = lay;
+        s_quick_n = 0;                      /* a press for the screen before this one */
         if (lay == TL_RACE) s_tilt_recenter = 1;    /* tilt: centred as you hold the phone now */
         for (i = 0; i < MAXF; i++)          /* what the fingers held belongs to the other layout */
             if (s_f[i].used && s_f[i].kind != F_REVEAL) s_f[i].kind = F_STALE;

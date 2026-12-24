@@ -22,9 +22,12 @@ void ot_phone_haptic(int kind) { if (kind >= 0 && kind < 4) s_haptics[kind]++; }
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static void down(long long id, float x, float y) { ot_touch_finger(1, 0, id, x / W, y / H); }
-static void move(long long id, float x, float y) { ot_touch_finger(0, 0, id, x / W, y / H); }
-static void up(long long id) { ot_touch_finger(0, 1, id, 0, 0); }
+static float s_lx[64], s_ly[64];           /* where each finger was last: a lift comes from there */
+static void at(long long id, float x, float y) { s_lx[id & 63] = x; s_ly[id & 63] = y; }
+static void down(long long id, float x, float y) { at(id, x, y); ot_touch_finger(1, 0, id, x / W, y / H); }
+static void move(long long id, float x, float y) { at(id, x, y); ot_touch_finger(0, 0, id, x / W, y / H); }
+static void up_at(long long id, float x, float y) { ot_touch_finger(0, 1, id, x / W, y / H); }
+static void up(long long id) { up_at(id, s_lx[id & 63], s_ly[id & 63]); }
 static OtTouchPad pad(void) { OtTouchPad p; CHECK(ot_touch_get_pad(&p), "pad not active"); return p; }
 
 static void where(int c, float *x, float *y, float *r)
@@ -143,6 +146,33 @@ int main(void)
             p = pad(); CHECK(p.buttons == 0x0300, "L1 and R1 together: both, got %04x", p.buttons);
             ot_touch_test_now = 3500;
             p = pad(); CHECK(p.buttons == 0, "both over, got %04x", p.buttons);
+            /* a race, a menu and a race again before the next read: gone */
+            down(2, lx, ly); up(2);
+            ot_touch_set_context(0, 0); ot_touch_set_context(1, 1);
+            p = pad(); CHECK(p.buttons == 0, "screen changed and back: stored press gone, got %04x", p.buttons);
+            /* a pad is connected, a touch showed the controls: the regular
+             * check for pads doesn't take a press away */
+            ot_touch_set_hidden(1);
+            down(4, W * 0.5f, H * 0.5f); up(4); (void)pad();
+            ot_touch_test_now = 3600;
+            down(2, lx, ly); up(2);
+            ot_touch_set_hidden(1);
+            p = pad(); CHECK(p.buttons == 0x0100, "pads checked again: the press stays, got %04x", p.buttons);
+            ot_touch_set_hidden(0);
+            ot_touch_test_now = 3700; (void)pad();
+            /* the jump: where the thumb lifts decides whether it is cancelled */
+            where(TC_CROSS, &rx, &ry, &rr);
+            down(1, rx, ry); (void)pad(); move(1, rx - 2.1f * rr, ry); (void)pad(); up_at(1, rx - 2.5f * rr, ry);
+            p = pad(); CHECK(p.buttons == 0x1040, "lifted outside: jump cancelled, got %04x", p.buttons);
+            ot_touch_test_now = 4000; (void)pad();
+            down(1, rx, ry); (void)pad(); move(1, rx - 2.5f * rr, ry); (void)pad(); up_at(1, rx, ry);
+            p = pad(); CHECK(p.buttons == 0, "lifted back on it: a jump, got %04x", p.buttons);
+            /* the app left the screen: what the port was pressing ends too */
+            ot_touch_test_now = 4300;
+            down(1, rx, ry); (void)pad(); move(1, rx - 2.5f * rr, ry); up(1);
+            ot_touch_back();
+            ot_touch_finger(0, 0, -1, 0, 0);
+            p = pad(); CHECK(p.buttons == 0, "app left: no cancel, no Start, got %04x", p.buttons);
         }
     }
     /* the d-pad read, then rolling to another direction as it lifts: no extra direction */
