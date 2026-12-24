@@ -18,10 +18,13 @@ Alpha 1 and keeps your saves.
   second controller is seen. In Alpha 1 neither worked. Not yet tried on a device.
 - TV (32-bit): a full disc image can be read past 2 GB. In Alpha 1 the videos stored there could not be.
 - Touch: very quick touches are no longer lost, also a quick flick from a held grab; two quick grabs in a row
-  arrive one after the other; Back and a tap that skips a video work when the game runs slowly; a thumb that steers beats
-  tilt; a finger held while the screen changes no longer taps the next menu.
+  arrive one after the other; Back and a tap that skips a video work when the game runs slowly; a thumb that
+  steers beats tilt; a finger held while the screen changes no longer taps the next menu.
 - Phone and tablet: Back pauses, or goes back, also while a controller hides the touch controls.
-- Quest: a Bluetooth controller stays in use after the pause when the headset comes off.
+- Touch: where the thumb lifts decides whether a jump is cancelled; nothing stays pressed when the app is left.
+- Quest: a Bluetooth controller stays in use after the pause when the headset comes off, and only the controller
+  in use rumbles.
+- TV: a half-copied `game` folder no longer hides a disc image on a USB drive.
 - An update replaces every bundled file that changed, and a full disk no longer leaves half a file.
 - The licence texts of the code in the apps are inside them, in `assets/LICENSES.txt`.
 - Building it yourself: a changed translation tool now translates the game again.
