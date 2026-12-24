@@ -3,7 +3,7 @@
  * the PC, without a phone: fingers in, the console pad out.
  *
  *   gcc -O1 -I port/src/android port/android/tests/test_touch.c \
- *       port/src/android/ot_touch.c -lm -o build/test_touch && build/test_touch
+ *       port/src/android/ot_touch.c port/src/android/ot_tablet.c -lm -o build/test_touch && build/test_touch
  */
 #include <stdio.h>
 #include <stdlib.h>
