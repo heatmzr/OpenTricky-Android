@@ -138,7 +138,8 @@ About 5-10 minutes over Wi-Fi.
 
 **Disc image on a USB drive instead.** With a USB-C hub, the app also finds an `.iso` in its folder on a USB
 drive (`Android/data/com.opentricky.tv/files/` on the drive, made when the app first sees the drive), so the
-TV's own storage then holds only the app.
+TV's own storage then holds only the app. It is used only when there is no `game` folder on the TV: delete one
+that is there first.
 
 ## 4. Controller
 
@@ -171,6 +172,6 @@ To remove: `adb uninstall com.opentricky.tv` (deletes the game files and saves t
 
 ## Status (2026-12-20)
 
-On a Chromecast with Google TV 4K (32-bit build): installs, plays with the remote in menus and a controller
-in races, at about 9-12 frames per second in a race (the game's logic is kept at full rate; the picture is
-what drops). Speed work continues; see [FEASIBILITY.md](FEASIBILITY.md).
+On a Chromecast with Google TV 4K (32-bit build): installs, the remote works in menus, and races run at
+about 9-12 frames per second (the game's logic is kept at full rate; the picture is what drops). A Bluetooth
+controller has not been tested on a TV yet. Speed work continues; see [FEASIBILITY.md](FEASIBILITY.md).

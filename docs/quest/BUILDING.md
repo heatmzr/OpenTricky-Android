@@ -41,7 +41,7 @@ The downloads on the Releases page are signed with another key. To switch betwee
 
 1. Turn on developer mode for the headset (Meta Horizon app → Devices → Developer mode), connect it over USB and accept the debugging prompt in the headset. If the PC only sees "Reality Labs ... XRSP" devices and `adb devices` is empty, the headset is in Quest Link: leave Link and quit the Link app on the PC, then replug.
 2. `adb install -r dist/quest/OpenTricky-Quest.apk`
-3. Copy your disc to the app's folder, either extracted (a `game` folder with `default.xbe` and `data`) or as the `.iso`:
+3. Copy your disc to the app's folder, either extracted (a `game` folder with `default.xbe` and `data`; it must be the whole game, because the folder is used even when an `.iso` is there too) or as the `.iso`:
    ```bash
    adb shell mkdir -p /sdcard/Android/data/com.opentricky.quest/files
    adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.quest/files/
