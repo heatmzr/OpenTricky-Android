@@ -192,8 +192,7 @@ static float   s_opacity = 0.5f, s_dead = 0.12f, s_rumble = 0.6f;
  * now starts just past the game's dead zone (OT_TOUCH_GAME_DEADZONE, 0 = as
  * before), with its own small dead zone. Y stays as it was, so the game's
  * 0.38 still filters a light forward lean: thumbs rest forward while riding,
- * and a lifted Y flipped riders tossed up by a bump into a crash (user,
- * 2026-12-19). Flips take a firm push, as on a pad. */
+ * and a lifted Y flipped riders tossed up by a bump into a crash. Flips take a firm push, as on a pad. */
 static float   s_game_dead = 0.3805f, s_axis_dead = 0.15f;
 /* The bump latch (docs/re/notes/liftoff-crash.md). In the air
  * the game flips at 360°/s as soon as stick Y passes 0.5, with no airtime

@@ -9,7 +9,7 @@ After the same outside review. Not in the Alpha 1 APKs; they will be in the next
 - Quest: tilt-grab and tilt-brake work on their own (both are off by default).
 - Tablet: the menu's Back button is back with automatic menu buttons.
 - Disc images named `.xiso` are found, also on a TV's USB drive.
-- Phone and tablet: an incomplete `game` folder gives way to a disc image beside it.
+- Phone, tablet and TV: a `game` folder without `data/fonts/title.ffn` gives way to a disc image beside it.
 
 ## Guides (2026-12-23)
 

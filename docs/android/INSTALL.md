@@ -64,7 +64,8 @@ a second each, and the Trick Book shows one picture per rider. Everything else s
 4. Rename `game-small` to `game`. With a USB cable and "File transfer", copy it into the app's folder, so that
    `files/game/default.xbe` is there. (With adb, see "Less space" in [BUILDING.md](BUILDING.md): the folders have
    to be made first.)
-5. Start the game. Once it runs, you can delete the `.iso` from the phone.
+5. Start the game, then look in `SSX Tricky.log` in the same place. If it says `Game disc: the extracted files in`,
+   the folder is in use and you can delete the `.iso` from the phone. (Alpha 1 always uses the folder.)
 
 ## Problems
 

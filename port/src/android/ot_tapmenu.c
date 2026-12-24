@@ -663,9 +663,9 @@ static void resolve(uint32_t now)
             if (rd(page) == 0x1985D0u) {
                 /* Character Select: the riders either side of the one in the
                  * middle stand at about x 20-150 and 420-560 (measured on the
-                 * emulator); a tap on one steps to it (user request). The
+                 * emulator); a tap on one steps to it. The
                  * stage is in perspective, so the middle rider's zone is
-                 * narrower at the top than at the feet (user): its edges
+                 * narrower at the top than at the feet: its edges
                  * slant from 205/435 at the top to 160/480 at the bottom. */
                 float t = (s_ty - (row + 45.0f)) / (380.0f - (row + 45.0f));
                 if (t < 0.0f) t = 0.0f;

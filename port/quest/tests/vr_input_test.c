@@ -61,8 +61,8 @@ int main(void)
     r = idle(); r.lx = 1.0f; r.ly = 0.12f;
     ot_vr_adapter_step(&a, &r, 2, &p);
     CHECK(p.lx > 32000 && p.ly < (int)(0.3805f * 32767), "hard right with a little up: no flip");
-    /* Y is not lifted: a 40% forward lean stays under the game's 0.38 (user:
-     * a bump threw riders up and the resting lean flipped them) */
+    /* Y is not lifted: a 40% forward lean stays under the game's 0.38 (a
+     * bump threw riders up and the resting lean flipped them) */
     r = idle(); r.ly = 0.40f;
     ot_vr_adapter_step(&a, &r, 3, &p);
     CHECK(p.ly > 0 && p.ly < (int)(0.3805f * 32767), "40% forward lean stays under the game dead zone");
