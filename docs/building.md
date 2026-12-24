@@ -16,10 +16,13 @@ OpenTricky is built from three parts:
 | | |
 |---|---|
 | **MSYS2** | [msys2.org](https://www.msys2.org/), installed in `C:\msys64` (or set `MSYS2_ROOT`). |
-| **Packages** | In the **UCRT64** shell: `pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake make mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-capstone mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-pillow` |
+| **Packages** | In the **UCRT64** shell: `pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-capstone mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-pillow` |
 | **The game** | A disc image of your own **SSX Tricky (USA) Xbox** disc. |
 
 ## One command (Windows)
+
+Get the source: **Code → Download ZIP** on the project page and unpack it, or
+`git clone https://github.com/heatmzr/OpenTricky-Android.git`. Then, in a Command Prompt in that folder:
 
 ```bat
 build.bat "C:\path\to\SSX Tricky (USA).iso"
@@ -39,7 +42,7 @@ It runs five steps:
    `port/tools/fork/extra_seeds.txt`), links the hand-written pieces, then applies the fix-up passes in order:
    the upstream ones in `xboxrecomp/tools/audit/fix*.py`, then OpenTricky's in `port/tools/fork/`.
    The output is the same byte for byte from one run to the next. Every change to `gen/` is made by this script; nothing in it is edited by hand.
-3. **Compiles the game** with CMake and GCC (`-O3 -g`) into `port/build/`. A full build takes a few minutes on a fast PC.
+3. **Compiles the game** with CMake and GCC (`-O3 -g`) into `port/build/`. A full build takes 5 to 10 minutes or more.
 4. **Compiles the launcher** into `port/build-launcher/`: one static `OpenTricky.exe`, its `ui/` folder and
    `THIRD-PARTY-LICENSES.txt`. Its libraries are compiled from `port/third_party/` the first time (about 2 minutes); nothing is downloaded.
 5. **Copies** `OpenTricky.exe`, `ui/`, `THIRD-PARTY-LICENSES.txt`, `SSX Tricky.exe` and the MSYS2 DLLs the game needs into `dist/OpenTricky/`.
@@ -52,18 +55,6 @@ Run it again after pulling changes. The `.iso` argument can be left out once `ga
 
 > [!CAUTION]
 > The build contains code translated from your copy of the game. Please don't share it: point people to [OpenTricky's releases](https://github.com/GiZcesi/OpenTricky/releases) instead.
-
-## A release build
-
-```bash
-OT_RELEASE=1 ./build.sh "/c/path/to/SSX Tricky (USA).iso"
-python port/tools/make_release.py
-```
-
-Every other build reports its version as `X.Y.Z-dev` (`port/src/version.h`); `OT_RELEASE=1` (CMake option `OT_RELEASE`) drops the `-dev`.
-`make_release.py` packages `dist/OpenTricky/` as `dist/OpenTricky-<version>-win64.zip`, with a short README and the licence.
-It refuses `-dev` executables, a launcher "What's new" block (`port/launcher/app/whatsnew.txt`) that is for another version or
-still marked `draft:`, and anything that isn't part of the release: no settings file, disc image, save or log goes in.
 
 ## By hand
 
@@ -94,5 +85,5 @@ The launcher's build copies `ui/` and writes `THIRD-PARTY-LICENSES.txt` next to 
 
 `--direct` starts straight away at 640×480, with the save folder `hdd/` next to the executable.
 Settings can also be given as `XBOX_*` environment variables, which win over `settings.ini`.
-The diagnostic switches (`XBOX_FPS_LOG`, `XBOX_PROFILE`, `XBOX_NV2A_DRAWLOG`, …) are listed in `xboxrecomp/tools/audit/README.md`.
+There are diagnostic switches too (`XBOX_FPS_LOG`, `XBOX_PROFILE`, `XBOX_NV2A_DRAWLOG`, …): search the source for `getenv("XBOX_`.
 

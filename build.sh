@@ -29,7 +29,8 @@ done
 if [ -n "$missing" ]; then
     echo "missing:$missing"
     echo "In an MSYS2 UCRT64 shell:"
-    echo "  pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake make \\"
+    echo "  pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \\"
+    echo "            mingw-w64-ucrt-x86_64-make \\"
     echo "            mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-capstone \\"
     echo "            mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-pillow"
     exit 1
