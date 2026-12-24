@@ -2,8 +2,8 @@
 
 This fork is for Android and Quest, and it publishes no PC builds: to play on a PC, use
 [OpenTricky](https://github.com/GiZcesi/OpenTricky). The shared code still builds on Windows, though, for development
-and for testing VR without a headset. This page says what such a build does differently from **OpenTricky 0.1.10**, the
-version this tree is based on. The code counts and the compile check further down were made against 0.1.9.
+and for testing VR without a headset. This page says what such a build does differently from **OpenTricky 0.1.12**, the
+version this tree is based on. The compile check further down was made against 0.1.9.
 
 ## In short
 
@@ -111,12 +111,12 @@ These are on by default there and make the controls differ from OpenTricky on a 
 
 ## How much code that is
 
-Counted against OpenTricky 0.1.9, ignoring line endings and the translated game code:
+Counted against OpenTricky 0.1.12, ignoring line endings and the translated game code:
 
 | | Shared files changed | Lines | New files |
 |---|---|---|---|
-| Game side, `port/src/` | 18 of 68 | +1174 / −51 | 59 |
-| Engine, `xboxrecomp/src/` | 42 of 141 | +3304 / −508 | 28 |
+| Game side, `port/src/` | 19 of 72 | +1262 / −61 | 60 |
+| Engine, `xboxrecomp/src/` | 42 of 125 | +3314 / −509 | 28 |
 
 These totals cover every platform, and **much of it isn't this fork's work or isn't used on Windows**:
 
@@ -128,4 +128,4 @@ These totals cover every platform, and **much of it isn't this fork's work or is
   `vr_stereo.c`, `distfog.c`, `tvthin.c`, `alttracks.c`, `riderfiles.c`, `riderarena.c`, `knockdown.c`,
   `netplay/np_net.c` and `netplay/np_menu.c` (about 4,700 lines).
 
-To see the exact differences, compare this tree with OpenTricky's `v0.1.9` tag.
+To see the exact differences, compare this tree with OpenTricky's `v0.1.12` tag.

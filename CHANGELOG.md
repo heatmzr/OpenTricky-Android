@@ -2,8 +2,12 @@
 
 ## Alpha 2 (android-alpha.2)
 
-Fixes after an outside review. Installs over Alpha 1 and keeps your saves.
+Now built on OpenTricky 0.1.12 (Alpha 1 was on 0.1.7), plus fixes after two outside reviews. Installs over
+Alpha 1 and keeps your saves.
 
+- OpenTricky's changes from 0.1.8 to 0.1.12 to the game, its picture and its controllers. Its launcher and its
+  online play are for Windows and aren't in these apps.
+- OpenTricky 0.1.12's console-exact maths also runs on ARM.
 - Quest: the race pauses when the headset comes off or the system menu opens. Not yet tried in a headset.
 - Quest: no button presses by themselves after about 25 days without a headset restart.
 - Quest: tilt-grab and tilt-brake work on their own (both are off by default).
@@ -13,7 +17,8 @@ Fixes after an outside review. Installs over Alpha 1 and keeps your saves.
 - Rumble: the game's rumble now reaches the controller, the phone's motor and the Quest controllers, and a
   second controller is seen. In Alpha 1 neither worked. Not yet tried on a device.
 - TV (32-bit): a full disc image can be read past 2 GB. In Alpha 1 the videos stored there could not be.
-- Touch: very quick touches are no longer lost, also a quick flick from a held grab; a thumb that steers beats
+- Touch: very quick touches are no longer lost, also a quick flick from a held grab; two quick grabs in a row
+  arrive one after the other; Back and a tap that skips a video work when the game runs slowly; a thumb that steers beats
   tilt; a finger held while the screen changes no longer taps the next menu.
 - Phone and tablet: Back pauses, or goes back, also while a controller hides the touch controls.
 - Quest: a Bluetooth controller stays in use after the pause when the headset comes off.
