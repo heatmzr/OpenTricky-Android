@@ -11,7 +11,7 @@ OpenTricky is built from three parts:
 - **The launcher**, `OpenTricky.exe`: a separate program in `port/launcher/` (RmlUi, SDL3 and FreeType, built from
   `port/third_party/`). It finds your disc image, holds the settings and starts the game.
 
-## What you need
+## What you need (Windows)
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ OpenTricky is built from three parts:
 | **Packages** | In the **UCRT64** shell: `pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake make mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-capstone mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-pillow` |
 | **The game** | A disc image of your own **SSX Tricky (USA) Xbox** disc. |
 
-## One command
+## One command (Windows)
 
 ```bat
 build.bat "C:\path\to\SSX Tricky (USA).iso"

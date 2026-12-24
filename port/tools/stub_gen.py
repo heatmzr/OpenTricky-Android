@@ -66,7 +66,7 @@ def main():
         "static void stub_stop(const char *name)",
         "{",
         '    fprintf(stderr, "This build has no translated game code (%s): build it from your own '
-        'copy of the game, see docs/switch.md.\\n", name);',
+        'copy of the game, see docs/building.md.\\n", name);',
         "    abort();",
         "}",
     ]

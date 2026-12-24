@@ -9,7 +9,7 @@
 #
 # The Win32 calls the game's host code makes come from xboxrecomp's platform
 # layer plus port/src/posix/ (headers named after the Windows ones, so the
-# shared sources keep their includes). See docs/switch.md.
+# shared sources keep their includes). See OpenTrickyNX's docs/switch.md.
 # ============================================================================
 
 set(CMAKE_C_STANDARD 11)
@@ -118,7 +118,7 @@ if(NOT RECOMP_GEN_SOURCES AND NOT SSX_STUB_GEN)
     message(FATAL_ERROR
         "port/src/recomp/gen/ is empty: the translated game code has not been "
         "generated yet. It is made from your own copy of the game and is never "
-        "stored in this repository -- see docs/switch.md.")
+        "stored in this repository -- see docs/building.md.")
 endif()
 
 set(GAME_SOURCES
