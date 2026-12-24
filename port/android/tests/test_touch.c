@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * test_touch.c -- the touch controls' logic (port/src/android/ot_touch.c) on
  * the PC, without a phone: fingers in, the console pad out.

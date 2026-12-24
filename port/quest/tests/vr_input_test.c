@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * vr_input_test.c -- host test of the Touch -> pad adapter (port/src/quest/ot_vr_input.c).
  *

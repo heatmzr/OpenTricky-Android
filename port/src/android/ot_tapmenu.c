@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_tapmenu.c -- tap the menus directly on the phone (OT_PHONE).
  * See docs/android/TAP-MENUS.md for the findings and the reasons.

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * test_tablet.c -- PC checks of the tablet's touch layouts (ot_tablet.c),
  * and their pictures for docs/android/TABLET.md.

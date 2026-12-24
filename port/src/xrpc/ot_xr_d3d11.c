@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_xr_d3d11.c -- the PC test bench of the Quest's VR layer: ot_xr.h on
  * Windows, Direct3D 11, for an OpenXR runtime on the PC. Built only with

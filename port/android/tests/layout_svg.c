@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * layout_svg.c -- draws the touch controls' default layouts (ot_touch.c) as
  * SVG pictures for docs/android/: a 2340x1080 screen (Galaxy S26), the game's

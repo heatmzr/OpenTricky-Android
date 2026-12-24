@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /* ot_tapmenu.h -- tap the menus directly (OT_PHONE); see ot_tapmenu.c and
  * docs/android/TAP-MENUS.md. Both are called under ot_touch.c's lock. */
 #ifndef OT_TAPMENU_H

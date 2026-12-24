@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_phone.c -- the Android phone build's glue (OT_PHONE; port/android/).
  *

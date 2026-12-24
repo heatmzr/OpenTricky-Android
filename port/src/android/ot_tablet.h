@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_tablet.h -- tablets in the Android build (OT_PHONE): see ot_tablet.c
  * and docs/android/TABLET.md.

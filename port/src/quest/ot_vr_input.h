@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_vr_input.h -- Touch / Touch Plus controllers -> the game's Xbox pad.
  *

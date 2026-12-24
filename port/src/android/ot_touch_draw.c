@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_touch_draw.c -- draws the touch controls (ot_touch.c) with OpenGL ES 3
  * over the finished picture, on the window's framebuffer, just before it is

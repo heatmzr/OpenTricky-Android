@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_xr.c -- Meta Quest: OpenXR session, the game's picture on a screen in
  * the headset, controllers in. See ot_xr.h.

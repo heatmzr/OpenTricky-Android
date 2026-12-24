@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 heatmzr
 """App icons from the game's own logo, cut out of your disc.
 
     make_app_icons.py "path/to/SSX Tricky (USA).iso" [out]   (out: build/app-icons)

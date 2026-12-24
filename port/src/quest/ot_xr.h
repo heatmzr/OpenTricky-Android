@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 heatmzr */
 /*
  * ot_xr.h -- Meta Quest: the OpenXR session, the picture's place in the
  * headset and the Touch controllers as the game's pad.
