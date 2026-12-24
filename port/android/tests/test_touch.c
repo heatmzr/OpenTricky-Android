@@ -467,6 +467,28 @@ int main(void)
     ot_touch_view(&v);
     CHECK(!v.on[TC_BACK] && v.on[TC_CROSS], "race: unchanged");
 
+    /* a finger held across a screen change does nothing there: lifted soon
+     * after the race ends, on no control, it is no menu tap */
+    {
+    extern int ot_touch_test_on_item, ot_touch_test_taps;
+    ot_touch_set_context(1, 0);
+    ot_touch_test_ready = 1;
+    ot_touch_test_on_item = 1;
+    ot_touch_test_now += 1000;
+    {
+        int taps = ot_touch_test_taps;
+        down(31, 0.55f * W, 0.40f * H);         /* the race's open right half: a shove finger */
+        ot_touch_set_context(0, 0);             /* the race ends under it */
+        ot_touch_test_now += 200;
+        up(31);
+        CHECK(ot_touch_test_taps == taps, "a finger from the race is no menu tap");
+        p = pad(); CHECK(p.buttons == 0, "a finger from the race: nothing, got %04x", p.buttons);
+        down(32, 0.55f * W, 0.40f * H); up(32); /* a new tap there is one */
+        CHECK(ot_touch_test_taps == taps + 1, "a new finger taps the menu");
+    }
+    ot_touch_test_on_item = 0;
+    }
+
     printf("%s: %d failure(s)\n", fails ? "FAILED" : "ok", fails);
     return fails != 0;
 }

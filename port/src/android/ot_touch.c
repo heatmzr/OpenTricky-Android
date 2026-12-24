@@ -158,7 +158,8 @@ static const OtPlace k_def[TL_COUNT][TC_COUNT] = {
 };
 
 /* ── State ──────────────────────────────────────────────────────────── */
-enum { F_NONE, F_CTL, F_CHORD, F_STICK, F_DPAD, F_SHOVE, F_EDIT, F_EDBTN, F_REVEAL };
+enum { F_NONE, F_CTL, F_CHORD, F_STICK, F_DPAD, F_SHOVE, F_EDIT, F_EDBTN, F_REVEAL,
+       F_STALE };   /* down on the screen before this one: nothing until lifted */
 #define MAXF 10
 #define CHORD_MASK ((1u << TC_SQUARE) | (1u << TC_L1) | (1u << TC_R1) | (1u << TC_L2) | (1u << TC_R2))
 #define IS_GRAB(c) ((c) >= TC_L1 && (c) <= TC_R2)
@@ -806,7 +807,7 @@ void ot_touch_set_context(int race, int on_ground)
         s_layout = lay;
         if (lay == TL_RACE) s_tilt_recenter = 1;    /* tilt: centred as you hold the phone now */
         for (i = 0; i < MAXF; i++)          /* what the fingers held belongs to the other layout */
-            if (s_f[i].used && s_f[i].kind != F_REVEAL) s_f[i].kind = F_NONE;
+            if (s_f[i].used && s_f[i].kind != F_REVEAL) s_f[i].kind = F_STALE;
     }
     s_ground = on_ground;
     UNLOCK();
