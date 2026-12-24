@@ -7,7 +7,7 @@ Fixes after an outside review. Installs over Alpha 1 and keeps your saves.
 - Quest: the race pauses when the headset comes off or the system menu opens. Not yet tried in a headset.
 - Quest: no button presses by themselves after about 25 days without a headset restart.
 - Quest: tilt-grab and tilt-brake work on their own (both are off by default).
-- Tablet: the menu's Back button is back with automatic menu buttons.
+- Tablet: with `OT_TOUCH_MENU_BUTTONS=auto` (not the default), the menus have their Back button again.
 - Disc images named `.xiso` are found, also on a TV's USB drive.
 - Phone, tablet and TV: a `game` folder without `data/fonts/title.ffn` gives way to a disc image beside it.
 - Smaller apps: they no longer carry debugging data or folder names from the PC they were built on
