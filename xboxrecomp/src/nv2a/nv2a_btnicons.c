@@ -26,7 +26,12 @@
 #include "nv2a_btnicons.h"
 #include "../kernel/xbox_xdvdfs.h"
 
-BOOL xbox_translate_path(const char *xbox_path, WCHAR *host_path_buf, DWORD buf_size);   /* kernel_path.c */
+/* kernel_path.c; the host path is wide on Windows, UTF-8 bytes elsewhere (kernel.h: xbox_host_char) */
+#ifdef _WIN32
+BOOL xbox_translate_path(const char *xbox_path, WCHAR *host_path_buf, DWORD buf_size);
+#else
+BOOL xbox_translate_path(const char *xbox_path, char *host_path_buf, DWORD buf_size);
+#endif
 
 #define BCDEC_IMPLEMENTATION
 #define BCDEC_STATIC

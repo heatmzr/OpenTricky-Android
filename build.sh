@@ -29,7 +29,8 @@ done
 if [ -n "$missing" ]; then
     echo "missing:$missing"
     echo "In an MSYS2 UCRT64 shell:"
-    echo "  pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake make \\"
+    echo "  pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \\"
+    echo "            mingw-w64-ucrt-x86_64-make \\"
     echo "            mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-capstone \\"
     echo "            mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-pillow"
     exit 1
@@ -64,7 +65,7 @@ else
     echo "$NEW_STAMP" > "$STAMP"
 fi
 
-echo "== [3/5] compiling the game (5 to 10 minutes the first time, then only what changed)"
+echo "== [3/5] compiling the game (10 to 30 minutes the first time, then only what changed)"
 # Source paths are recorded relative to this folder: no user name in the exe.
 WROOT="$(cygpath -m "$ROOT" 2>/dev/null || echo "$ROOT")"
 # Release or not (OT_RELEASE=1): switching recompiles everything once.

@@ -9,7 +9,7 @@
 #
 # The Win32 calls the game's host code makes come from xboxrecomp's platform
 # layer plus port/src/posix/ (headers named after the Windows ones, so the
-# shared sources keep their includes). See docs/switch.md.
+# shared sources keep their includes). See OpenTrickyNX's docs/switch.md.
 # ============================================================================
 
 set(CMAKE_C_STANDARD 11)
@@ -111,6 +111,18 @@ if(ANDROID)
         add_compile_definitions(XBOX_STACK_UNCHECKED=1)
     endif()
 endif()
+# GCC 16 may join a volatile load or store with the instruction next to it.
+# The fault handler (xboxrecomp/src/platform/host_fault.c) steps over single
+# accesses to the trapped hardware registers and knows only some of the joined
+# forms: keep them apart. C only (no C++ file here reads game memory).
+# Compilers without the option skip it. Not for the Switch: not measured there.
+if(NOT NINTENDO_SWITCH)
+    include(CheckCCompilerFlag)
+    check_c_compiler_flag(-fno-fuse-ops-with-volatile-access OT_HAVE_NO_FUSE_VOLATILE)
+    if(OT_HAVE_NO_FUSE_VOLATILE)
+        add_compile_options("$<$<COMPILE_LANGUAGE:C>:-fno-fuse-ops-with-volatile-access>")
+    endif()
+endif()
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 
 file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
@@ -118,7 +130,7 @@ if(NOT RECOMP_GEN_SOURCES AND NOT SSX_STUB_GEN)
     message(FATAL_ERROR
         "port/src/recomp/gen/ is empty: the translated game code has not been "
         "generated yet. It is made from your own copy of the game and is never "
-        "stored in this repository -- see docs/switch.md.")
+        "stored in this repository -- see docs/building.md.")
 endif()
 
 set(GAME_SOURCES
@@ -230,6 +242,9 @@ add_library(ssx_miniz STATIC third_party/miniz/miniz.c)
 target_include_directories(ssx_miniz PUBLIC third_party/miniz)
 target_compile_definitions(ssx_miniz PUBLIC ${OT_MINIZ_DEFS})
 target_link_libraries(ssx_host PRIVATE ssx_miniz)
+# nv2a_designs.c calls it from inside xbox_nv2a: said here so that GNU ld, which
+# reads static libraries in order, gets miniz after it.
+target_link_libraries(xbox_nv2a PRIVATE ssx_miniz)
 if(OT_PACKED_FILES)
     add_library(ot_pack STATIC src/ot_pack.c src/ot_pack_fd.c)
     target_include_directories(ot_pack PUBLIC src)

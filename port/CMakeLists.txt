@@ -13,7 +13,7 @@ cmake_minimum_required(VERSION 3.20)
 
 project(ssx_tricky C CXX)
 
-# Linux and Nintendo Switch builds (docs/switch.md) share everything below up
+# Linux and Nintendo Switch builds (OpenTrickyNX's docs/switch.md) share everything below up
 # to the executable; they skip the Windows resources and the launcher, and
 # take their Win32 vocabulary from port/src/posix/.
 if(NOT WIN32)

@@ -13,15 +13,21 @@ OpenTricky is built from three parts:
 - **The launcher**, `OpenTricky.exe`: a separate program in `port/launcher/` (RmlUi, SDL3 and FreeType, built from
   `port/third_party/`). It finds your disc image, holds the settings and starts the game.
 
-## What you need
+## What you need (Windows)
 
 | | |
 |---|---|
 | **MSYS2** | [msys2.org](https://www.msys2.org/), installed in `C:\msys64` (or set `MSYS2_ROOT`). |
-| **Packages** | In the **UCRT64** shell: `pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake make mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-capstone mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-pillow` |
+| **Packages** | In the **UCRT64** shell: `pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-capstone mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-pillow` |
 | **The game** | A disc image of your own **SSX Tricky (USA) Xbox** disc. |
+| **Disk space** | About 2 GB, plus MSYS2 and the disc image. |
+| **Memory** | About 2 GB free for each compiler running at once; see below to run fewer. |
 
-## One command
+## One command (Windows)
+
+Get the source: **Code → Download ZIP** on the project page and unpack it, or
+`git clone https://github.com/heatmzr/OpenTricky-Android.git`. Use a folder without spaces in its path: the build
+may fail otherwise. Then, in a Command Prompt in that folder:
 
 ```bat
 build.bat "C:\path\to\SSX Tricky (USA).iso"
@@ -33,6 +39,15 @@ or, from the UCRT64 shell:
 ./build.sh "/c/path/to/SSX Tricky (USA).iso"
 ```
 
+The build starts one compiler for each processor thread, and the translated files need up to 1.7 GB each. If the PC has
+less than about 2 GB of free memory per thread, limit it first, in the same Command Prompt:
+
+```bat
+set OMP_NUM_THREADS=3
+```
+
+(in the UCRT64 shell: `export OMP_NUM_THREADS=3`). A build that was stopped carries on when you run it again.
+
 It runs five steps:
 
 1. **Reads your disc image.** `port/tools/extract_iso.py` copies `default.xbe` and two texture files (used for the program icon) into `game_files/`.
@@ -41,7 +56,7 @@ It runs five steps:
    `port/tools/fork/extra_seeds.txt`), links the hand-written pieces, then applies the fix-up passes in order:
    the upstream ones in `xboxrecomp/tools/audit/fix*.py`, then OpenTricky's in `port/tools/fork/`.
    The output is the same byte for byte from one run to the next. Every change to `gen/` is made by this script; nothing in it is edited by hand.
-3. **Compiles the game** with CMake and GCC (`-O3 -g`) into `port/build/`. A full build takes a few minutes on a fast PC.
+3. **Compiles the game** with CMake and GCC (`-O3 -g`) into `port/build/`. A full build takes about 10 to 30 minutes, depending on the PC.
 4. **Compiles the launcher** into `port/build-launcher/`: one static `OpenTricky.exe`, its `ui/` folder and
    `THIRD-PARTY-LICENSES.txt`. Its libraries are compiled from `port/third_party/` the first time (about 2 minutes); nothing is downloaded.
 5. **Copies** `OpenTricky.exe`, `ui/`, `THIRD-PARTY-LICENSES.txt`, `SSX Tricky.exe` and the MSYS2 DLLs the game needs into `dist/OpenTricky/`.
@@ -54,18 +69,6 @@ Run it again after pulling changes. The `.iso` argument can be left out once `ga
 
 > [!CAUTION]
 > The build contains code translated from your copy of the game. Please don't share it: point people to [OpenTricky's releases](https://github.com/GiZcesi/OpenTricky/releases) instead.
-
-## A release build
-
-```bash
-OT_RELEASE=1 ./build.sh "/c/path/to/SSX Tricky (USA).iso"
-python port/tools/make_release.py
-```
-
-Every other build reports its version as `X.Y.Z-dev` (`port/src/version.h`); `OT_RELEASE=1` (CMake option `OT_RELEASE`) drops the `-dev`.
-`make_release.py` packages `dist/OpenTricky/` as `dist/OpenTricky-<version>-win64.zip`, with a short README and the licence.
-It refuses `-dev` executables, a launcher "What's new" block (`port/launcher/app/whatsnew.txt`) that is for another version or
-still marked `draft:`, and anything that isn't part of the release: no settings file, disc image, save or log goes in.
 
 ## By hand
 

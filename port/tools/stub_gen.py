@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 # What the translator and its fix-up passes define (port/tools/fork_regen.sh).
-GAME_SYMBOL = re.compile(r"^(sub_[0-9A-Fa-f]+|loc_[0-9A-Fa-f]+|xbe_entry_point|recomp_lookup"
+GAME_SYMBOL = re.compile(r"^(sub_[0-9A-Fa-f]+(?:_lifted)?|loc_[0-9A-Fa-f]+|xbe_entry_point|recomp_lookup"
                          r"|recomp_dispatch_init|g_last_loc|g_main_loc)$")
 
 # The ones that are data, or return something, with their C definitions.
@@ -66,7 +66,7 @@ def main():
         "static void stub_stop(const char *name)",
         "{",
         '    fprintf(stderr, "This build has no translated game code (%s): build it from your own '
-        'copy of the game, see docs/switch.md.\\n", name);',
+        'copy of the game, see docs/building.md.\\n", name);',
         "    abort();",
         "}",
     ]
