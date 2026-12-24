@@ -899,11 +899,21 @@ void ot_touch_finger(int down, int up, long long id, float nx, float ny)
     if (hap >= 0 && s_haptics) ot_phone_haptic(hap);
 }
 
+/* In the pause menu the game takes Start as Cross, so also as "yes" to "Are
+ * you sure?": Back must not send it there. */
+static int s_paused;
+void ot_touch_set_paused(int paused)
+{
+    LOCK();
+    s_paused = paused;
+    UNLOCK();
+}
+
 void ot_touch_back(void)
 {
     LOCK();
     if (s_editing) { s_editing = 0; s_sel = -1; layout_save(); say("layout saved"); }
-    else if (s_layout == TL_RACE) pulse_arm(&s_start_p, now_ms(), 120);   /* pause */
+    else if (s_layout == TL_RACE && !s_paused) pulse_arm(&s_start_p, now_ms(), 120);   /* pause */
     else pulse_arm(&s_circle_p, now_ms(), 120);                          /* back out of a menu */
     UNLOCK();
 }

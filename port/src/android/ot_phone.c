@@ -48,6 +48,7 @@ int d3d8_VideoFrameNow(void);           /* d3d8_gl_device.c */
 #include "ot_padrumble.h"     /* one rumble state per controller */
 #include "ot_audio_mix.h"
 #include "ot_tapmenu.h"
+#include "../ot_racemenu.h"    /* is the pause menu open */
 
 /* ── Hints, before SDL starts (the library is loaded before SDL_main) ── */
 __attribute__((constructor)) static void phone_hints(void)
@@ -276,6 +277,7 @@ static void read_context(void)
      * race): the menu layout, so short taps reach ot_tapmenu */
     if (in_race && ot_tapmenu_race_menu_up()) in_race = ground = 0;
     ot_touch_set_context(in_race, ground);
+    ot_touch_set_paused(otrm_pause() != 0);
     ot_touch_set_rider_event(in_race ? ev : -1);   /* the bump latch (liftoff-crash.md) */
 }
 

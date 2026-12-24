@@ -129,7 +129,7 @@ The GameCube's A = jump and B = boost ("Turbo") come from a pre-release preview 
 
 ### Back gesture or key
 
-In a race it pauses. In menus it backs out (○). In the editor it saves and closes.
+In a race it pauses. In menus and in the pause menu it backs out (○), so it answers "no" to "Are you sure?"; to race on, choose Continue. In the editor it saves and closes.
 
 ### Look
 

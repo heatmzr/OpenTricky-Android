@@ -75,6 +75,8 @@ void ot_touch_finger(int down, int up, long long id, float x, float y); /* x, y 
 void ot_touch_back(void);                       /* the system Back */
 void ot_touch_set_hidden(int hidden);           /* a controller is connected */
 void ot_touch_set_context(int race, int on_ground);
+/* The race's pause menu is open: Back is Circle (no, cancel), not Start. */
+void ot_touch_set_paused(int paused);
 void ot_touch_set_rider_event(int ev);          /* the rider's event state R+0x458 in a race, -1 otherwise */
 int  ot_touch_get_pad(OtTouchPad *p);           /* 1 when the touch controls are in use */
 void ot_touch_view(OtTouchView *v);

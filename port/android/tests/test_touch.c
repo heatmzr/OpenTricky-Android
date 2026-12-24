@@ -164,7 +164,20 @@ int main(void)
             ot_touch_back();                    /* Back in a menu: Circle, also when that changes the screen */
             ot_touch_set_context(1, 1);
             p = pad(); CHECK(p.buttons == 0x2000, "menu's Back stays, got %04x", p.buttons);
-            ot_touch_test_now = 3800; (void)pad();
+            ot_touch_test_now = 3750; (void)pad();
+            ot_touch_set_paused(1);             /* the pause menu: Back is no, never Start (yes) */
+            ot_touch_back();
+            p = pad(); CHECK(p.buttons == 0x2000, "paused: Back is Circle, got %04x", p.buttons);
+            ot_touch_set_hidden(1);
+            ot_touch_test_now = 3900; (void)ot_touch_get_pad(&p);
+            ot_touch_back(); (void)ot_touch_get_pad(&p);
+            CHECK(p.buttons == 0x2000, "paused, controls hidden: Back is Circle, got %04x", p.buttons);
+            ot_touch_set_hidden(0);
+            ot_touch_test_now = 4050; (void)pad();
+            ot_touch_set_paused(0);
+            ot_touch_back();
+            p = pad(); CHECK(p.buttons == 0x0010, "racing: Back is Start, got %04x", p.buttons);
+            ot_touch_test_now = 4200; (void)pad();
             /* a race, a menu and a race again before the next read: gone */
             down(2, lx, ly); up(2);
             ot_touch_set_context(0, 0); ot_touch_set_context(1, 1);
@@ -173,21 +186,21 @@ int main(void)
              * check for pads doesn't take a press away */
             ot_touch_set_hidden(1);
             down(4, W * 0.5f, H * 0.5f); up(4); (void)pad();
-            ot_touch_test_now = 3850;
+            ot_touch_test_now = 4250;
             down(2, lx, ly); up(2);
             ot_touch_set_hidden(1);
             p = pad(); CHECK(p.buttons == 0x0100, "pads checked again: the press stays, got %04x", p.buttons);
             ot_touch_set_hidden(0);
-            ot_touch_test_now = 3950; (void)pad();
+            ot_touch_test_now = 4350; (void)pad();
             /* the jump: where the thumb lifts decides whether it is cancelled */
             where(TC_CROSS, &rx, &ry, &rr);
             down(1, rx, ry); (void)pad(); move(1, rx - 2.1f * rr, ry); (void)pad(); up_at(1, rx - 2.5f * rr, ry);
             p = pad(); CHECK(p.buttons == 0x1040, "lifted outside: jump cancelled, got %04x", p.buttons);
-            ot_touch_test_now = 4200; (void)pad();
+            ot_touch_test_now = 4600; (void)pad();
             down(1, rx, ry); (void)pad(); move(1, rx - 2.5f * rr, ry); (void)pad(); up_at(1, rx, ry);
             p = pad(); CHECK(p.buttons == 0, "lifted back on it: a jump, got %04x", p.buttons);
             /* the app left the screen: what the port was pressing ends too */
-            ot_touch_test_now = 4500;
+            ot_touch_test_now = 4900;
             down(1, rx, ry); (void)pad(); move(1, rx - 2.5f * rr, ry); up(1);
             ot_touch_back();
             ot_touch_finger(0, 0, -1, 0, 0);
