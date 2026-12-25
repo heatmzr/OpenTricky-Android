@@ -72,6 +72,10 @@ extern int g_np_net_on;
 void np_net_init(void);
 /* The mode now: 0 off, 1 host, 2 join. */
 int np_net_mode(void);
+/* 1 when the last join was refused because the two copies differ (game
+ * version, track pack, a setting), on the host and on the guest, until a
+ * join succeeds or netplay restarts. The log says what differs. */
+int np_net_refused(void);
 /* Switches netplay on the game thread, between races (the title's
  * MULTIPLAYER item, np_menu.c): 0 off, 1 host, 2 join (the first host found
  * on the Wi-Fi). Stops the old mode, starts the new one and makes the

@@ -225,6 +225,10 @@ static void nn_mlock_release(void) {}
 /* ── Protocol ── */
 #define NN_MAGIC      0x324E504Eu   /* "NPN2" (upstream "NPNT" is not compatible) */
 #define NN_PROTO      4u            /* bumped on any incompatible change (2: players, 3: settings, 4: more) */
+/* The game's own version, compared like a setting: raise it whenever the simulation
+ * changes (maths, translated code). Copies from before 0.1.12 declare nothing, which
+ * counts as 0, so they and this one refuse each other and log why. */
+#define NN_GAME_VERSION 112u
 #define NN_PORT       45210
 #define NN_ROSTER_VA  0x001DE900u
 #define NN_ROSTER_N   0x001DE8FCu
@@ -328,6 +332,7 @@ static struct {
     int      my_pid;                      /* guest: from WELCOME, -1 before */
     int      ever;                        /* guest: was connected once */
     int      refused;                     /* guest: the host refused my settings */
+    int      differ;                      /* both: the last join was refused (np_net_refused) */
     uint32_t alive;                       /* guest: host's view (HB) */
     nn_setup setup;   int setup_load;     /* host: published, -1 = none */
     nn_seed  seed;    int seed_seq;
@@ -670,7 +675,7 @@ static int nn_rx_locked(uint8_t *b, int len, const struct sockaddr_in *from, uin
                 /* different race settings: refused, with ours so the guest can say what */
                 if (len < (int)sizeof(nn_hello)) snprintf(why, sizeof why, "no settings sent");
                 if (g->connected || !g->bye) fprintf(stderr, "[NET] player %d refused: settings differ: %s\n", pid, why);
-                g->connected = 0; g->bye = 1;
+                g->connected = 0; g->bye = 1; s_n.differ = 1;
                 nn_hdr_set((nn_hdr *)reply, T_REFUSE, 0);
                 memcpy(&((nn_hello *)reply)->set, &s_set, sizeof s_set);
                 rlen = sizeof(nn_hello);
@@ -679,7 +684,7 @@ static int nn_rx_locked(uint8_t *b, int len, const struct sockaddr_in *from, uin
             if (!g->connected || g->bye)
                 fprintf(stderr, "[NET] player %d connected from %s:%u\n", pid, inet_ntoa(from->sin_addr),
                         ntohs(from->sin_port));
-            g->connected = 1; g->bye = 0;
+            g->connected = 1; g->bye = 0; s_n.differ = 0;
             nn_hdr_set((nn_hdr *)reply, T_WELCOME, 0);
             ((nn_hdr *)reply)->pid = (uint8_t)pid;
             rlen = sizeof(nn_hdr);
@@ -770,15 +775,15 @@ static int nn_rx_locked(uint8_t *b, int len, const struct sockaddr_in *from, uin
             if (!nn_settings_differ(&s_set, &((const nn_hello *)b)->set, why, sizeof why))
                 snprintf(why, sizeof why, "settings changed since");
             fprintf(stderr, "[NET] the host refused this copy: race settings differ: %s. "
-                    "Use the same assist / speed settings on every device. Solo.\n", why);
+                    "Use the same game version, track pack and assist / speed settings on every device. Solo.\n", why);
         }
-        s_n.refused = 1;
+        s_n.refused = s_n.differ = 1;
         break;
     case T_WELCOME:
         if (!s_n.p[0].connected || s_n.my_pid != pid)
             fprintf(stderr, "[NET] connected to the host: I am player %d\n", pid);
         if (pid > 0 && pid < (int)NN_MAXP) s_n.my_pid = pid;
-        s_n.p[0].connected = 1; s_n.p[0].bye = 0; s_n.ever = 1;
+        s_n.p[0].connected = 1; s_n.p[0].bye = 0; s_n.ever = 1; s_n.differ = 0;
         break;
     case T_HB: {
         uint32_t i;
@@ -1866,6 +1871,7 @@ static void nn_start(const char *e)
     if (s_cfg.max_players > 6u) s_cfg.max_players = 6u;     /* riders in a race */
     v = getenv("XBOX_NET_TEST_SET");  /* test: a declared setting, to check refusal */
     if (v && *v) np_net_setting("test", (uint32_t)atoi(v));
+    np_net_setting("game version", NN_GAME_VERSION);
     nn_declare_track_pack();
 
     if (!once) nn_lock_init();
@@ -1949,6 +1955,14 @@ void np_net_init(void)
 int np_net_mode(void)
 {
     return !g_np_net_on ? 0 : s_cfg.host ? 1 : 2;
+}
+
+int np_net_refused(void)
+{
+    int r;
+    if (!g_np_net_on) return 0;
+    nn_lock(); r = s_n.differ; nn_unlock();
+    return r;
 }
 
 /* recomp_manual.c: this thread's cache of resolved indirect calls. */

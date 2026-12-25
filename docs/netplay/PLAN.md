@@ -130,7 +130,9 @@ Netplay switches on or off at once: no restart is needed.
   The Single Event AI difficulty `[0x1DECAC]` and the World Circuit tier
   `[0x1DECA4]` are copied from the host (21 constants/tables checked). Assist
   features declare their values with `np_net_setting(name, value)`; player
-  assists count too, for fairness. Protocol 4. The track pack (`XBOX_ALTTRACKS`
+  assists count too, for fairness. Protocol 4. The game's version
+  (`NN_GAME_VERSION`) is declared the same way, so copies from before 0.1.12,
+  which calculate differently, are refused. The track pack (`XBOX_ALTTRACKS`
   and its lift settings) is declared, by name: two packs with the same name but
   different files are not noticed.
 - **Not compared (Dec 21 reading):** small floating-point differences between
@@ -157,7 +159,9 @@ Netplay switches on or off at once: no restart is needed.
     or several network adapters may send out on the wrong one, and a phone
     with mobile data on may not send over a Wi-Fi without internet. Use
     `join:IP`, or make that device the host.
-  - A refused guest still shows "Multiplayer: Join"; only the log says why.
+  - After a refusal the title says "Multiplayer: settings differ" on both
+    devices, once, before the game starts alone; the log says which setting.
+    A copy from before 0.1.12 shows nothing. Not yet tested.
 - The guest takes the character of the host's roster entry for its slot.
   Which roster bytes pick the character and board: see Next steps, item 2.
 - The remote rider shows as "CPU" in HUD and results; pause is not shared;

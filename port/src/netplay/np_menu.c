@@ -67,6 +67,7 @@ static uint32_t vcall(uint32_t obj, uint32_t slot, int n, const uint32_t *args)
  * this, not the mode that came on, so JOIN is reachable after a HOST that
  * failed (the port taken by another copy on the same computer). */
 static int s_pick;
+static int s_told;                  /* the player has seen that a join was refused */
 
 static void set_text(void)
 {
@@ -77,6 +78,7 @@ static void set_text(void)
     if (s_item < 0x1000u || s_text < 0x1000u) return;
     if (on) s_pick = on;
     snprintf(t, sizeof t, "%s%s", k_mode[s_pick], s_pick && on != s_pick ? " (failed)" : "");
+    if (np_net_refused()) snprintf(t, sizeof t, "Multiplayer: settings differ");
     for (k = 0; k + 1 < TEXT_CAP && t[k]; k++) MEM8(s_text + k) = (uint8_t)t[k];
     MEM8(s_text + k) = 0;
     a[0] = s_text;
@@ -143,7 +145,21 @@ static void hook_title_selected(void)
 {
     uint32_t item = MEM32(g_esp + 4u);
     int want;
-    if (item < 0x1000u || item != s_item || MEM32(item + 4u) != ITEM_ID) { sub_000971D0(); return; }
+    if (item < 0x1000u || item != s_item || MEM32(item + 4u) != ITEM_ID) {
+        /* START GAME after a refused join: say so once on our row instead of
+         * starting; the next press starts the game, alone. */
+        if (!np_net_refused()) s_told = 0;
+        else if (!s_told && s_item >= 0x1000u && item >= 0x1000u && MEM32(item + 4u) == 0u) {
+            s_told = 1;
+            set_text();
+            fprintf(stderr, "[NET] menu: a join was refused (see above): told the player\n");
+            g_esp += 8u;                        /* `ret 4`, as below */
+            return;
+        }
+        sub_000971D0();
+        return;
+    }
+    s_told = 0;
     want = s_pick = (s_pick + 1) % 3;
     if (np_net_set_mode(want) != want)
         fprintf(stderr, "[NET] menu: %s did not start (see above); off\n", want == 1 ? "host" : "join");

@@ -12,6 +12,13 @@
 # shared sources keep their includes). See OpenTrickyNX's docs/switch.md.
 # ============================================================================
 
+# No a*b+c as one fused multiply-add, as on Windows (CMakeLists.txt, which
+# returns before its own line for these builds): it rounds once instead of
+# twice, and the copies in one local race must all calculate the same.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:-ffp-contract=off>)
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
