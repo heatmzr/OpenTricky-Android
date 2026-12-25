@@ -12,7 +12,8 @@
  *   SSX Tricky env.txt      settings read at start (copied there on first run)
  *   settings.ini            optional, the same file as on PC
  *   Saves/                  saved games
- *   SSX Tricky.log          what the game reports (also in logcat, tag OpenTricky)
+ *   SSX Tricky.log          what the game reports (also in logcat, tag OpenTricky);
+ *                           the five starts before: SSX Tricky.log.1 to .5
  *   res/                    the port's own pictures, unpacked from the APK
  *
  * The game's code sees this folder as the folder of its executable
@@ -82,12 +83,28 @@ static void *log_pump(void *arg)
     return NULL;
 }
 
+/* The last LOG_KEEP starts keep their logs: "SSX Tricky.log.1" is the one
+ * before this, .2 the one before that. */
+#define LOG_KEEP 5
+static void log_keep(const char *path)
+{
+    char from[1300], to[1300];
+    int i;
+    for (i = LOG_KEEP - 1; i >= 0; i--) {
+        if (i) snprintf(from, sizeof from, "%s.%d", path, i);
+        else snprintf(from, sizeof from, "%s", path);
+        snprintf(to, sizeof to, "%s.%d", path, i + 1);
+        (void)rename(from, to);             /* a missing one is fine */
+    }
+}
+
 static void log_start(void)
 {
     char path[1200];
     int fds[2];
     pthread_t th;
     snprintf(path, sizeof path, "%s/SSX Tricky.log", ot_android_base());
+    log_keep(path);
     s_log_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);
     if (pipe(fds) != 0) return;
     setvbuf(stdout, NULL, _IONBF, 0);
