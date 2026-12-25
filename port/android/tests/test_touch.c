@@ -619,6 +619,8 @@ int main(void)
         ot_touch_test_on_item = 1;
         down(70, x, y + 0.5f * r); p = pad(); up(70);
         CHECK(p.buttons & 0x1000, "on Cross itself, over an item: Cross (%04x)", p.buttons);
+        for (c = 0; c < 6; c++) { ot_touch_screen(W, H, 80, 0, 0, 30); p = pad(); ot_touch_test_now += 50; }
+        CHECK(!(p.buttons & 0x1000), "a menu press: over after its minimums (%04x)", p.buttons);
         t0 = ot_touch_test_taps; d0 = ot_touch_test_dropped;
         down(71, x, y + 1.2f * r); p = pad(); up(71);
         CHECK(!(p.buttons & 0x1000) && ot_touch_test_taps == t0 + 1, "1.2x off Cross, over an item: the item (%04x, taps %d)", p.buttons, ot_touch_test_taps - t0);
@@ -724,6 +726,75 @@ int main(void)
             ot_touch_test_now += 16;
         }
         CHECK(n >= 7 && n <= 8, "60 fps: back held 7-8 reads, got %d", n);
+    }
+
+    /* menus: a quick press lasts the menu minimums (6 reads, 250 ms, 4 frames
+     * from the first read that had it), as BACK does; in a race it does not */
+    {
+        int i, n, last;
+        ot_touch_test_ready = 0;
+        ot_touch_set_context(0, 0);
+        ot_touch_test_now += 2000;
+        ot_touch_view(&v);
+        CHECK(v.layout == TL_MENU && v.on[TC_CROSS], "menu with Cross");
+        where(TC_CROSS, &x, &y, &r);
+        /* 60 fps: down and up between two reads */
+        down(50, x, y); up(50);
+        for (i = n = last = 0; i < 40; i++) {
+            ot_touch_screen(W, H, 80, 0, 0, 30);
+            p = pad();
+            if (p.buttons & 0x1000) { n++; last = i; }
+            ot_touch_test_now += 16;
+        }
+        CHECK(n == last + 1 && n >= 15 && n <= 17, "menu quick tap at 60 fps: Cross for 250 ms in one go, got %d reads", n);
+        /* 60 fps: read once while down, then lifted: the rest of the press */
+        ot_touch_test_now += 500;
+        down(51, x, y);
+        ot_touch_screen(W, H, 80, 0, 0, 30);
+        p = pad(); CHECK(p.buttons & 0x1000, "menu press read while down, got %04x", p.buttons);
+        ot_touch_test_now += 16;
+        up(51);
+        for (i = n = 0; i < 40; i++) {
+            ot_touch_screen(W, H, 80, 0, 0, 30);
+            p = pad();
+            if (p.buttons & 0x1000) n++;
+            ot_touch_test_now += 16;
+        }
+        CHECK(n >= 13 && n <= 16, "menu press read once, then lifted: held to 250 ms in all, got %d more reads", n);
+        /* 3 fps: one read every 300 ms, a frame each: 6 reads */
+        ot_touch_test_now += 500;
+        down(52, x, y); up(52);
+        for (i = n = 0; i < 12; i++) {
+            ot_touch_screen(W, H, 80, 0, 0, 30);
+            p = pad();
+            if (p.buttons & 0x1000) n++;
+            ot_touch_test_now += 300;
+        }
+        CHECK(n == 6, "menu quick tap at 3 fps: Cross for 6 reads, got %d", n);
+        /* a long press in a menu ends at the lift, as before */
+        ot_touch_test_now += 500;
+        down(53, x, y);
+        for (i = 0; i < 20; i++) { ot_touch_screen(W, H, 80, 0, 0, 30); p = pad(); ot_touch_test_now += 16; }
+        up(53);
+        ot_touch_screen(W, H, 80, 0, 0, 30);
+        p = pad(); CHECK(!(p.buttons & 0x1000), "menu long press: ends at the lift, got %04x", p.buttons);
+        /* a race: read once, then lifted: ends at the lift; unread: QUICK_MS */
+        ot_touch_set_context(1, 1);
+        ot_touch_test_now += 500;
+        where(TC_CROSS, &x, &y, &r);
+        down(54, x, y);
+        p = pad(); CHECK(p.buttons & 0x1000, "race: Cross read while down, got %04x", p.buttons);
+        ot_touch_test_now += 16;
+        up(54);
+        p = pad(); CHECK(!(p.buttons & 0x1000), "race: a read press ends at the lift, got %04x", p.buttons);
+        ot_touch_test_now += 500;
+        down(55, x, y); up(55);
+        for (i = n = 0; i < 20; i++) {
+            p = pad();
+            if (p.buttons & 0x1000) n++;
+            ot_touch_test_now += 16;
+        }
+        CHECK(n >= 3 && n <= 4, "race quick tap: QUICK_MS only, got %d reads", n);
     }
 
     printf("%s: %d failure(s)\n", fails ? "FAILED" : "ok", fails);

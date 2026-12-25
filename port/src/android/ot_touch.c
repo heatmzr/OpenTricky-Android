@@ -180,6 +180,7 @@ typedef struct {
     int fired;                  /* shove sent */
     float tx, ty;               /* F_CHORD: the highest point since it landed (flick-down Uber) */
     int seen;                   /* it was in a pad the game read */
+    uint32_t seen_t, seen_f, seen_r;    /* the first read that had it: time, frame, read number */
     uint16_t rd_buttons;        /* what of it the reads had: buttons, triggers */
     uint8_t rd_lt, rd_rt;
 } Finger;
@@ -260,6 +261,15 @@ static int16_t s_shove_x, s_shove_y;
 #define QUICK_MS 50
 #define QUICK_DROP_MS 500
 #define QUICK_MAX 4
+/* In a menu a press lasts at least MENU_READS reads, MENU_MS and MENU_FRAMES
+ * shown frames from the first read that had it (the BACK button's minimums,
+ * and a menu tap's in ot_tapmenu.c): menu screens miss a press shorter than
+ * that, also at full speed. A press held longer ends at the lift as before.
+ * Menus only: in a race a quick press stays QUICK_MS. */
+#define MENU_READS  6u
+#define MENU_MS     250u
+#define MENU_FRAMES 4u
+static uint32_t s_reads;                 /* pad reads so far */
 typedef struct {
     uint32_t lift;                       /* when it was stored, or its turn came */
     uint32_t up;                         /* the last lift of its fingers */
@@ -267,6 +277,8 @@ typedef struct {
     uint16_t buttons;
     uint8_t  lt, rt;
     int      layout;                     /* the screen it was for: dropped on another */
+    int      menu;                       /* a menu's: the menu minimums, not QUICK_MS */
+    uint32_t first_f, first_r;           /* the frame and read number of `first` */
 } Quick;
 static Quick s_quick[QUICK_MAX];         /* oldest first */
 static int   s_quick_n;
@@ -275,7 +287,8 @@ static void quick_pop(void)
     memmove(&s_quick[0], &s_quick[1], sizeof s_quick[0] * (QUICK_MAX - 1));
     s_quick_n--;
 }
-static void quick_add(const OtTouchPad *q, uint32_t down, uint32_t now, int layout)
+/* f: the finger, already read (its first read starts the menu minimums), or NULL */
+static void quick_add(const OtTouchPad *q, uint32_t down, uint32_t now, int layout, const Finger *f)
 {
     Quick *k = s_quick_n ? &s_quick[s_quick_n - 1] : NULL;
     if (!k || k->layout != layout || ((int32_t)(down - k->up) >= 0 && s_quick_n < QUICK_MAX)) {
@@ -289,6 +302,19 @@ static void quick_add(const OtTouchPad *q, uint32_t down, uint32_t now, int layo
     if (q->rt > k->rt) k->rt = q->rt;
     k->first = 0;
     k->lift = k->up = now;
+    k->menu = layout == TL_MENU;
+    if (f && f->seen) { k->first = f->seen_t ? f->seen_t : 1; k->first_f = f->seen_f; k->first_r = f->seen_r; }
+}
+/* Still within its time, once read. */
+static int quick_still(const Quick *k, uint32_t t)
+{
+    if (k->menu) return s_reads - k->first_r < MENU_READS || t - k->first < MENU_MS || s_frames - k->first_f < MENU_FRAMES;
+    return t - k->first < QUICK_MS;
+}
+/* A finger in a menu that the game read, but not yet for the menu minimums. */
+static int menu_short(const Finger *f, uint32_t t)
+{
+    return f->seen && (s_reads - f->seen_r < MENU_READS || t - f->seen_t < MENU_MS || s_frames - f->seen_f < MENU_FRAMES);
 }
 /* The press whose turn it is at this read, or NULL. */
 static const Quick *quick_now(uint32_t t, int layout)
@@ -296,8 +322,8 @@ static const Quick *quick_now(uint32_t t, int layout)
     while (s_quick_n) {
         Quick *k = &s_quick[0];
         int read = k->first != 0;
-        if (k->layout == layout && (read ? t - k->first < QUICK_MS : t - k->lift <= QUICK_DROP_MS)) {
-            if (!read) k->first = t ? t : 1;
+        if (k->layout == layout && (read ? quick_still(k, t) : t - k->lift <= QUICK_DROP_MS)) {
+            if (!read) { k->first = t ? t : 1; k->first_f = s_frames; k->first_r = s_reads; }
             return k;
         }
         {
@@ -855,7 +881,16 @@ static int finger_up(Finger *f, float x, float y)
         finger_pad(f, &q);
         keep = !f->seen || (f->kind == F_CHORD && ((q.buttons & ~f->rd_buttons) || (q.lt && !f->rd_lt) ||
                                                    (q.rt && !f->rd_rt)));
-        if (keep && (q.buttons || q.lt || q.rt)) quick_add(&q, f->t0, now_ms(), s_layout);
+        if (!keep && s_layout == TL_MENU && menu_short(f, (uint32_t)now_ms())) {
+            /* a menu press the game read too briefly: the rest of it, only
+             * what the reads had (a d-pad rolling as it lifts adds nothing) */
+            OtTouchPad rd;
+            memset(&rd, 0, sizeof rd);
+            rd.buttons = (uint16_t)(q.buttons & f->rd_buttons);
+            rd.lt = q.lt && f->rd_lt ? f->rd_lt : 0;
+            rd.rt = q.rt && f->rd_rt ? f->rd_rt : 0;
+            if (rd.buttons || rd.lt || rd.rt) quick_add(&rd, f->t0, now_ms(), s_layout, f);
+        } else if (keep && (q.buttons || q.lt || q.rt)) quick_add(&q, f->t0, now_ms(), s_layout, NULL);
     }
     if (f->kind == F_EDBTN) {
         float ex, ey, ew, eh;
@@ -1151,6 +1186,7 @@ int ot_touch_get_pad(OtTouchPad *p)
     uint32_t t = now_ms();
     memset(p, 0, sizeof *p);
     LOCK();
+    s_reads++;
     if (VIDEO_ON(t) && s_mode != 0) {
         int on = pulse_on(&s_start_p, t);
         if (on) p->buttons = XINPUT_GAMEPAD_START;
@@ -1179,6 +1215,7 @@ int ot_touch_get_pad(OtTouchPad *p)
                 f->rd_buttons |= q.buttons;
                 if (q.lt) f->rd_lt = q.lt;
                 if (q.rt) f->rd_rt = q.rt;
+                if (!f->seen) { f->seen_t = t ? t : 1; f->seen_f = s_frames; f->seen_r = s_reads; }
                 f->seen = 1;
             }
             switch (f->kind) {
