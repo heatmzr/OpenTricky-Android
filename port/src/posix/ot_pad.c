@@ -23,6 +23,7 @@
 #include "quest/ot_xr.h"
 #include "quest/ot_pad_source.h"
 static OtPadSource s_src;      /* Touch or the Bluetooth pad: the last used */
+static int s_cur;              /* which of s_pad[] is that pad (ot_pad_pick) */
 #endif
 
 static SDL_GameController *s_pad[4];
@@ -159,38 +160,83 @@ static SHORT axis(SDL_GameController *c, SDL_GameControllerAxis a, int flip)
 static XINPUT_VIBRATION s_rumble1;
 static void rumble_player1(int changed)
 {
-    int pad = s_src.src == OT_SRC_PAD && s_pad[0];
+    SDL_GameController *c = s_pad[s_cur];
+    int pad = s_src.src == OT_SRC_PAD && c;
     WORD l = s_rumble1.wLeftMotorSpeed, r = s_rumble1.wRightMotorSpeed;
     ot_xr_rumble(pad ? 0 : l, pad ? 0 : r);
-    if (pad) SDL_GameControllerRumble(s_pad[0], l, r, 10000);
-    else if (changed && s_pad[0]) SDL_GameControllerRumble(s_pad[0], 0, 0, 0);
+    if (pad) SDL_GameControllerRumble(c, l, r, 10000);
+    else if (changed && c) SDL_GameControllerRumble(c, 0, 0, 0);
+}
+
+/* Every pad drives player 1, the last one used: reads them all and moves
+ * s_cur. Called locked. */
+static void read_pad(SDL_GameController *c, OtPadState *p);
+static SDL_GameController *pick_pad(OtPadState *ps)
+{
+    OtPadState st[4];
+    int on[4], i, k;
+    memset(st, 0, sizeof st);
+    for (i = 0; i < 4; i++)
+        if ((on[i] = s_pad[i] != NULL) != 0) read_pad(s_pad[i], &st[i]);
+    k = ot_pad_pick(s_cur, 4, on, st);
+    memset(ps, 0, sizeof *ps);
+    if (k < 0) return NULL;
+    if (k != s_cur) {
+        if (s_pad[s_cur]) SDL_GameControllerRumble(s_pad[s_cur], 0, 0, 0);
+        s_cur = k;
+        fprintf(stderr, "[PAD] player 1's pad: controller %d\n", k);
+        if (s_src.src == OT_SRC_PAD) rumble_player1(1);
+    }
+    *ps = st[k];
+    return s_pad[k];
+}
+#endif
+
+static const struct { SDL_GameControllerButton b; WORD bit; } map[] = {
+    { SDL_CONTROLLER_BUTTON_DPAD_UP,       XINPUT_GAMEPAD_DPAD_UP },
+    { SDL_CONTROLLER_BUTTON_DPAD_DOWN,     XINPUT_GAMEPAD_DPAD_DOWN },
+    { SDL_CONTROLLER_BUTTON_DPAD_LEFT,     XINPUT_GAMEPAD_DPAD_LEFT },
+    { SDL_CONTROLLER_BUTTON_DPAD_RIGHT,    XINPUT_GAMEPAD_DPAD_RIGHT },
+    { SDL_CONTROLLER_BUTTON_START,         XINPUT_GAMEPAD_START },
+    { SDL_CONTROLLER_BUTTON_BACK,          XINPUT_GAMEPAD_BACK },
+    { SDL_CONTROLLER_BUTTON_LEFTSTICK,     XINPUT_GAMEPAD_LEFT_THUMB },
+    { SDL_CONTROLLER_BUTTON_RIGHTSTICK,    XINPUT_GAMEPAD_RIGHT_THUMB },
+    { SDL_CONTROLLER_BUTTON_LEFTSHOULDER,  XINPUT_GAMEPAD_LEFT_SHOULDER },
+    { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, XINPUT_GAMEPAD_RIGHT_SHOULDER },
+    { SDL_CONTROLLER_BUTTON_A,             XINPUT_GAMEPAD_A },
+    { SDL_CONTROLLER_BUTTON_B,             XINPUT_GAMEPAD_B },
+    { SDL_CONTROLLER_BUTTON_X,             XINPUT_GAMEPAD_X },
+    { SDL_CONTROLLER_BUTTON_Y,             XINPUT_GAMEPAD_Y },
+};
+
+#ifdef OT_XR
+static void read_pad(SDL_GameController *c, OtPadState *p)
+{
+    size_t i;
+    for (i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (SDL_GameControllerGetButton(c, map[i].b)) p->buttons |= map[i].bit;
+    p->lt = (uint8_t)(SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) >> 7);
+    p->rt = (uint8_t)(SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) >> 7);
+    p->lx = axis(c, SDL_CONTROLLER_AXIS_LEFTX, 0);
+    p->ly = axis(c, SDL_CONTROLLER_AXIS_LEFTY, 1);
+    p->rx = axis(c, SDL_CONTROLLER_AXIS_RIGHTX, 0);
+    p->ry = axis(c, SDL_CONTROLLER_AXIS_RIGHTY, 1);
 }
 #endif
 
 DWORD XInputGetState(DWORD idx, XINPUT_STATE *st)
 {
-    static const struct { SDL_GameControllerButton b; WORD bit; } map[] = {
-        { SDL_CONTROLLER_BUTTON_DPAD_UP,       XINPUT_GAMEPAD_DPAD_UP },
-        { SDL_CONTROLLER_BUTTON_DPAD_DOWN,     XINPUT_GAMEPAD_DPAD_DOWN },
-        { SDL_CONTROLLER_BUTTON_DPAD_LEFT,     XINPUT_GAMEPAD_DPAD_LEFT },
-        { SDL_CONTROLLER_BUTTON_DPAD_RIGHT,    XINPUT_GAMEPAD_DPAD_RIGHT },
-        { SDL_CONTROLLER_BUTTON_START,         XINPUT_GAMEPAD_START },
-        { SDL_CONTROLLER_BUTTON_BACK,          XINPUT_GAMEPAD_BACK },
-        { SDL_CONTROLLER_BUTTON_LEFTSTICK,     XINPUT_GAMEPAD_LEFT_THUMB },
-        { SDL_CONTROLLER_BUTTON_RIGHTSTICK,    XINPUT_GAMEPAD_RIGHT_THUMB },
-        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER,  XINPUT_GAMEPAD_LEFT_SHOULDER },
-        { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, XINPUT_GAMEPAD_RIGHT_SHOULDER },
-        { SDL_CONTROLLER_BUTTON_A,             XINPUT_GAMEPAD_A },
-        { SDL_CONTROLLER_BUTTON_B,             XINPUT_GAMEPAD_B },
-        { SDL_CONTROLLER_BUTTON_X,             XINPUT_GAMEPAD_X },
-        { SDL_CONTROLLER_BUTTON_Y,             XINPUT_GAMEPAD_Y },
-    };
     SDL_GameController *c;
     XINPUT_GAMEPAD g;
+#ifndef OT_XR
     size_t i;
+#endif
 
     if (st) memset(st, 0, sizeof *st);
     if (idx >= 4 || !st || !s_lock) return ERROR_DEVICE_NOT_CONNECTED;
+#ifdef OT_XR
+    if (idx) return ERROR_DEVICE_NOT_CONNECTED;     /* one player per headset */
+#endif
     SDL_LockMutex(s_lock);
     scan();
     c = s_pad[idx];
@@ -203,28 +249,15 @@ DWORD XInputGetState(DWORD idx, XINPUT_STATE *st)
     {   /* player 1: the Touch controllers (quest/ot_vr_input.c), together
          * with a Bluetooth pad if one is paired */
         OtXrPad xp;
-        int xr_on = idx == 0 && ot_xr_get_pad(&xp);
+        OtPadState ps, ts;
+        int src, xr_on = ot_xr_get_pad(&xp);
+        c = pick_pad(&ps);
         if (!c && !xr_on) { SDL_UnlockMutex(s_lock); return ERROR_DEVICE_NOT_CONNECTED; }
         memset(&g, 0, sizeof g);
-        if (c) {
-            for (i = 0; i < sizeof map / sizeof map[0]; i++)
-                if (SDL_GameControllerGetButton(c, map[i].b)) g.wButtons |= map[i].bit;
-            g.bLeftTrigger  = (BYTE)(SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) >> 7);
-            g.bRightTrigger = (BYTE)(SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) >> 7);
-            g.sThumbLX = axis(c, SDL_CONTROLLER_AXIS_LEFTX, 0);
-            g.sThumbLY = axis(c, SDL_CONTROLLER_AXIS_LEFTY, 1);
-            g.sThumbRX = axis(c, SDL_CONTROLLER_AXIS_RIGHTX, 0);
-            g.sThumbRY = axis(c, SDL_CONTROLLER_AXIS_RIGHTY, 1);
-        }
         {   /* the last one used drives player 1 (quest/ot_pad_source.h):
              * the pad's state goes straight to the game, with the game's own
              * dead zone and no Touch adapter (no air latch) */
-            OtPadState ps, ts;
-            int src;
-            memset(&ps, 0, sizeof ps);
             memset(&ts, 0, sizeof ts);
-            ps.buttons = g.wButtons; ps.lt = g.bLeftTrigger; ps.rt = g.bRightTrigger;
-            ps.lx = g.sThumbLX; ps.ly = g.sThumbLY; ps.rx = g.sThumbRX; ps.ry = g.sThumbRY;
             if (xr_on) {
                 ts.buttons = xp.buttons; ts.lt = xp.lt; ts.rt = xp.rt;
                 ts.lx = xp.lx; ts.ly = xp.ly; ts.rx = xp.rx; ts.ry = xp.ry;
@@ -234,12 +267,17 @@ DWORD XInputGetState(DWORD idx, XINPUT_STATE *st)
             if (src == OT_SRC_PAD) {
                 if (ot_pad_chord_step(&s_src, &ps, SDL_GetTicks()))
                     ot_xr_set_mode((ot_xr_mode() + 1) % OT_XR_MODE_COUNT);
+                ot_xr_point_pad(1, &xp);        /* menu pointing (quest/ot_vr_point.h): the beam goes */
                 g.wButtons = ps.buttons;
+                g.bLeftTrigger = ps.lt; g.bRightTrigger = ps.rt;
+                g.sThumbLX = ps.lx; g.sThumbLY = ps.ly;
+                g.sThumbRX = ps.rx; g.sThumbRY = ps.ry;
                 if (xr_on) g.wButtons |= xp.buttons & XINPUT_GAMEPAD_START;   /* focus-loss pause */
             } else {
                 ot_pad_chord_step(&s_src, NULL, 0);
                 memset(&g, 0, sizeof g);
                 if (xr_on) {
+                    ot_xr_point_pad(0, &xp);
                     g.wButtons = xp.buttons;
                     g.bLeftTrigger = xp.lt; g.bRightTrigger = xp.rt;
                     g.sThumbLX = xp.lx; g.sThumbLY = xp.ly;
@@ -329,6 +367,7 @@ DWORD XInputSetState(DWORD idx, XINPUT_VIBRATION *v)
         SDL_UnlockMutex(s_lock);
         return ERROR_SUCCESS;
     }
+    return r;                           /* no other player on a headset */
 #endif
     SDL_LockMutex(s_lock);
     if (s_pad[idx]) {

@@ -46,6 +46,12 @@ typedef struct OtXrPad {
 } OtXrPad;
 int  ot_xr_get_pad(OtXrPad *pad);
 
+/* The menu pointer (OT_VR_POINT=1; ot_vr_point.h), at each of the game's pad
+ * reads, after ot_pad_source_step: pad_in_charge = a Bluetooth pad has player
+ * 1; *pad = the Touch controllers' state, changed for the game (a pointing
+ * trigger taken out, the menu presses put in). Nothing when unset. */
+void ot_xr_point_pad(int pad_in_charge, OtXrPad *pad);
+
 /* Rumble from the game (XInputSetState): 0..65535 per motor. */
 void ot_xr_rumble(uint16_t left, uint16_t right);
 

@@ -183,11 +183,53 @@ static void env_load(void)
     printf("[android] %d setting(s) from %s\n", n, path);
 }
 
+/* ── 180-degree menus: a wider menu camera on the curved screen ─
+ * On the 180-degree curved screen (a picture 2:1 or wider, as ot_xr.c's
+ * screen_curved) the game's menu camera looks magnified and the rider and
+ * course carousels sit in the middle. MenuZoomOut 1.5 shows them at about
+ * true scale across the curve (with ot_dome_warp's 115-degree warp). Used
+ * only when settings.ini's picture is that wide, settings.ini has no
+ * MenuZoomOut line of its own and the env has no XBOX_MENU_ZOOMOUT, so a
+ * choice the player made always wins. A 16:9 or 4:3 picture (a flat
+ * screen) is left as the game's. OT_QUEST_MENU_ZOOM=0 turns this off. */
+static double ini_shape(const char *v)
+{
+    double a = 0.0, b = 0.0;
+    if (sscanf(v, "%lf:%lf", &a, &b) == 2 && a > 0.0 && b > 0.0) return a / b;
+    if (sscanf(v, "%lfx%lf", &a, &b) == 2 && a > 0.0 && b > 0.0) return a / b;
+    return 0.0;
+}
+static void quest_menu_zoom_default(void)
+{
+    char path[1200], line[256];
+    const char *off = getenv("OT_QUEST_MENU_ZOOM"), *cv = getenv("OT_XR_SCREEN_CURVE");
+    double curve = cv ? atof(cv) : 2.0, shape = 0.0, res = 0.0;
+    FILE *f;
+    if (off && off[0] == '0') return;
+    if (getenv("XBOX_MENU_ZOOMOUT")) return;
+    if (curve <= 0.0) return;
+    snprintf(path, sizeof path, "%s/settings.ini", ot_android_base());
+    if (!(f = fopen(path, "r"))) return;
+    while (fgets(line, sizeof line, f)) {
+        const char *k = line;
+        while (*k == ' ' || *k == '\t') k++;
+        if (strncmp(k, "MenuZoomOut", 11) == 0) { fclose(f); return; }
+        if (strncmp(k, "ScreenShape=", 12) == 0) shape = ini_shape(k + 12);
+        if (strncmp(k, "Resolution=", 11) == 0) res = ini_shape(k + 11);
+    }
+    fclose(f);
+    if (shape <= 0.0) shape = res;      /* ScreenShape "auto" or missing: the picture's own */
+    if (shape < curve) return;
+    setenv("XBOX_MENU_ZOOMOUT", "1.5", 1);
+    printf("[android] menus: wider 3D view on the curved screen (MenuZoomOut 1.5, picture %.2f:1; OT_QUEST_MENU_ZOOM=0 for the game's)\n", shape);
+}
+
 void ot_android_init(void)
 {
     log_start();
     printf("Tricky Unbound starting; files in %s\n", ot_android_base());
     env_load();
+    quest_menu_zoom_default();
     unpack_resources();
     {   /* your designs (nv2a_designs.c): the "designs" folder, made here */
         char p[1200];

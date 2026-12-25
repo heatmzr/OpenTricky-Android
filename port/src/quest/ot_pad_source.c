@@ -47,6 +47,18 @@ int ot_pad_source_step(OtPadSource *s, int pad_on, const OtPadState *pad, const 
     return s->src;
 }
 
+int ot_pad_pick(int cur, int n, const int *on, const OtPadState *st)
+{
+    int i, first = -1;
+    if (cur >= 0 && cur < n && on[cur] && ot_pad_state_used(&st[cur])) return cur;
+    for (i = 0; i < n; i++) {
+        if (!on[i]) continue;
+        if (first < 0) first = i;
+        if (ot_pad_state_used(&st[i])) return i;
+    }
+    return cur >= 0 && cur < n && on[cur] ? cur : first;
+}
+
 int ot_pad_chord_step(OtPadSource *s, OtPadState *pad, uint32_t now_ms)
 {
     const uint16_t both = PAD_LTHUMB | PAD_RTHUMB;

@@ -22,7 +22,8 @@
 static Uint32 t_ms = 1000;
 static int    bt_on;
 static int    meta_on;                  /* the system's own entry for the Touch controllers */
-static int    bt2_on;                   /* a second real pad: always holds B */
+static int    bt2_on;                   /* a second real pad */
+static int    bt2_b, bt2_l;             /* it holds B; what it was told to rumble */
 static int    meta_last;                /* where it is listed: 0 first, 1 last */
 static Uint32 bt_buttons;               /* 1 << SDL_GameControllerButton */
 static Sint16 bt_axis[SDL_CONTROLLER_AXIS_MAX];
@@ -61,9 +62,9 @@ SDL_Joystick *SDL_GameControllerGetJoystick(SDL_GameController *c) { return (SDL
 SDL_GameController *SDL_GameControllerOpen(int i) { return (SDL_GameController *)(IS_META(i) ? &meta_obj : dev(i) == D_PAD2 ? &obj2 : &obj); }
 void SDL_GameControllerClose(SDL_GameController *c) { (void)c; }
 SDL_bool SDL_GameControllerGetAttached(SDL_GameController *c) { int d = of(c); return (d == D_META ? meta_on : d == D_PAD2 ? bt2_on : bt_on) ? SDL_TRUE : SDL_FALSE; }
-Uint8 SDL_GameControllerGetButton(SDL_GameController *c, SDL_GameControllerButton b) { int d = of(c); return d == D_META ? 0 : d == D_PAD2 ? b == SDL_CONTROLLER_BUTTON_B : (bt_buttons >> b) & 1; }
+Uint8 SDL_GameControllerGetButton(SDL_GameController *c, SDL_GameControllerButton b) { int d = of(c); return d == D_META ? 0 : d == D_PAD2 ? bt2_b && b == SDL_CONTROLLER_BUTTON_B : (bt_buttons >> b) & 1; }
 Sint16 SDL_GameControllerGetAxis(SDL_GameController *c, SDL_GameControllerAxis a) { return of(c) == D_PAD ? bt_axis[a] : 0; }
-int SDL_GameControllerRumble(SDL_GameController *c, Uint16 l, Uint16 r, Uint32 ms) { (void)c; (void)ms; bt_l = l; bt_r = r; return 0; }
+int SDL_GameControllerRumble(SDL_GameController *c, Uint16 l, Uint16 r, Uint32 ms) { (void)ms; if (of(c) == D_PAD2) bt2_l = l; else { bt_l = l; bt_r = r; } return 0; }
 const Uint8 *SDL_GetKeyboardState(int *n) { static Uint8 k[SDL_NUM_SCANCODES]; *n = SDL_NUM_SCANCODES; return k; }
 
 /* ── the made-up Touch controllers ── */
@@ -74,6 +75,7 @@ static uint32_t s_pause_t0;
 
 int  ot_xr_mode(void) { return 0; }
 void ot_xr_set_mode(int m) { (void)m; }
+void ot_xr_point_pad(int pad_in_charge, OtXrPad *p) { (void)pad_in_charge; (void)p; }   /* the menu pointer: off */
 void ot_xr_rumble(uint16_t l, uint16_t r) { xr_l = l; xr_r = r; }
 /* as in ot_xr.c: Start alone for 4+ reads and 100+ ms, marked as a pause */
 int ot_xr_get_pad(OtXrPad *pad)
@@ -277,9 +279,45 @@ int main(void)
         bt_buttons = 1u << SDL_CONTROLLER_BUTTON_A;
         frames(2);
         CHECK(g.wButtons == XINPUT_GAMEPAD_A, "two pads: the first one is player 1");
-        CHECK(XInputGetState(1, &st) == ERROR_SUCCESS && st.Gamepad.wButtons == XINPUT_GAMEPAD_B, "two pads: the other is the second");
-        CHECK(XInputGetState(2, &st) == ERROR_DEVICE_NOT_CONNECTED, "two pads: no third");
+        bt2_b = 1;
+        frames(5);
+        CHECK(g.wButtons == XINPUT_GAMEPAD_A, "both pressed: the one in use stays");
+        bt_buttons = 0;
+        frames(2);
+        CHECK(g.wButtons == XINPUT_GAMEPAD_B && s_src.src == OT_SRC_PAD, "the other pad drives player 1 too");
+        for (int k = 1; k < 4; k++)
+            CHECK(XInputGetState((DWORD)k, &st) == ERROR_DEVICE_NOT_CONNECTED, "two pads: never a second player");
+        {   /* the rumble goes to the one in use only */
+            XINPUT_VIBRATION v = { 30000, 20000 }, off = { 0, 0 };
+            bt_l = bt_r = 0;
+            XInputSetState(0, &v);
+            CHECK(bt2_l == 30000 && !bt_l && !xr_l, "rumble: the other pad only");
+            CHECK(XInputSetState(1, &v) == ERROR_DEVICE_NOT_CONNECTED, "no rumble for a second player");
+            bt2_b = 0;
+            bt_buttons = 1u << SDL_CONTROLLER_BUTTON_A;
+            frames(2);
+            CHECK(g.wButtons == XINPUT_GAMEPAD_A && bt_l == 30000 && !bt2_l, "back to the first, and the rumble with it");
+            XInputSetState(0, &off);
+        }
+        /* the one in use is switched off: the one left plays */
+        bt_buttons = 0;
+        bt_on = 0;
+        frames(100);
+        bt2_b = 1;
+        frames(2);
+        CHECK(g.wButtons == XINPUT_GAMEPAD_B, "the first one off: the other plays");
+        CHECK(XInputGetState(1, &st) == ERROR_DEVICE_NOT_CONNECTED, "still one player");
+        /* Touch takes over, and gives back */
+        bt2_b = 0;
+        s_pad_touch.buttons = XINPUT_GAMEPAD_X;
+        frames(2);
+        CHECK(g.wButtons == XINPUT_GAMEPAD_X && s_src.src == OT_SRC_TOUCH, "Touch takes over from the second pad");
+        idle();
         bt2_on = 0;
+        bt_on = 1;
+        frames(100);
+        bt_buttons = 1u << SDL_CONTROLLER_BUTTON_A;
+        frames(2);
         idle();
 
         /* only the entry: Touch plays, a press at once */

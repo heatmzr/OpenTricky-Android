@@ -47,6 +47,12 @@ int  ot_pad_state_used(const OtPadState *p);
  * be NULL when the Touch controllers are off). Returns OT_SRC_*. */
 int  ot_pad_source_step(OtPadSource *s, int pad_on, const OtPadState *pad, const OtPadState *touch);
 
+/* Which of n Bluetooth pads speaks for player 1 (a headset has one player, so
+ * no pad is ever player 2): the one in use (cur) stays while it is connected
+ * and used, or no other is used. on[i] = connected. Returns cur, or another
+ * one's number; -1 with no pad. */
+int  ot_pad_pick(int cur, int n, const int *on, const OtPadState *st);
+
 /* The pad's view-mode chord: strips both stick clicks from *pad while both
  * are held; returns 1 once when they have been held 1 s. */
 int  ot_pad_chord_step(OtPadSource *s, OtPadState *pad, uint32_t now_ms);

@@ -41,6 +41,9 @@
  *                        the screen's width (0 = flat)
  *   OT_XR_SKY_FAR=1      3D screen: the sky dome drawn at infinity (behind
  *                        every hill) instead of at its model's size; 0 = off
+ *   OT_XR_CINE_DEPTH=0   chase / pov: the race's staged shots and replays go on
+ *                        the screen, the same picture to both eyes; 1 = with
+ *                        the 3D screen's depth
  *   OT_XR_HUD_SCALE=0.5  chase / pov: the race HUD's size, a part of the eye's view
  *   OT_XR_HUD_DIST=2     chase / pov: metres the HUD sits at
  *   OT_XR_HUD_SPREAD=0.6 chase / pov: the side HUD elements moved outward, a
@@ -158,6 +161,7 @@ static struct {
     float    vig_max, vig;              /* OT_XR_VIGNETTE; now */
     float    prev_up[3], prev_fwd[3];
     int      cine;                      /* this pair: a staged shot or a replay, shown flat */
+    int      flat, cine_depth;          /* chase / pov: no depth in it either (OT_XR_CINE_DEPTH=1: with depth) */
     float    sky_h[2];                  /* 3D screen: each eye's sideways shift (game units), for the sky */
     int      sky_far;                   /* OT_XR_SKY_FAR (1): the sky dome at infinity on the 3D screen */
     unsigned sky_n;
@@ -348,6 +352,7 @@ static void read_settings(void)
     V.converge = env_f("OT_XR_CONVERGE", 3.0f);
     if (!(V.converge > 0.1f)) V.converge = 3.0f;
     V.depth = env_f("OT_XR_DEPTH", 0.03f);
+    V.cine_depth = env_f("OT_XR_CINE_DEPTH", 0.0f) >= 0.5f;
     V.sky_far = env_f("OT_XR_SKY_FAR", 1.0f) >= 0.5f;
     V.log = env_f("OT_XR_LOG", 0.0f) != 0.0f;
     fprintf(stderr, "[VRSTEREO] %.1f units per metre, horizon %s, pov head %.2f m, 3D screen converged at %.1f m, depth %.3f\n",
@@ -944,7 +949,10 @@ void vrs_render_begin(int race, uint32_t st, int eye)
      * screen, the same picture to both eyes: in the scene they swing the
      * world round your head (disorienting, headaches).
      * Decided once per pair, so both eyes of a pair always match. */
-    if (eye == 0) V.cine = MEM8(VRS_TV_CAMERA_SHOWN) != 0 || aspect_staged_shot();
+    if (eye == 0) {
+        V.cine = MEM8(VRS_TV_CAMERA_SHOWN) != 0 || aspect_staged_shot();
+        V.flat = race && V.cine && !V.cine_depth && (mode == OT_XR_MODE_CHASE || mode == OT_XR_MODE_POV);
+    }
     if (race && st >= 0x1000u && (mode == OT_XR_MODE_CHASE || mode == OT_XR_MODE_POV) &&
         MEM32(st + 0x298u) == 1u && !V.cine) {
         uint32_t va = st + VIEW_OFF;
@@ -1029,7 +1037,7 @@ void vrs_projection(uint32_t out, float aspect)
                 P[14] = (P[14] < 0.0f ? -1.0f : 1.0f) * n2 * a2;
             }
         }
-    } else if (V.depth > 0.0f) {
+    } else if (V.depth > 0.0f && !V.flat) {
         /* off-axis pair: eye shifted by h, converged at z0 */
         float z0 = V.converge * UNITS_PER_M;
         float h = V.depth * z0 / (2.0f * P[0]) * (V.eye ? 1.0f : -1.0f);
@@ -1056,7 +1064,7 @@ void vrs_hook_sky(void)
 {
     float *f = 0, saved[3];
     v_init();
-    if (V.sky_far && V.eye >= 0 && !V.world && V.depth > 0.0f && V.sky_h[V.eye & 1] != 0.0f) {
+    if (V.sky_far && V.eye >= 0 && !V.world && !V.flat && V.depth > 0.0f && V.sky_h[V.eye & 1] != 0.0f) {
         uint32_t app = MEM32(APP_GLOBAL), lvl = app >= 0x1000u ? MEM32(app + 0x72Cu) : 0u;
         if (lvl >= 0x1000u && MEM32(lvl + 0x290u) < 8u) {
             float h = V.sky_h[V.eye & 1], r[3];
