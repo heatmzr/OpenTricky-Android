@@ -646,25 +646,65 @@ static void nn_store_tick(nn_peer *g, const nn_tick *t, int len)
     }
 }
 
-/* Host: a guest's own rider (XBOX_NET_OWN). Only the character id is checked
- * (it indexes the game's tables); the rest comes from the same game's own
- * descriptor builder on the guest. */
-static void nn_take_look_locked(nn_peer *g, int pid, const uint8_t *look)
+/* Host: a guest's own rider (XBOX_NET_OWN) comes from the network, and the game
+ * uses these numbers as table positions without any check: past the end it takes
+ * another file's name, or no valid pointer at all. The first one out of range,
+ * or NULL. The limits are the tables' last entries (13 body and head models, 87
+ * suits, 14 head textures, 147 boards; the cheat riders are the last of each). */
+static const char *nn_look_bad(const uint8_t *look, uint32_t *val)
 {
-    uint32_t ch, model, j;
-    int named = 0;
-    memcpy(&ch, look + 0x50, 4); memcpy(&model, look + 0x54, 4);
-    if (ch > 11u || model > 11u) {
-        if (g->look_ok != -1) fprintf(stderr, "[NET] player %d: own rider with character %u/%u: ignored\n", pid, ch, model);
+    static const struct { uint8_t off, max; const char *name; } k[] = {
+        { 0x50, 11, "character" }, { 0x54, 11, "model" }, { 0x5C, 2, "board type" }, { 0x60, 146, "board" },
+        { 0x64, 86, "outfit" }, { 0x68, 12, "body" }, { 0x6C, 13, "head texture" }, { 0x70, 12, "head" },
+    };
+    uint32_t i, ch;
+    float scale;
+    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
+        memcpy(val, look + k[i].off, 4);
+        if (*val > k[i].max) return k[i].name;
+    }
+    memcpy(&ch, look + 0x50, 4);
+    memcpy(val, look + 0x74, 4);
+    if (*val != ch) return "trick set";             /* the character id again, for every rider */
+    if ((*val = look[0x58]) > 1u) return "stance";
+    if ((*val = look[0x7C]) > 12u) return "voice";
+    memcpy(val, look + 0x78, 4); memcpy(&scale, val, 4);
+    if (!(scale >= 0.5f && scale <= 1.5f)) return "size";      /* NaN too; the game has 0.7 to 1.0 */
+    return NULL;
+}
+
+/* A bad rider is left out: the guest then rides the one the host's roster has. */
+static void nn_take_look_locked(nn_peer *g, int pid, const uint8_t *sent)
+{
+    uint8_t look[NN_LOOK];
+    uint32_t val = 0, j;
+    const char *bad = nn_look_bad(sent, &val);
+    if (bad) {
+        if (g->look_ok != -1)
+            fprintf(stderr, "[NET] player %d: own rider ignored, %s 0x%X is out of range\n", pid, bad, val);
         g->look_ok = -1;
         return;
     }
-    for (j = 0x04; j < 0x1E; j++) if (!look[j]) { named = 1; break; }
+    memcpy(look, sent, NN_LOOK);
+    look[0x0D] = 0;                                 /* the name: 9 characters at +0x04, the stats follow at +0x0E */
+    for (j = 0x04; j < 0x0D && look[j]; j++) if (look[j] < 0x20 || look[j] > 0x7E) look[j] = ' ';
     if (g->look_ok != 1 || memcmp(g->look, look, NN_LOOK) != 0)
-        fprintf(stderr, "[NET] player %d rides its own character %u (%.26s)\n", pid, ch, named ? (const char *)look + 4 : "?");
+        fprintf(stderr, "[NET] player %d rides its own character %u (%s)\n", pid, look[0x50], (const char *)look + 4);
     memcpy(g->look, look, NN_LOOK);
-    if (!named) g->look[0x1D] = 0;
     g->look_ok = 1;
+}
+
+/* Host, game thread: puts it into the guest's slot. Only what the game's own
+ * builder (0x72BD0) fills from the rider: +0x00 is a position in the results
+ * table and belongs to the slot, and the speed rating (+0x1E) comes from this
+ * copy's own rider table. */
+static void nn_put_look(uint32_t desc, const uint8_t *look)
+{
+    uint32_t j;
+    for (j = 0x04; j < 0x1E; j++) MEM8(desc + j) = look[j];
+    MEM8(desc + 0x1Eu) = MEM8(0x001B53F0u + look[0x50] * 0x38u + 0x20u);
+    for (j = 0x50; j <= 0x58; j++) MEM8(desc + j) = look[j];
+    for (j = 0x5C; j < NN_LOOK; j++) MEM8(desc + j) = look[j];
 }
 
 /* Receives a packet (network thread), lock held. An answer goes into
@@ -1110,10 +1150,10 @@ static void nn_load_host(void)
     memcpy(s_r.slot_of, s->slot_of, sizeof s_r.slot_of);
     for (i = 1; i < NN_MAXP; i++) {
         /* guests' own riders (XBOX_NET_OWN), before the original loads the race */
-        uint32_t k = s->slot_of[i], j, was;
+        uint32_t k = s->slot_of[i], was;
         if (k == NN_UNSET || k >= n || s_n.p[i].look_ok != 1 || !s_n.p[i].connected || s_n.p[i].bye) continue;
         was = MEM32(NN_ROSTER_VA + k * NN_STRIDE + 0x50u);
-        for (j = 0; j < NN_LOOK; j++) MEM8(NN_ROSTER_VA + k * NN_STRIDE + j) = s_n.p[i].look[j];
+        nn_put_look(NN_ROSTER_VA + k * NN_STRIDE, s_n.p[i].look);
         fprintf(stderr, "[NET] load %d (host): player %u's own rider in slot %u: character %u (was %u)\n", s_r.load, i,
                 k, MEM32(NN_ROSTER_VA + k * NN_STRIDE + 0x50u), was);
     }
