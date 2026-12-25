@@ -236,7 +236,8 @@ static void nn_mlock_release(void) {}
 #define NN_LOOK       0x7Du         /* desc +0x00..+0x7C: name, character, outfit, board (not the pad port +0x7D) */
 #define NN_RNG_A_VA   0x001FAD70u
 #define NN_RNG_B_VA   0x001FAD88u
-#define NN_MAXR       16u
+#define NN_MAXR       16u           /* entries in the SETUP packet */
+#define NN_RIDERS     6u            /* entries in the game's own list: other data follows it */
 #define NN_MAXP       8u            /* player ids; a race has at most 6 riders */
 #define NN_RING       4096u         /* received commands, per tick */
 #define NN_SNAPS      64u           /* received snapshots */
@@ -673,11 +674,53 @@ static const char *nn_look_bad(const uint8_t *look, uint32_t *val)
     return NULL;
 }
 
+/* The name: 9 characters at +0x04, the stats follow at +0x0E. */
+static void nn_end_name(uint8_t *desc)
+{
+    uint32_t j;
+    desc[0x0D] = 0;
+    for (j = 0x04; j < 0x0D && desc[j]; j++) if (desc[j] < 0x20 || desc[j] > 0x7E) desc[j] = ' ';
+}
+
+/* Guest: the host's whole SETUP, before any of it is used: what is wrong with
+ * it, or NULL. *val: the value, *at: the rider it is about (NN_UNSET: none).
+ * The AI difficulty and the seeds need no check: the game compares or mixes
+ * them, any value is safe. */
+static const char *nn_setup_bad(const nn_setup *s, uint32_t pid, uint32_t *val, uint32_t *at)
+{
+    uint32_t i, j;
+    const char *bad;
+    *at = NN_UNSET;
+    if ((*val = s->track) > 11u) return "track";
+    if ((*val = s->mode) < 1u || *val > 7u || *val == 6u) return "race mode";     /* 6: the lessons, one player */
+    if ((*val = s->nroster) < 2u || *val > NN_RIDERS) return "number of riders";
+    if ((*val = s->human) >= s->nroster) return "host's place";
+    if ((*val = s->slot_of[0]) != s->human) return "host's place";
+    if (pid < 1u || pid >= NN_MAXP || (*val = s->slot_of[pid]) >= s->nroster) return "my place";
+    for (i = 1; i < NN_MAXP; i++) {
+        if ((*val = s->slot_of[i]) == NN_UNSET) continue;
+        if (*val >= s->nroster) return "player's place";
+        for (j = 0; j < i; j++) if (s->slot_of[j] == *val) return "place given twice";
+    }
+    for (i = 0; i < s->nroster; i++) {
+        const uint8_t *d = s->roster + i * NN_STRIDE;
+        *at = i;
+        memcpy(val, d, 4);
+        if (*val >= NN_RIDERS) return "results place";
+        if ((bad = nn_look_bad(d, val)) != NULL) return bad;
+        /* the pad port: a table position when it is 0 or more; only the host's
+         * own rider has one (nn_load_guest rewrites it) */
+        if (i != s->human && (int8_t)(*val = d[0x7D]) >= 0) return "pad";
+    }
+    *at = NN_UNSET;
+    return NULL;
+}
+
 /* A bad rider is left out: the guest then rides the one the host's roster has. */
 static void nn_take_look_locked(nn_peer *g, int pid, const uint8_t *sent)
 {
     uint8_t look[NN_LOOK];
-    uint32_t val = 0, j;
+    uint32_t val = 0;
     const char *bad = nn_look_bad(sent, &val);
     if (bad) {
         if (g->look_ok != -1)
@@ -686,8 +729,7 @@ static void nn_take_look_locked(nn_peer *g, int pid, const uint8_t *sent)
         return;
     }
     memcpy(look, sent, NN_LOOK);
-    look[0x0D] = 0;                                 /* the name: 9 characters at +0x04, the stats follow at +0x0E */
-    for (j = 0x04; j < 0x0D && look[j]; j++) if (look[j] < 0x20 || look[j] > 0x7E) look[j] = ' ';
+    nn_end_name(look);
     if (g->look_ok != 1 || memcmp(g->look, look, NN_LOOK) != 0)
         fprintf(stderr, "[NET] player %d rides its own character %u (%s)\n", pid, look[0x50], (const char *)look + 4);
     memcpy(g->look, look, NN_LOOK);
@@ -801,7 +843,7 @@ static int nn_rx_locked(uint8_t *b, int len, const struct sockaddr_in *from, uin
             g->at4_load = h->load;
             break;
         case T_TICK:
-            if (len < NN_TICK_NOSNAP) break;
+            if (len < NN_TICK_NOSNAP || len > (int)sizeof(nn_tick)) break;      /* passed on as it is */
             nn_store_tick(g, (const nn_tick *)b, len);
             if (s_n.go_load == (int)h->load) *fwd_mask = s_n.go.active & ~NN_BIT(pid);
             break;
@@ -1191,22 +1233,29 @@ static void nn_load_guest(void)
     s_r.load = s.h.load;            /* the host's race id from here on */
     s_r.last_race = s_r.load;
     s_r.my_pid = pid;
+    {   /* nothing of the host's is written before all of it is checked: a bad
+         * one leaves this copy its own race */
+        uint32_t val = 0, at;
+        const char *bad = nn_setup_bad(&s, (uint32_t)pid, &val, &at);
+        if (bad) {
+            char who[24] = "";
+            if (at != NN_UNSET) snprintf(who, sizeof who, "rider %u, ", at);
+            fprintf(stderr, "[NET] race %d: bad race data from the host (%s%s 0x%X): solo\n", s_r.load, who, bad, val);
+            s_r.solo = 1;
+            nn_send_small(T_NOGO, s_r.load);
+            nn_send_small(T_NOGO, s_r.load);
+            return;
+        }
+    }
+    for (i = 0; i < s.nroster; i++) nn_end_name(s.roster + i * NN_STRIDE);
     me = s.slot_of[pid];
-    if (s.track != track && s.nroster <= NN_MAXR) {
+    if (s.track != track) {
         /* the host's track and mode, written before the original loads them */
         fprintf(stderr, "[NET] race %d: local track %u mode %u -> host track %u mode %u\n",
                 s_r.load, track, MEM32(0x001DEC94u), s.track, s.mode);
         MEM32(0x001DEC90u) = s.track;
         MEM32(0x001DEC94u) = s.mode;
         track = s.track;
-    }
-    if (s.nroster > NN_MAXR || s.human >= s.nroster || me >= s.nroster || me == s.human) {
-        fprintf(stderr, "[NET] race %d: bad roster from the host (%u, human %u, my slot %u): solo\n",
-                s_r.load, s.nroster, s.human, me);
-        s_r.solo = 1;
-        nn_send_small(T_NOGO, s_r.load);
-        nn_send_small(T_NOGO, s_r.load);
-        return;
     }
     for (i = 0; i < s.nroster * NN_STRIDE; i++) MEM8(NN_ROSTER_VA + i) = s.roster[i];
     MEM8(NN_ROSTER_VA + s.human * NN_STRIDE + 0x7Du) = 0xFFu;   /* the host = driven AI */
@@ -1495,12 +1544,25 @@ static void nn_before(void)
 #define NN_POS_MAX 1.0e7f
 #define NN_VEL_MAX 1.0e5f
 #define NN_BLOWUP  50000.0f
-static int nn_vec_ok(const float *v, float lim)
+static int nn_floats_ok(const uint8_t *b, uint32_t n, float lim)
 {
-    int i;
-    for (i = 0; i < 3; i++)
-        if (!(v[i] > -lim && v[i] < lim)) return 0;     /* also false for NaN */
+    float f;
+    for (; n; n--, b += 4) { memcpy(&f, b, 4); if (!(f > -lim && f < lim)) return 0; }     /* false for NaN too */
     return 1;
+}
+
+/* A snapshot (R+0x170..+0x1BF, then R+0x454 and +0x458) this copy can use.
+ * Physics modes go up to 6 and events up to 22 (the game's own tables). Not
+ * all of it is numbers with a point: +0x19C is a whole number, -1 at the
+ * start, and the fourth words of the vectors hold anything. */
+static int nn_snap_ok(const uint8_t *s)
+{
+    uint32_t st[2];
+    memcpy(st, s + 0x50, 8);
+    return nn_floats_ok(s + 0x00, 3, NN_POS_MAX) && nn_floats_ok(s + 0x10, 3, NN_VEL_MAX)
+           && nn_floats_ok(s + 0x24, 2, 1.0e9f)                                    /* +0x194, +0x198 */
+           && nn_floats_ok(s + 0x30, 4, 10.0f) && nn_floats_ok(s + 0x40, 3, 10.0f) /* the board's turn, its side axis */
+           && st[0] <= 6u && st[1] <= 22u;
 }
 
 /* Guest thiscall on the rider with one argument and `ret 4` (the setters
@@ -1657,10 +1719,12 @@ static int nn_take(uint32_t rider, uint32_t pcmd)
         float p0[3], v0[3];
         memcpy(p0, snap + 0x00, 12);
         memcpy(v0, snap + 0x10, 12);
-        if (!nn_vec_ok(p0, NN_POS_MAX) || !nn_vec_ok(v0, NN_VEL_MAX)) {
+        if (!nn_snap_ok(snap)) {
+            uint32_t st[2];
+            memcpy(st, snap + 0x50, 8);
             if (q->n_bad++ < 4)
-                fprintf(stderr, "[NET] player %u tick %d: snapshot %d rejected (position %g %g %g, velocity %g %g %g)\n",
-                        p, k, best, p0[0], p0[1], p0[2], v0[0], v0[1], v0[2]);
+                fprintf(stderr, "[NET] player %u tick %d: snapshot %d rejected (position %g %g %g, velocity %g %g %g, "
+                        "mode %u ev %u)\n", p, k, best, p0[0], p0[1], p0[2], v0[0], v0[1], v0[2], st[0], st[1]);
             q->last_snap_k = best;
             best = -1;
         }

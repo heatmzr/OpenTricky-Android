@@ -403,6 +403,18 @@ if(SSX_BUILD_TESTS)
     target_include_directories(hidden_pads_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 endif()
 
+# Host test of what netplay accepts from the other copies (np_net.c): the
+# race data a guest gets, a guest's own rider, snapshots
+if(SSX_BUILD_TESTS)
+    add_executable(np_check_test tests/np_check_test.c)
+    target_include_directories(np_check_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    if(WIN32)
+        target_link_libraries(np_check_test PRIVATE ws2_32)
+    else()
+        target_link_libraries(np_check_test PRIVATE m pthread)
+    endif()
+endif()
+
 # The extras (extras.cmake): not in the stable build, OFF by default; not in
 # the public tree, where this line does nothing.
 include(${CMAKE_CURRENT_SOURCE_DIR}/extras.cmake OPTIONAL)
