@@ -10,6 +10,7 @@
  *   (Linux: -lm -lpthread)
  *
  *   - a guest takes good race data: the riders, the track and its own place
+ *   - it takes the host's track and race mode when only one of them differs
  *   - each bad number in it is refused, and then nothing was written into the
  *     game's memory: the guest keeps its own race
  *   - a guest's own rider (XBOX_NET_OWN): good, bad, good again
@@ -80,6 +81,9 @@ static void good(nn_setup *s, uint32_t n, uint32_t human, uint32_t first_ch)
     for (i = 0; i < n; i++) rider(s->roster + i * NN_STRIDE, i, (first_ch + i) % 12u, i == human ? 0 : -1);
 }
 
+/* what the guest picked in its own menus */
+static uint32_t s_my_track = 0, s_my_mode = 1;
+
 /* the guest's load with this race data; 1: it races with the host */
 static int load(const nn_setup *s)
 {
@@ -87,7 +91,7 @@ static int load(const nn_setup *s)
     s_r.last_race = -1;
     s_n.my_pid = 1; s_n.late_load = -1;
     s_n.r_setup = *s; s_n.r_setup_load = s->h.load;
-    MEM32(0x001DEC90u) = 0; MEM32(0x001DEC94u) = 1; MEM32(NN_ROSTER_N) = 2;
+    MEM32(0x001DEC90u) = s_my_track; MEM32(0x001DEC94u) = s_my_mode; MEM32(NN_ROSTER_N) = 2;
     memcpy(s_before, s_mem, MEM_SIZE);
     nn_load_guest();
     return !s_r.solo;
@@ -132,6 +136,22 @@ static void test_setup(void)
     /* every track and mode a race can have */
     for (i = 0; i <= 11; i++) { good(&s, 6, 0, 0); s.track = i; CHECK(load(&s)); memcpy(s_mem, s_before, MEM_SIZE); }
     for (i = 1; i <= 7; i++) if (i != 6) { good(&s, 6, 0, 0); s.mode = i; CHECK(load(&s)); memcpy(s_mem, s_before, MEM_SIZE); }
+    /* every track and mode the guest may have picked against the host's:
+     * same track and another mode, another track and the same mode, both */
+    for (s_my_track = 2; s_my_track <= 3; s_my_track++)
+        for (s_my_mode = 1; s_my_mode <= 7; s_my_mode++)
+            for (i = 1; i <= 7; i++) {
+                if (i == 6) continue;
+                good(&s, 6, 0, 0); s.mode = i;
+                CHECK(load(&s));
+                CHECK(MEM32(0x001DEC90u) == s.track && MEM32(0x001DEC94u) == i);
+                memcpy(s_mem, s_before, MEM_SIZE);
+            }
+    /* refused: the guest keeps the mode it picked too */
+    s_my_track = 3; s_my_mode = 5;
+    good(&s, 6, 0, 0); s.nroster = 7; REFUSED(&s);
+    CHECK(MEM32(0x001DEC90u) == 3u && MEM32(0x001DEC94u) == 5u);
+    s_my_track = 0; s_my_mode = 1;
     /* the numbers of the race */
     good(&s, 6, 0, 0); s.track = 12; REFUSED(&s);
     good(&s, 6, 0, 0); s.mode = 0; REFUSED(&s);

@@ -1249,8 +1249,9 @@ static void nn_load_guest(void)
     }
     for (i = 0; i < s.nroster; i++) nn_end_name(s.roster + i * NN_STRIDE);
     me = s.slot_of[pid];
-    if (s.track != track) {
-        /* the host's track and mode, written before the original loads them */
+    if (s.track != track || s.mode != MEM32(0x001DEC94u)) {
+        /* the host's track and mode, written before the original loads them:
+         * either one alone may differ */
         fprintf(stderr, "[NET] race %d: local track %u mode %u -> host track %u mode %u\n",
                 s_r.load, track, MEM32(0x001DEC94u), s.track, s.mode);
         MEM32(0x001DEC90u) = s.track;
