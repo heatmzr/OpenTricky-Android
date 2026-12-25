@@ -13,7 +13,8 @@
 
 > [!WARNING]
 > **Alpha.** This is early, work-in-progress code shared so that people can try it and help. Expect
-> bugs. Built on OpenTricky 0.1.12.
+> bugs. Based on OpenTricky 0.1.12. Its newer 0.1.13 changes only the Windows launcher, which these apps
+> don't have; this project moves to it after Alpha 2.
 
 > [!IMPORTANT]
 > **You need your own game.** No disc image, music or video from the game is distributed: you need a
