@@ -14,6 +14,7 @@
 /* Once, after env.txt is read: base_dir holds the file that says the pages
  * were seen. */
 void ot_guide_init(const char *base_dir);
+void ot_guide_restart(const char *base_dir);     /* after a change in Options > Extras */
 /* Every shown frame, before drawing: reads the game's state. */
 void ot_guide_frame(const OtTouchView *v, int w, int h);
 /* A finger, as ot_touch_finger gets it. 1: the guide took it. */

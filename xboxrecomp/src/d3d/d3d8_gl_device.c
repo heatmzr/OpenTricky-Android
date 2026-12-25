@@ -95,6 +95,14 @@ void d3d8_SetHostDisplay(unsigned render_w, unsigned render_h, int widescreen, i
     s_cfg_fullscreen = fullscreen ? 1 : 0;
 }
 
+/* The size to use when there is no memory for the one above (a larger picture than the screen) */
+static UINT s_cfg_fallback_w, s_cfg_fallback_h;
+void d3d8_SetHostDisplayFallback(unsigned render_w, unsigned render_h)
+{
+    s_cfg_fallback_w = render_w;
+    s_cfg_fallback_h = render_h;
+}
+
 void d3d8_SetHostAspect(double aspect) { s_cfg_aspect = aspect > 1.0 ? aspect : 0.0; }
 
 double d3d8_HostAspect(void)
@@ -1284,11 +1292,11 @@ static void host_present(void)
     perf_present_done(0.0);
 }
 
-/* No title bar on the Switch: the frame rate goes over the picture (on the
- * window's framebuffer, y from the top here, from the bottom for GL). */
+/* No title bar on the Switch and on Android: the frame rate goes over the picture (on the
+ * window's framebuffer, y from the top here, from the bottom for GL). Not in a headset. */
 static void host_draw_fps(int x, int y, int h, int dh)
 {
-#if defined(__SWITCH__)
+#if defined(__SWITCH__) || (defined(__ANDROID__) && !defined(OT_XR))
     FpsOsdRect r[FPS_OSD_MAX_RECTS];
     int n, i;
     int fps = fps_osd_rate((long)s_frames, (unsigned)GetTickCount());
@@ -2040,6 +2048,23 @@ static HRESULT __stdcall d3d_CreateDevice(IDirect3D8 *self, UINT adapter, DWORD 
     s->height  = s_cfg_render_h ? s_cfg_render_h : s->guest_h;
 
     if (!s_win && !host_window_create(s->width, s->height)) return E_FAIL;
+    if (s_cfg_fallback_w && s_cfg_fallback_h) {
+        int ok, i;
+        for (i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++) {}      /* older ones */
+        ok = scene_targets_create((UINT)s_want_msaa);
+        for (i = 0; i < 16; i++) {
+            GLenum e = glGetError();
+            if (e == GL_NO_ERROR) break;
+            if (e == GL_OUT_OF_MEMORY) ok = 0;
+        }
+        scene_targets_release();        /* made again below, at the size that fits */
+        if (!ok) {
+            fprintf(stderr, "D3D8: no memory for %ux%u, drawing at %ux%u\n", s->width, s->height,
+                    s_cfg_fallback_w, s_cfg_fallback_h);
+            s->width = s_cfg_fallback_w;
+            s->height = s_cfg_fallback_h;
+        }
+    }
     if (!scene_targets_create((UINT)s_want_msaa)) {
         scene_targets_release();
         if (!scene_targets_create(1)) {

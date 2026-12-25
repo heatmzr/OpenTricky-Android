@@ -94,6 +94,9 @@ int main(void)
     CHECK(ot_guide_finger(0, 1, 9, 0.5f, 0.5f) == 1, "a finger the guide took stays its own");
     CHECK(tap(0.5f, 0.5f) == 0, "then taps are the game's");
     setting("1"); CHECK(!*frames(60), "seen: not on the next start");
+    ot_guide_restart("."); CHECK(strstr(frames(60), "HOLD IT") != NULL, "chosen again in Options: they come back");
+    CHECK(tap(0.95f, 0.05f) == 2 && !*frames(30), "and close");
+    setting("1"); CHECK(!*frames(60), "and are remembered again");
     setting("again"); CHECK(strstr(frames(60), "HOLD IT") != NULL, "again");
     CHECK(tap(0.95f, 0.05f) == 2 && !*frames(30), "SKIP");
     setting("again"); frames(60);

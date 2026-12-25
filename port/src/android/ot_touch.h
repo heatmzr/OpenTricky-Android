@@ -86,7 +86,7 @@ void ot_touch_pad_used(void);                   /* the controller was used: hide
 void ot_touch_tilt(float deg, int valid);       /* the phone's roll, degrees */
 void ot_touch_video_frame(void);                /* a movie frame is shown: hide, tap = skip */
 int  ot_touch_tilt_on(void);
-void ot_touch_set_tilt(int on);                 /* on or off at once, and kept in the layout file */
+int  ot_touch_tilt_set(int on);                 /* on or off at once, and kept in the layout file; 0 = not kept */
 float ot_touch_rumble_scale(void);
 
 /* ot_touch_draw.c (the GL thread) */

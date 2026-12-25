@@ -24,7 +24,9 @@ The same settings can also be given as environment variables: `XBOX_ALTTRACKS`,
 `XBOX_ALTTRACKS_LIFT` and `XBOX_ALTTRACKS_LIFTRIDE`. `XBOX_ALTTRACKS_DIR` names a
 pack folder somewhere else.
 
-These have no key in `settings.ini`. Set them as environment variables, or on Android and
+With a pack on, the game's Options → Extras → **Mountain packs** switches races on the pack, moving chairs,
+far mountains and more objects, from the next start. A line set as below wins over that choice.
+The others have no key in `settings.ini`. Set them as environment variables, or on Android and
 the Quest as lines in `SSX Tricky env.txt`:
 
 | Variable | Default | What it does |

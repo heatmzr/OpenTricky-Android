@@ -1323,6 +1323,53 @@ static void test_skip_launcher(void)
     settings_defaults(&B);
 }
 
+/* One line changed or added; every other byte of the file stays. */
+static void line_case(const char *p, const char *before, int id, const char *value, const char *after)
+{
+    static char got[8192];
+    FILE *f;
+    size_t n;
+    write_file(p, before);
+    CHECK(settings_save_line(p, id, value) == (after != NULL));
+#ifdef _WIN32
+    { wchar_t w[1024]; to_w(p, w, 1024); f = _wfopen(w, L"rb"); }
+#else
+    f = fopen(p, "rb");
+#endif
+    CHECK(f != NULL);
+    if (!f) return;
+    n = fread(got, 1, sizeof got - 1, f);
+    got[n] = 0;
+    fclose(f);
+    CHECK_STR(got, after ? after : before);
+}
+
+static void test_save_line(const char *root)
+{
+    char p[600];
+    mk(root);
+    path(p, root, "line.ini");
+    rm(p);
+    CHECK(!settings_save_line(p, S_XMAS_HATS, "on"));       /* no file: nothing made */
+    CHECK(!exists(p));
+    line_case(p, "; mine\n[Meta]\nVersion=1\n[Game]\nSantaHats=auto ; no\nPauseInBackground=1\n[Advanced]\nX=1\n", S_XMAS_HATS, "ON",
+                 "; mine\n[Meta]\nVersion=1\n[Game]\nSantaHats=on\nPauseInBackground=1\n[Advanced]\nX=1\n");
+    line_case(p, "[Meta]\r\nVersion=1\r\n\r\n[Game]\r\n; a note\r\nCustomLook=1\r\n\r\n[Display]\r\nMenus=Wide\r\n", S_FAR_LAND, "1",
+                 "[Meta]\r\nVersion=1\r\n\r\n[Game]\r\n; a note\r\nCustomLook=1\r\nFarMountains=1\r\n\r\n[Display]\r\nMenus=Wide\r\n");
+    line_case(p, "[Meta]\nVersion=1\n[Display]\nMenus=Wide", S_CONTROLS_GUIDE, "every",
+                 "[Meta]\nVersion=1\n[Display]\nMenus=Wide\n\n[Game]\nControlsGuide=every\n");
+    line_case(p, "[Meta]\nVersion=1\n[ game ]\n santahats = on\nSantaHats=on\n[Other]\nSantaHats=on\n", S_XMAS_HATS, "off",
+                 "[Meta]\nVersion=1\n[ game ]\n santahats = on\nSantaHats=off\n[Other]\nSantaHats=on\n");      /* the last one counts */
+    line_case(p, "[Meta]\nVersion=1\n[Game]", S_DRAW_POOL, "1", "[Meta]\nVersion=1\n[Game]\nMoreObjects=1\n");
+    line_case(p, "[Game]\nSantaHats=on\n", S_XMAS_HATS, "off", NULL);                /* an old file: left alone */
+    line_case(p, "[Meta]\nVersion=1\n", S_XMAS_HATS, "maybe", NULL);                 /* not a value of it */
+    line_case(p, "[Meta]\nVersion=1\n", S_XMAS_HATS, "on", "[Meta]\nVersion=1\n\n[Game]\nSantaHats=on\n");
+    CHECK(settings_load(&B, p, NULL) == SETTINGS_LOAD_OK && settings_choice_index(&B, S_XMAS_HATS) == 1);
+    rm(p);
+    rmdir_(root);
+    settings_defaults(&B);
+}
+
 int main(int argc, char **argv)
 {
     const char *root = argc > 1 ? argv[1] : "settings_test_tmp";
@@ -1337,6 +1384,7 @@ int main(int argc, char **argv)
     test_first_start_file();
     test_ps_controllers();
     test_skip_launcher();
+    test_save_line(root);
     printf("%s: %d checks, %d failed\n", s_fail ? "FAIL" : "PASS", s_checks, s_fail);
     return s_fail ? 1 : 0;
 }

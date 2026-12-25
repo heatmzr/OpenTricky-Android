@@ -76,6 +76,12 @@ typedef struct LauncherConfig {
     int  alt_liftride;    /* XBOX_ALTTRACKS_LIFTRIDE: 0 (default) or 1, lift to lift (alttracks.h) */
     int  xmas_hats;       /* XBOX_XMAS_HATS: 0 auto (default, in December), 1 on, 2 off (xmashats.h) */
     int  custom_look;     /* XBOX_CUSTOM_LOOK: 0 (default) or 1, "Custom Look" in Options (customlook.h) */
+    int  guide;           /* OT_TOUCH_GUIDE, OT_VR_GUIDE: 0 off (default), 1 once, 2 every start, 3 hints only (extras.h) */
+    int  far_land;        /* XBOX_FAR_LAND: 0 (default) or 1 (farland.h) */
+    int  draw_pool;       /* XBOX_DRAW_POOL: 0 (default) or 1 (drawpool.h) */
+    int  music_play;      /* OT_MUSIC_MENUS: 0 pause (default), 1 play (android/ot_audio_mix.c) */
+    int  pack_races;      /* XBOX_ALTTRACKS_RACE: 0 (default) or 1 (alttracks.h) */
+    int  pack_chairs;     /* XBOX_ALTTRACKS_CHAIRS: 0 (default) or 1 (alttracks.h) */
     int  lightmap_smooth; /* XBOX_LIGHTMAP_FILTER: 0 off (default), 1 = catmull (terrain lightmap) */
     int  render_scale;    /* XBOX_RENDER_SCALE: the 3D in percent, 50..200, 100 (default) = off */
     int  hd_hud;          /* XBOX_HD_HUD: 1 = the race HUD from the HD HUD files the game ships
@@ -101,6 +107,14 @@ typedef struct LauncherConfig {
 
 /* XBOX_UNLOCK_ALL as the game runs with it (after launcher_fork_apply). */
 int launcher_unlock_all(void);
+
+/* A choice made in the game (Options > Extras, extras.c): into settings.ini,
+ * only its own line. `id`: settings.h. 1 = written; 0 = nothing to write to, a
+ * test run (main.c); -1 = it could not be written: then for this run only. */
+int launcher_save_setting(int id, const char *value);
+/* `name` was set before settings.ini was applied (the env file, the app's own
+ * setup or the command line): it wins over settings.ini. */
+int launcher_env_was_set(const char *name);
 
 /* The separate save folder of the Unlock all profile, under the save folder. */
 #define LAUNCHER_UNLOCK_ALL_DIR "UnlockAll"

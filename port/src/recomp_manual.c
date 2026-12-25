@@ -53,6 +53,7 @@
 #include "tvthin.h"
 #include "alttracks.h"
 #include "customlook.h"
+#include "extras.h"
 #include "xmashats.h"
 #include "../../xboxrecomp/src/kernel/xbox_perf.h"
 #include "../../xboxrecomp/src/kernel/xbox_memory_layout.h"
@@ -214,11 +215,11 @@ void hook_kick_0016B440(void)
 recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 {
     /* A remembered "Custom Look" (customlook.h) goes on at the first lookup, before the
-     * title loads its riders; Options would only ask for it after that. Off: nothing. */
+     * title loads its riders; its menu would only ask for it after that. Off: nothing. */
     static int looks_read;
     if (!looks_read) {
         looks_read = 1;
-        customlook_lookup(0x000A3260u, 0);
+        customlook_count();
     }
 
     /* The push-buffer kick -- see the note above. */
@@ -394,11 +395,13 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         if (xbox_va == 0x000AD4A0u && g_perf_on) next = perf_lookup(xbox_va);
         if (xbox_va == 0x000AD4A0u && !next && g_fps_cap_on) next = fps_cap_lookup(xbox_va);
         fn = alttracks_lookup(xbox_va, next);
-        /* "Custom Look" in Options (XBOX_CUSTOM_LOOK, customlook.h): its hooks
-         * take only its own objects and hand every other to fn (or the game's). */
+        /* "Extras" in Options (extras.h) and its list of looks (customlook.h): their
+         * hooks take only their own objects and hand every other to fn (or the game's). */
         {
-            recomp_func_t cl = customlook_lookup(xbox_va, fn);
-            if (cl) return cl;
+            recomp_func_t h = customlook_lookup(xbox_va, fn);
+            if (h) fn = h;
+            h = extras_lookup(xbox_va, fn);
+            if (h) fn = h;
         }
         if (fn) return fn;
     }

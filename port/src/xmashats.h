@@ -22,4 +22,7 @@
 #ifndef XMASHATS_H
 #define XMASHATS_H
 void (*xmashats_lookup(unsigned int xbox_va))(void);
+/* XBOX_XMAS_HATS was changed while the game runs (extras.c, on the game's
+ * thread): read it again, from the next rider drawn on. */
+void xmashats_reread(void);
 #endif

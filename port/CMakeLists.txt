@@ -221,6 +221,7 @@ set(GAME_SOURCES
     src/alttracks.c
     src/riderfiles.c
     src/customlook.c
+    src/extras.c
     src/extras_off.c
     src/fullfade.c
     src/drawpool.c

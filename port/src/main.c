@@ -142,6 +142,9 @@ void d3d8_SetMsaa(int samples);
 /* Split 3D / overlay -- the translator's phase callback. */
 int  d3d8_post_split_wanted(void);
 int  d3d8_post_wanted(void);        /* fork: the phase callback is wanted (d3d8_post.c) */
+#if defined(OT_PHONE)
+void d3d8_SetHostDisplayFallback(unsigned render_w, unsigned render_h);    /* d3d8_gl_device.c */
+#endif
 int  d3d8_rscale_wanted(void);      /* fork: render scale of the 3D (d3d8_rscale.h) */
 void d3d8_PassPhaseChanged(int old_phase, int new_phase, unsigned tag);
 void pgraph_d3d11_set_pass_phase_callback(void (*fn)(int, int, unsigned));
@@ -1173,8 +1176,27 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         aspect_set_menu_zoomout(launch_cfg.menu_zoomout);   /* XBOX_MENU_ZOOMOUT wins */
         aspect_set_menu_2d(launch_cfg.menu_2d);             /* XBOX_MENU_2D_SIZE wins */
         wide = aspect_init(shape);
+#if defined(OT_PHONE)
+        {   /* RenderScale above 100: the GLES renderer draws the whole picture larger, and the
+             * last copy to the screen shrinks it. Below 100 stays without effect here, as before. */
+            const char *rs = getenv("XBOX_RENDER_SCALE");
+            const char *form = getenv("OT_FORM");
+            int pct = form && !strcmp(form, "tv") ? 100 : rs && rs[0] ? atoi(rs) : launch_cfg.render_scale;
+            unsigned w = (unsigned)launch_cfg.width, h = (unsigned)launch_cfg.height;
+            if (pct > 200) pct = 200;
+            if (w && w * (unsigned)(pct > 100 ? pct : 100) / 100u > 4096u) pct = (int)(409600u / w);     /* memory */
+            if (pct > 100 && w && h) {
+                w = (w * (unsigned)pct / 100u + 1u) & ~1u;
+                h = (h * (unsigned)pct / 100u + 1u) & ~1u;
+                printf("Display:    drawn at %d%%: %ux%u\n", pct, w, h);
+                d3d8_SetHostDisplayFallback((unsigned)launch_cfg.width, (unsigned)launch_cfg.height);
+            }
+            d3d8_SetHostDisplay(w, h, wide, launch_cfg.fullscreen);
+        }
+#else
         d3d8_SetHostDisplay((unsigned)launch_cfg.width, (unsigned)launch_cfg.height,
                             wide, launch_cfg.fullscreen);
+#endif
         if (g_aspect_hook_on) d3d8_SetHostAspect(shape);
         hud_anchor_set(shape, launch_cfg.hud_shape, launch_cfg.hud_size);  /* XBOX_HUD_* win */
         xbox_SetVideoFlags(wide ? 0x00010000u : 0u);

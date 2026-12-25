@@ -127,6 +127,12 @@ enum {
     S_MENU_2D_SIZE,                     /* DISPLAY: Menus=Wide 2D size, percent (aspect_set_menu_2d) */
     S_LOADING_BARS,                     /* DISPLAY: Menus=Wide loading screen bars to the edges (aspect_set_loading_bars) */
     S_XMAS_HATS,                        /* GAME: Santa hats on the riders (xmashats.h) */
+    S_CONTROLS_GUIDE,                   /* hidden: the controls guide, phone and Quest (Options > Extras, extras.h) */
+    S_FAR_LAND,                         /* hidden: a track pack's far mountains (Options > Extras, farland.h) */
+    S_DRAW_POOL,                        /* hidden: twice the draw items (Options > Extras, drawpool.h) */
+    S_MUSIC_MENUS,                      /* hidden: phone, your music app in the menus (Options > Extras, ot_audio_mix.c) */
+    S_PACK_RACES,                       /* hidden: Race and Showoff on a track pack (Options > Extras, alttracks.h) */
+    S_PACK_CHAIRS,                      /* hidden: a track pack's lift chairs move (Options > Extras, alttracks.h) */
     SETTINGS_COUNT
 };
 
@@ -223,6 +229,11 @@ int  settings_parse(Settings *s, const char *text, size_t len, int *bad);
  * written only when not at their default; the lines kept from the file
  * read (s->extra) are written back. 1 = written. */
 int  settings_save(const Settings *s, const char *path);
+/* One setting's line in a file that is there: changed, or added to its
+ * section; every other line (comments, order) stays as it is. Written like
+ * settings_save. 0 = nothing written: no such file, an old one without [Meta]
+ * Version, a value not valid for `id`, or the folder can't be written. */
+int  settings_save_line(const char *path, int id, const char *value);
 /* The same text, into `out` (NUL-terminated). Returns the full length
  * (larger than out_sz - 1 when it did not fit). */
 size_t settings_format(const Settings *s, char *out, size_t out_sz);

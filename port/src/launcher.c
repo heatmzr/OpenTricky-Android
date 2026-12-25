@@ -338,6 +338,13 @@ static void fork_from_settings(LauncherConfig *c, const Settings *s)
     i = settings_choice_index(s, S_XMAS_HATS);
     c->xmas_hats = i > 0 ? i : 0;
     c->custom_look = settings_get_bool(s, S_CUSTOM_LOOK);
+    i = settings_choice_index(s, S_CONTROLS_GUIDE);
+    c->guide = i > 0 ? i : 0;
+    c->far_land = settings_get_bool(s, S_FAR_LAND);
+    c->draw_pool = settings_get_bool(s, S_DRAW_POOL);
+    c->music_play = settings_choice_index(s, S_MUSIC_MENUS) == 1;
+    c->pack_races = settings_get_bool(s, S_PACK_RACES);
+    c->pack_chairs = settings_get_bool(s, S_PACK_CHAIRS);
     c->lightmap_smooth = settings_get_bool(s, S_LIGHTMAP_SMOOTH);
     c->render_scale = render_scale_ok(atoi(settings_get(s, S_RENDER_SCALE)));
     c->hd_hud = settings_get_bool(s, S_HD_HUD);
@@ -355,6 +362,23 @@ static void fork_from_settings(LauncherConfig *c, const Settings *s)
     c->unlock_all    = settings_choice_index(s, S_SAVE_PROFILE) == 1;   /* "unlockall" */
 }
 
+/* What Options > Extras can change (extras.c), and whether each was set already. */
+static const char *const k_extras_env[] = {
+    "XBOX_XMAS_HATS", "XBOX_CUSTOM_LOOK", "OT_TOUCH_GUIDE", "OT_VR_GUIDE", "XBOX_FAR_LAND", "XBOX_DRAW_POOL",
+    "OT_MUSIC_MENUS", "XBOX_ALTTRACKS_RACE", "XBOX_ALTTRACKS_CHAIRS", "XBOX_RENDER_SCALE",
+};
+static unsigned s_env_had;                      /* bit i: k_extras_env[i] */
+static char s_ini_u8[SETTINGS_VALUE_MAX];       /* the settings.ini read; "" = none to write to */
+static int s_ini_missing;                       /* it is not there yet: the first choice writes a whole one */
+
+int launcher_env_was_set(const char *name)
+{
+    unsigned i;
+    for (i = 0; i < sizeof k_extras_env / sizeof k_extras_env[0]; i++)
+        if (!strcmp(name, k_extras_env[i])) return (int)(s_env_had >> i & 1u);
+    return 0;
+}
+
 /* XBOX_FORK_INI (test runs): the options of a settings.ini (settings.h);
  * the code's own defaults when there is no such file, or for an old .ini. */
 void launcher_fork_load(LauncherConfig *cfg, const char *ini)
@@ -364,6 +388,8 @@ void launcher_fork_load(LauncherConfig *cfg, const char *ini)
     int r;
 
     fork_defaults(cfg);
+    s_ini_u8[0] = '\0';
+    s_ini_missing = 0;
     if (!ini || GetFileAttributesA(ini) == INVALID_FILE_ATTRIBUTES) return;
     path_to_u8(ini, u8, sizeof u8);
     r = settings_load(&s, u8, NULL);
@@ -372,6 +398,7 @@ void launcher_fork_load(LauncherConfig *cfg, const char *ini)
         return;
     }
     fork_from_settings(cfg, &s);
+    snprintf(s_ini_u8, sizeof s_ini_u8, "%s", u8);
 }
 
 /* Set one variable unless the environment has it; report the effective value. */
@@ -396,6 +423,12 @@ void launcher_fork_apply(const LauncherConfig *cfg, const char *source)
 {
     char line[2048 + MAX_PATH] = "Fork:      ", q[16], cap[16], rs[8], sw[8], hd[MAX_PATH];
     int smaa = (cfg->smaa >= 0 && cfg->smaa <= 4) ? cfg->smaa : 0;
+    unsigned k;
+
+    s_env_had = 0;
+    for (k = 0; k < sizeof k_extras_env / sizeof k_extras_env[0]; k++)
+        if (getenv(k_extras_env[k])) s_env_had |= 1u << k;
+    if (!source) s_ini_u8[0] = '\0';            /* a test run: the player's settings.ini is not written */
 
     /* settings.ini may name the HD pack relative to the install root ("hd-pack") */
     launcher_resolve_path(cfg->hd_path, hd, sizeof hd);
@@ -454,6 +487,17 @@ void launcher_fork_apply(const LauncherConfig *cfg, const char *source)
     /* Santa hats (xmashats.h) and the Custom Look item (customlook.h): the defaults set nothing. */
     if (cfg->xmas_hats) fork_set(line, sizeof line, "XBOX_XMAS_HATS", cfg->xmas_hats == 1 ? "on" : "off", source);
     if (cfg->custom_look) fork_set(line, sizeof line, "XBOX_CUSTOM_LOOK", "1", source);
+    /* The rest of Options > Extras (extras.h): off sets nothing either. */
+    if (cfg->guide > 0 && cfg->guide <= 3) {
+        static const char *const k_guide[] = { "0", "1", "again", "hints" };       /* ot_guide.c */
+        fork_set(line, sizeof line, "OT_TOUCH_GUIDE", k_guide[cfg->guide], source);
+        fork_set(line, sizeof line, "OT_VR_GUIDE", "1", source);
+    }
+    if (cfg->far_land) fork_set(line, sizeof line, "XBOX_FAR_LAND", "1", source);
+    if (cfg->draw_pool) fork_set(line, sizeof line, "XBOX_DRAW_POOL", "1", source);
+    if (cfg->music_play) fork_set(line, sizeof line, "OT_MUSIC_MENUS", "play", source);
+    if (cfg->pack_races) fork_set(line, sizeof line, "XBOX_ALTTRACKS_RACE", "1", source);
+    if (cfg->pack_chairs) fork_set(line, sizeof line, "XBOX_ALTTRACKS_CHAIRS", "1", source);
     /* Lightmap smoothing (nv2a_psh.c): the terrain's lightmap read with a bounded
      * Catmull-Rom (passes through its texels); off = the title's bilinear. */
     fork_set(line, sizeof line, "XBOX_LIGHTMAP_FILTER", cfg->lightmap_smooth ? "catmull" : "off", source);
@@ -788,13 +832,31 @@ void launcher_open_path(HWND owner, const char *path, BOOL folder)
     }
 }
 
-/* settings.ini as read at start (settings_load). The game never writes it. */
+/* settings.ini as read at start (settings_load). The game writes only what is chosen in its
+ * Options > Extras, one line at a time (launcher_save_setting). */
 static Settings s_settings;
 
 /* What launcher_config_load printed, for the log file (opened after it). */
 static char s_settings_line[SETTINGS_VALUE_MAX + 160];
 static char s_settings_ignored[SETTINGS_IGNORED_MAX + 64];
 static char s_settings_deck[320];
+
+int launcher_save_setting(int id, const char *value)
+{
+    int ok = 0;
+    if (!s_ini_u8[0]) return 0;
+    if (s_ini_missing) {
+        char u8[SETTINGS_VALUE_MAX];
+        ok = settings_locate(NULL, NULL, 1, u8, sizeof u8) != SETTINGS_AT_NONE &&
+             settings_set(&s_settings, id, value) && settings_save(&s_settings, u8);
+        if (ok) { snprintf(s_ini_u8, sizeof s_ini_u8, "%s", u8); s_ini_missing = 0; }
+    } else {
+        ok = settings_save_line(s_ini_u8, id, value);
+    }
+    printf("Settings:  %s=%s %s\n", settings_def(id)->key, value, ok ? "saved" : "could NOT be saved");
+    fflush(stdout);
+    return ok ? 1 : -1;
+}
 
 void launcher_config_load(LauncherConfig *cfg)
 {
@@ -818,6 +880,8 @@ void launcher_config_load(LauncherConfig *cfg)
         }
     }
     config_from_settings(cfg, &s_settings);
+    snprintf(s_ini_u8, sizeof s_ini_u8, "%s", u8);
+    s_ini_missing = r == SETTINGS_LOAD_MISSING;
     if (bad) snprintf(lines, sizeof lines, ", %d line(s) ignored", bad);
     snprintf(s_settings_line, sizeof s_settings_line, "Settings:  %s (%s%s, preset %s)\n", u8,
              r == SETTINGS_LOAD_OK      ? "read" :

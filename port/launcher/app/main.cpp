@@ -2936,12 +2936,34 @@ void keep_out_of_front()
 }
 #endif
 
+/* What the player chose in the game's Options > Extras is in settings.ini now (the game
+ * writes those lines itself): taken over, so the next Save here doesn't put the old values back. */
+void settings_from_game()
+{
+    static const int k_ids[] = { S_XMAS_HATS, S_CUSTOM_LOOK, S_CONTROLS_GUIDE, S_FAR_LAND, S_DRAW_POOL,
+                                  S_MUSIC_MENUS, S_PACK_RACES, S_PACK_CHAIRS };
+    bool changed = false;
+    if (!g.set || g.ini_write.empty()) return;
+    Settings *now = (Settings *)calloc(1, sizeof(Settings));
+    if (!now) return;
+    int r = settings_load(now, g.ini_write.c_str(), nullptr);
+    if (r == SETTINGS_LOAD_OK || r == SETTINGS_LOAD_NEWER)
+        for (int id : k_ids)
+            if (strcmp(settings_get(now, id), settings_get(g.set, id))) {
+                settings_set(g.set, id, settings_get(now, id));
+                changed = true;
+            }
+    free(now);
+    if (changed && g.model) settings_changed(-1);
+}
+
 void game_ended(int code)
 {
     const bool hidden = g.game_hidden;
     g.game_hidden = false;
     otlog("game ended (exit code %d, 0x%08X)%s", code, (unsigned)code, hidden ? ", hidden" : "");
     if (g_pages.game_ended) g_pages.game_ended(code);
+    settings_from_game();
     if (code == OT_EXIT_DISC_REFUSED) {         /* the game could not use the disc image: say so, never loop */
         otlog("the game refused the disc image: the launcher shows");
         if (!g.shown) {

@@ -95,6 +95,13 @@ static int hats_on(void)
     return s_on;
 }
 
+void recomp_icall_cache_flush(void);     /* recomp_manual.c */
+void xmashats_reread(void)
+{
+    s_on = -1;
+    recomp_icall_cache_flush();             /* the hooks are handed out, or not, again */
+}
+
 static float clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
 static int is_hair_or_face(uint32_t slot)

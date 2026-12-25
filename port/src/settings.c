@@ -112,6 +112,12 @@ static const SettingChoice k_snow_look[] = {
 static const SettingChoice k_xmas_hats[] = {
     { "auto", "In December" }, { "on", "Always" }, { "off", "Never" },
 };
+static const SettingChoice k_controls_guide[] = {
+    { "off", "Off" }, { "once", "Once" }, { "every", "Every start" }, { "hints", "Hints only" },
+};
+static const SettingChoice k_music_menus[] = {
+    { "pause", "Pauses" }, { "play", "Plays on" },
+};
 static const SettingChoice k_weather[] = {
     { "original", "Original" }, { "ps2", "PS2" },
 };
@@ -321,6 +327,24 @@ static const SettingDef k_reg[SETTINGS_COUNT] = {
     [S_XMAS_HATS] = { "Game", "SantaHats", T_GAME, "HOLIDAYS", "Santa hats",
         "A Santa hat on every rider, in the menus and on the course. In December: on for the whole of December by this device's date, off the rest of the year. Looks only; the riding is the same.",
         CHOICE(k_xmas_hats, "auto"), "XBOX_XMAS_HATS", SETTING_PC, NOP },
+    [S_CONTROLS_GUIDE] = { "Game", "ControlsGuide", T_NONE, NULL, "Controls guide",
+        "Phone, tablet and Quest: pages that show the controls on Select Mode, and a hint line where the game waits for a button. Once: the pages one time; Every start: at each start; Hints only: no pages. On the Quest anything but Off is On.",
+        CHOICE(k_controls_guide, "off"), "OT_TOUCH_GUIDE, OT_VR_GUIDE", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_FAR_LAND] = { "Game", "FarMountains", T_NONE, NULL, "Far mountains",
+        "With a track pack that has it: the land around the course out to the horizon. From the next start.",
+        BOOL_("0"), "XBOX_FAR_LAND", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_DRAW_POOL] = { "Game", "MoreObjects", T_NONE, NULL, "More objects",
+        "Room for twice as many trees, signs and other objects at once, for crowded track packs. From the next start.",
+        BOOL_("0"), "XBOX_DRAW_POOL", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_MUSIC_MENUS] = { "Game", "MusicInMenus", T_NONE, NULL, "Music in menus",
+        "Phone and tablet, your music app in the menus: Pauses, and the game's menu music plays; or Plays on.",
+        CHOICE(k_music_menus, "pause"), "OT_MUSIC_MENUS", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_PACK_RACES] = { "Game", "PackRaces", T_NONE, NULL, "Races on the pack",
+        "With a track pack: Race and Showoff on it too, not only Freeride. From the next start.",
+        BOOL_("0"), "XBOX_ALTTRACKS_RACE", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_PACK_CHAIRS] = { "Game", "MovingChairs", T_NONE, NULL, "Moving lift chairs",
+        "With a track pack that has lifts: their chairs move. From the next start.",
+        BOOL_("0"), "XBOX_ALTTRACKS_CHAIRS", SETTING_PC | SETTING_HIDDEN, NOP },
     [S_VIDEOS] = { "Display", "Videos", T_DISPLAY, "WIDE SCREENS", "Movies",
         "The intro and the other movies. Fill the screen shows the picture as large as your screen allows, without the black border the game draws round it; Original shows it as on a 4:3 TV.",
         CHOICE(k_videos, "fit"), "XBOX_VIDEO_FIT", 0, NOP },
@@ -1202,19 +1226,14 @@ size_t settings_format(const Settings *s, char *out, size_t out_sz)
     return o.n;
 }
 
-int settings_save(const Settings *s, const char *path)
+static int write_text(const char *path, const char *text, size_t len, const char *mode)
 {
-    size_t need = settings_format(s, NULL, 0), len;
-    char *text, *tmp;
+    char *tmp = (char *)malloc(strlen(path) + 8);
     FILE *f;
     int ok;
-
-    text = (char *)malloc(need + 1);
-    tmp = (char *)malloc(strlen(path) + 8);
-    if (!text || !tmp) { free(text); free(tmp); return 0; }
-    len = settings_format(s, text, need + 1);
+    if (!tmp) return 0;
     sprintf(tmp, "%s.new", path);
-    f = u8_fopen(tmp, "w");             /* text mode: CRLF on Windows */
+    f = u8_fopen(tmp, mode);
     ok = f != NULL;
     if (f) {
         ok = fwrite(text, 1, len, f) == len && fflush(f) == 0;
@@ -1227,8 +1246,82 @@ int settings_save(const Settings *s, const char *path)
     }
     if (ok) ok = u8_replace(tmp, path);
     if (!ok) u8_remove(tmp);
-    free(text);
     free(tmp);
+    return ok;
+}
+
+int settings_save(const Settings *s, const char *path)
+{
+    size_t need = settings_format(s, NULL, 0), len;
+    char *text = (char *)malloc(need + 1);
+    int ok;
+    if (!text) return 0;
+    len = settings_format(s, text, need + 1);
+    ok = write_text(path, text, len, "w");      /* text mode: CRLF on Windows */
+    free(text);
+    return ok;
+}
+
+int settings_save_line(const char *path, int id, const char *value)
+{
+    const SettingDef *d = settings_def(id);
+    char val[SETTINGS_VALUE_MAX], add[SETTINGS_VALUE_MAX + 160], *text, *out;
+    const char *eol, *p, *end, *from = NULL, *to = NULL, *after = NULL;
+    size_t got, n;
+    long size;
+    int in = 0, meta = 0, version = 0, ok;
+    FILE *f;
+
+    if (!d || !value || strlen(value) >= sizeof val || !normalize(d, value, val)) return 0;
+    if (!path || !(f = u8_fopen(path, "rb"))) return 0;
+    if (fseek(f, 0, SEEK_END) || (size = ftell(f)) < 0 || size > 4 * 1024 * 1024 || fseek(f, 0, SEEK_SET) ||
+        !(text = (char *)malloc((size_t)size + 1))) {
+        fclose(f);
+        return 0;
+    }
+    got = fread(text, 1, (size_t)size, f);
+    fclose(f);
+    if (got != (size_t)size) { free(text); return 0; }
+    text[got] = 0;
+    eol = strstr(text, "\r\n") ? "\r\n" : "\n";
+    end = text + got;
+    for (p = text; p < end; ) {
+        const char *nl = memchr(p, '\n', (size_t)(end - p)), *next = nl ? nl + 1 : end, *l = p, *e = nl ? nl : end, *eq;
+        if (p == text && got >= 3 && !memcmp(p, "\xEF\xBB\xBF", 3)) l += 3;
+        while (l < e && (*l == ' ' || *l == '\t')) l++;
+        while (e > l && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r')) e--;
+        if (l < e && *l == '[') {
+            const char *rb = memchr(l, ']', (size_t)(e - l)), *a = l + 1;
+            while (rb && a < rb && (*a == ' ' || *a == '\t')) a++;
+            while (rb && rb > a && (rb[-1] == ' ' || rb[-1] == '\t')) rb--;
+            in = rb && same_name(a, (size_t)(rb - a), d->section, strlen(d->section));
+            meta = rb && same_name(a, (size_t)(rb - a), "Meta", 4);
+            if (in) after = next;
+        } else if (l < e && *l != ';' && *l != '#' && (eq = memchr(l, '=', (size_t)(e - l))) != NULL) {
+            const char *k = eq;
+            while (k > l && (k[-1] == ' ' || k[-1] == '\t')) k--;
+            if (meta && same_name(l, (size_t)(k - l), "Version", 7)) version = atoi(eq + 1);
+            if (in) after = next;
+            if (in && same_name(l, (size_t)(k - l), d->key, strlen(d->key))) { from = p; to = next; }   /* the last one counts */
+        }
+        p = next;
+    }
+    if (version < 1) { free(text); return 0; }
+    if (from) snprintf(add, sizeof add, "%s=%s%s", d->key, val, eol);
+    else {
+        const char *need = end > text && end[-1] != '\n' && (!after || after == end) ? eol : "";
+        from = to = after ? after : end;
+        if (after) snprintf(add, sizeof add, "%s%s=%s%s", need, d->key, val, eol);
+        else snprintf(add, sizeof add, "%s%s[%s]%s%s=%s%s", need, eol, d->section, eol, d->key, val, eol);
+    }
+    n = strlen(add);
+    if (!(out = (char *)malloc(got + n + 1))) { free(text); return 0; }
+    memcpy(out, text, (size_t)(from - text));
+    memcpy(out + (from - text), add, n);
+    memcpy(out + (from - text) + n, to, (size_t)(end - to));
+    ok = write_text(path, out, got - (size_t)(to - from) + n, "wb");
+    free(out);
+    free(text);
     return ok;
 }
 

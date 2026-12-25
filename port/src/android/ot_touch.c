@@ -1074,17 +1074,40 @@ void ot_touch_tilt(float deg, int valid)
 
 int ot_touch_tilt_on(void) { return s_tilt_on; }
 
-/* From the game's Options (extras.c): the same switch as the editor's TILT, kept
- * in the same layout file. */
-void ot_touch_set_tilt(int on)
+/* From the game's Options (extras.c): the same switch as the editor's TILT, kept in the same
+ * layout file; 0 = not kept. Only the layout file's "tilt" line changes: with no file yet, one line is
+ * written, so everything else keeps following the defaults and OT_TOUCH_*. */
+int ot_touch_tilt_set(int on)
 {
+    char tmp[sizeof s_file + 8], line[256], a[32];
+    FILE *in, *out;
+    int done = 0, ok;
     LOCK();
-    if (s_tilt_on != !!on) {
-        s_tilt_on = !!on;
-        s_tilt_recenter = 1;
-        layout_save();
+    s_tilt_on = on != 0;
+    s_tilt_recenter = 1;
+    snprintf(tmp, sizeof tmp, "%s.new", s_file);
+    if (!s_file[0] || !(out = fopen(tmp, "w"))) { UNLOCK(); return 0; }
+    if ((in = fopen(s_file, "r")) != NULL) {
+        while (fgets(line, sizeof line, in)) {
+            if (sscanf(line, "tilt %31s", a) != 1) { fputs(line, out); continue; }
+            if (!done) fprintf(out, "tilt %s\n", on ? "on" : "off");
+            done = 1;
+        }
+        fclose(in);
     }
+    if (!done) fprintf(out, "tilt %s\n", on ? "on" : "off");
+    ok = fflush(out) == 0 && !ferror(out);
+#ifdef __ANDROID__
+    if (ok) fsync(fileno(out));
+#endif
+    if (fclose(out) != 0) ok = 0;
+#ifdef _WIN32
+    if (ok) remove(s_file);                 /* host tests: rename does not replace there */
+#endif
+    if (ok) ok = rename(tmp, s_file) == 0;
+    if (!ok) remove(tmp);
     UNLOCK();
+    return ok;
 }
 
 /* The title is playing a movie (ot_phone.c, once per shown movie frame). */

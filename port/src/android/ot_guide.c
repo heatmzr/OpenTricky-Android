@@ -58,6 +58,16 @@ void ot_guide_init(const char *base_dir)
     pthread_mutex_unlock(&s_mx);
 }
 
+/* Options > Extras changed OT_TOUCH_GUIDE (extras.c, the game's thread): the
+ * pages come up again on the next Select Mode, also when they were seen. */
+void ot_guide_restart(const char *base_dir)
+{
+    char p[512];
+    snprintf(p, sizeof p, "%s/touch_guide_seen", base_dir ? base_dir : ".");
+    remove(p);
+    ot_guide_init(base_dir);
+}
+
 /* closed for good (this start, and later ones unless "again"); under the lock */
 static void finish(void)
 {

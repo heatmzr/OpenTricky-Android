@@ -4,23 +4,27 @@
 
 ### New features
 
+- **Extras in the game's Options:** switch Santa hats and your own looks; on phones and tablets also the controls guide,
+  tilt steering, a sharper picture, your music in the menus and the frame rate; and with a mountain pack far mountains,
+  more objects, races on the pack and moving chairs. Some take effect at the next start. Only what works on your device is listed. Your
+  choice is kept in `settings.ini`; a line in `SSX Tricky env.txt` still wins.
 - **Menus by tap, nearly everywhere (phone, tablet):** Options with its sliders, the Trick Book, name entry, outfit,
   board and Rider Profile screens, and the pause menu. In a race the pause menu shows the D-pad, ✕ and ○ instead of
   the race buttons. A step the game misses is made again.
 - **Santa hats** on every rider in December, by the device's own date. *Santa hats* in the settings: *In December*,
   *Always* or *Never*. Looks only. Off on a TV unless you add `XBOX_XMAS_HATS=auto` to `SSX Tricky env.txt`.
-- **Custom looks:** pick one of your own looks in the game's Options (`CustomLook=1`, off by default). You make the
+- **Custom looks:** pick one of your own looks in Options → Extras. You make the
   looks yourself, from your own disc ([custom riders](docs/custom-riders.md)); none come with the app.
 - **Custom mountains:** more than one pack in the picker, packs made of several routes, races on a pack
-  (`XBOX_ALTTRACKS_RACE=1`) and moving lift chairs (`XBOX_ALTTRACKS_CHAIRS=1`). None come with the app.
+  and moving lift chairs (both off until you turn them on in Options → Extras → Mountain packs). None come with the app.
 - **Far mountains** for packs that carry them (`XBOX_FAR_LAND=1`), courses with more than 10,000 pieces of terrain,
   and room for twice as many objects (`XBOX_DRAW_POOL=1`). The first and last are off by default.
-- **A short controls guide** on phones (`OT_TOUCH_GUIDE=1`, off by default).
+- **A short controls guide** on phones and tablets, in Options → Extras (off by default).
 - **HD texture packs on phones:** a phone uses a pack by itself when you copy one into the `hd` folder
   ([guide](docs/android/TEXTURE-PACKS.md)); on a tablet it stays off until you turn it on. Not yet tried on a phone.
 - **Knockdown** (`XBOX_KNOCKDOWN=1`, off by default): KO and fall counts on screen. Not tested yet. The results screen
   keeps the normal race order.
-- Quest, off by default because they are not fully checked in a headset yet: a short controls guide (`OT_VR_GUIDE=1`),
+- Quest, off by default because they are not fully checked in a headset yet: a short controls guide (Options → Extras),
   pointing at the menus (`OT_VR_POINT=1`),
   also in the jukebox and on the name keyboards, and the controllers drawn with lettered buttons
   (`OT_VR_SHOW_PADS=1`).

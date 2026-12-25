@@ -156,6 +156,7 @@ set(GAME_SOURCES
     src/alttracks.c
     src/riderfiles.c
     src/customlook.c
+    src/extras.c
     src/drawdist.c
     src/distfog.c
     src/farland.c

@@ -8,7 +8,7 @@ You can give the riders your own textures and colours, and change the shape of t
 |---|---|---|
 | **Re-skins** | Your own pictures on a rider: face, hair or hat, outfit, boots and goggles, board. The model, animation and stats stay the rider's. | A designs folder (below) |
 | **Recolours** | A rider's outfit in other colours, or tinted towards one colour | `rider_designs.py recolour`, or `colours.txt` |
-| **Looks to pick in the game** | Several sets of the above, chosen from a list in Options | [Custom Look](#custom-look-pick-a-look-in-the-game) |
+| **Looks to pick in the game** | Several sets of the above, chosen from a list in Options → Extras | [Custom Look](#custom-look-pick-a-look-in-the-game) |
 | **Reshaped models** | A rider's meshes with their vertices moved (a different face shape, a bigger hat) | `mxf.py` and the rider files setting (below) |
 
 Not possible yet: mixing outfits, and imported models with a different vertex count or skeleton.
@@ -77,7 +77,7 @@ Limits, from reading the game's loader:
 
 ## Custom Look: pick a look in the game
 
-A look is a folder with a name, holding pictures, changed models, or both. With Custom Look on, the game's own Options get a sixth item, **Custom Look**. It lists *Original* and your looks.
+A look is a folder with a name, holding pictures, changed models, or both. With at least one look in the looks folder, the game's Options → **Extras** has a **Custom look** row. It opens a list with *Original* and your looks. Picking a look the first time also switches looks on for the next starts (`CustomLook=1`).
 
 ```
 looks/
@@ -86,9 +86,11 @@ looks/
     data/char/mdlxbx.big      changed models (optional), from mxf.py pack
 ```
 
-| Build | Turn it on | Looks folder |
+| Build | Setting | Looks folder |
 |---|---|---|
-| Windows | `CustomLook=1` under `[Game]` in `settings.ini`, or `XBOX_CUSTOM_LOOK=1` | `looks` beside `SSX Tricky.exe` |
+| Windows | none needed; `CustomLook=1` under `[Game]` in `settings.ini` is written for you | `looks` beside `SSX Tricky.exe` |
+| Android | none needed; `CustomLook=1` is written to `settings.ini` for you | `looks` beside `SSX Tricky env.txt` |
+| Any | `XBOX_CUSTOM_LOOK=0`: no looks, and no row | – |
 | Any | `XBOX_CUSTOM_LOOK=<full path to a looks folder>` (on Android, a line in `SSX Tricky env.txt`) | the folder you name |
 
 ### Example: a blue Eddie
@@ -102,7 +104,7 @@ python port/tools/rider_designs.py recolour --from eddie1 --part bord --hue 120
 python port/tools/rider_designs.py install  --from eddie1 --designs "looks/Blue Eddie/designs"
 ```
 
-Put the `looks` folder beside the game, turn Custom Look on, open Options (for example on the rider select), choose Custom Look, then *Blue Eddie*. To draw your own instead, edit `eddie1/suit.png` in a paint program before `install`.
+Put the `looks` folder beside the game, open Options (for example on the rider select), choose Extras, Custom look, then *Blue Eddie*. To draw your own instead, edit `eddie1/suit.png` in a paint program before `install`.
 
 - Pictures show from the next time the game loads the rider: the next race. **Changed models need a restart**, also when you go back to *Original*: the game opens its model file once, at start.
 - The game remembers the look in `looks/active.txt` and puts it on again at the next start.
