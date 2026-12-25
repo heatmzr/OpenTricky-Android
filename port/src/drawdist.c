@@ -59,16 +59,20 @@ void sub_001013D0(void);    /* add one draw item to this frame's view command li
 #define ITEM_BUF     0x18E5E0u                /* renderer: the two buffers */
 #define ITEM_SIZE    0x60u
 #define ITEM_COUNT   0x1A788u                 /* renderer: blocks taken this frame (pumplag.c CTX_SLOT) */
-#define ITEM_POOL    1700
+#include "drawpool.h"              /* fork (perf): the item pool follows XBOX_DRAW_POOL */
+#define ITEM_POOL    ((int)ot_drawpool_items())   /* 1700, or 3400 with XBOX_DRAW_POOL=1 */
 #define ITEM_MARGIN  (ITEM_POOL / 16)         /* same ratio as the node guard (160 / 2560) */
 
 int g_drawdist_level;
 static int s_log;
 static int s_fx = 1;                /* also push the fog volume distance (XBOX_DRAW_DISTANCE_FX) */
 static int s_nodeguard = 1;         /* node pool guards (XBOX_DRAW_DISTANCE_GUARD=0: off, tests only) */
+/* fork (perf): the two drop guards (node pool, draw items) in Original too
+ * (XBOX_DRAW_DISTANCE_GUARD_ORIGINAL; default on with a custom-track pack) */
+static int s_guard0;
 static int s_nodecap = NODE_POOL;   /* nodes the guards allow (XBOX_DRAW_DISTANCE_NODECAP, tests only) */
 static int s_pool = NODE_POOL;      /* nodes in one buffer (XBOX_DRAW_DISTANCE_NODESHRINK, tests only) */
-static int s_itemroom = ITEM_POOL;  /* draw items left per frame (XBOX_DRAW_DISTANCE_ITEMSHRINK, tests only) */
+static int s_itemroom = 0;          /* draw items left per frame, 0 = the whole pool (tests only; fork (perf): the pool is no constant) */
 static float s_mul;
 
 static struct {
@@ -191,7 +195,7 @@ static void level_report(const char *why)
     fprintf(stderr, "[DRAWDIST] %s: draw items max %u / %d (ticks over %u), item guard cuts %u, "
             "items dropped %u in %u ticks%s\n",
             why, s.item_max, ITEM_POOL, s.item_over, s.item_cuts, s.item_drops, s.item_drop_ticks,
-            s_itemroom != ITEM_POOL ? " (TEST: pool shrunk)" : "");
+            s_itemroom && s_itemroom != ITEM_POOL ? " (TEST: pool shrunk)" : "");
     if (s_log) {
         int k, b;
         unsigned i;
@@ -358,7 +362,7 @@ void hook_drawdist_000FF260(void)
     left = ((int32_t)(MEM32(r + NODE_DOWN) - MEM32(r + NODE_UP)) + 16) / 16;
     want = (unsigned)(s_pool - left + 1);
     if (want > s.node_win) s.node_win = want;
-    if (g_drawdist_level && s_nodeguard && left <= s_pool - s_nodecap) {
+    if ((g_drawdist_level || s_guard0) && s_nodeguard && left <= s_pool - s_nodecap) {   /* fork (perf): s_guard0 */
         if (!s.node_drops++) {
             fprintf(stderr, "[DRAWDIST] node guard: patch node pool full (%d), patch not drawn this frame (tick %u)\n",
                     s_nodecap, s.ticks);
@@ -382,8 +386,8 @@ void drawdist_item(void)
     uint32_t r = g_ecx, cur = MEM32(r + ITEM_CUR), b0 = MEM32(r + ITEM_BUF), b1 = MEM32(r + ITEM_BUF + 4u);
     uint32_t lo = b0 < b1 ? b0 : b1, hi = b0 < b1 ? b1 : b0, st = cur >= hi ? hi : lo;
     unsigned used, cnt;
-    if (!g_drawdist_level && !s_log) { sub_001013D0(); return; }
-    if (s_itemroom != ITEM_POOL && (cur == lo || cur == hi)) {
+    if (!g_drawdist_level && !s_log && !s_guard0) { sub_001013D0(); return; }   /* fork (perf): s_guard0 */
+    if (s_itemroom && s_itemroom != ITEM_POOL && (cur == lo || cur == hi)) {
         /* tests only: first item of the frame, the pool made s_itemroom items long */
         uint32_t skip = (uint32_t)(ITEM_POOL - s_itemroom);
         MEM32(r + ITEM_CUR) = cur = cur + skip * ITEM_SIZE;
@@ -393,7 +397,7 @@ void drawdist_item(void)
     cnt = MEM32(r + ITEM_COUNT);
     if (cnt > used && cnt < 100000u) used = cnt;
     if (used + 1u > s.item_win) s.item_win = used + 1u;
-    if (g_drawdist_level && s_nodeguard && used >= (unsigned)ITEM_POOL) {
+    if ((g_drawdist_level || s_guard0) && s_nodeguard && used >= (unsigned)ITEM_POOL) {   /* fork (perf): s_guard0 */
         if (!s.item_drops++) {
             fprintf(stderr, "[DRAWDIST] item guard: draw item pool full (%d), item not drawn this frame (tick %u)\n",
                     ITEM_POOL, s.ticks);
@@ -552,6 +556,12 @@ void drawdist_init(void)
     s_mul = v == 2 ? 2.0f : v == 1 ? 1.5f : 1.0f;
     e = getenv("XBOX_DRAW_DISTANCE_LOG");
     s_log = e && e[0] >= '1' && e[0] <= '2' ? e[0] - '0' : 0;
+    /* fork (perf): the drop guards in Original (s_guard0) */
+    e = getenv("XBOX_DRAW_DISTANCE_GUARD_ORIGINAL");
+    if (e && e[0]) s_guard0 = e[0] != '0';
+    else s_guard0 = (getenv("XBOX_ALTTRACKS") && getenv("XBOX_ALTTRACKS")[0]) ||
+                    (getenv("XBOX_ALTTRACKS_PACKS") && getenv("XBOX_ALTTRACKS_PACKS")[0]);
+    if (v) s_guard0 = 0;                /* Far / Max run them anyway */
     e = getenv("XBOX_DRAW_DISTANCE_FX");
     s_fx = !(e && e[0] == '0');
     if (v || s_log) atexit(at_exit);
@@ -559,8 +569,9 @@ void drawdist_init(void)
             v == 2 ? "max (x2)" : v == 1 ? "far (x1.5)" : "original", s_log ? ", log" : "",
             v && !s_fx ? ", fog volume distance left alone" : "",
             v && !s_nodeguard ? ", node pool guards OFF" : "");
+    if (s_guard0) fprintf(stderr, ", pool drop guards on in Original");   /* fork (perf) */
     if (v && s_pool != NODE_POOL) fprintf(stderr, ", TEST: node pool shrunk to %d", s_pool);
-    if (v && s_itemroom != ITEM_POOL) fprintf(stderr, ", TEST: draw item pool shrunk to %d", s_itemroom);
+    if (v && s_itemroom && s_itemroom != ITEM_POOL) fprintf(stderr, ", TEST: draw item pool shrunk to %d", s_itemroom);
     if (v && s_nodeguard && s_nodecap != s_pool) fprintf(stderr, ", node pool taken as %d", s_nodecap);
     fputc('\n', stderr);
 }
@@ -569,7 +580,8 @@ void (*drawdist_lookup(unsigned int xbox_va))(void)
 {
     /* the terrain seam options (terrain_seams.h) need the patch hook alone */
     if (!g_drawdist_level && !s_log)
-        return xbox_va == 0x000F8BA0u && (g_terrain_seams || g_lmap_armed) ? hook_drawdist_000F8BA0 :
+        return xbox_va == 0x000FF260u && s_guard0 ? hook_drawdist_000FF260 :   /* fork (perf) */
+               xbox_va == 0x000F8BA0u && (g_terrain_seams || g_lmap_armed) ? hook_drawdist_000F8BA0 :
                xbox_va == 0x000F8F10u && g_lmap_armed ? hook_drawdist_000F8F10 : 0;
     if (xbox_va == 0x000DE230u) return hook_drawdist_000DE230;
     if (xbox_va == 0x000FFB50u) return hook_drawdist_000FFB50;

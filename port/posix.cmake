@@ -148,14 +148,18 @@ set(GAME_SOURCES
     src/hostui.c
     src/recomp_manual.c
     src/rider_solid.c
+    src/xmashats.c
     src/pass_tags.c
     src/fps_cap.c
     src/aspect.c
     src/vr_stereo.c
     src/alttracks.c
     src/riderfiles.c
+    src/customlook.c
     src/drawdist.c
     src/distfog.c
+    src/farland.c
+    src/patchslots.c
     src/terrain_seams.c
     src/pumplag.c
     src/strmwalk.c
@@ -163,6 +167,7 @@ set(GAME_SOURCES
     src/ctlscheme.c
     src/ps2legend.c
     src/fullfade.c
+    src/drawpool.c
     src/knockdown.c
     src/hud_anchor.c
     src/perf_hooks.c
@@ -189,9 +194,10 @@ if(ANDROID AND OT_PHONE)
     # ot_tablet.c: the touch layouts' defaults on a tablet (docs/android/TABLET.md)
     list(APPEND GAME_SOURCES src/quest/ot_android.c src/android/ot_phone.c src/android/ot_touch.c
                              src/android/ot_touch_draw.c src/android/ot_tablet.c src/android/ot_tapmenu.c
-                             src/android/ot_audio_mix.c src/android/ot_padrumble.c)
+                             src/android/ot_audio_mix.c src/android/ot_padrumble.c
+                             src/android/ot_guide.c src/ot_guide_pages.c)
 elseif(ANDROID)
-    list(APPEND GAME_SOURCES src/quest/ot_android.c src/quest/ot_xr.c src/quest/ot_vr_input.c src/quest/ot_pad_source.c src/quest/ot_dome_warp.c src/quest/ot_sdl_hid_off.c)
+    list(APPEND GAME_SOURCES src/quest/ot_android.c src/quest/ot_xr.c src/quest/ot_vr_input.c src/quest/ot_pad_source.c src/quest/ot_dome_warp.c src/quest/ot_vr_aim.c src/quest/ot_vr_point.c src/quest/ot_vr_pads.c src/quest/ot_vr_pads_art.c src/android/ot_tapmenu.c src/quest/ot_sdl_hid_off.c src/ot_guide_pages.c)
 endif()
 
 # ── Resources ──────────────────────────────────────────────────────────────
@@ -253,10 +259,11 @@ target_link_libraries(ssx_host PRIVATE ssx_miniz)
 # reads static libraries in order, gets miniz after it.
 target_link_libraries(xbox_nv2a PRIVATE ssx_miniz)
 if(OT_PACKED_FILES)
-    add_library(ot_pack STATIC src/ot_pack.c src/ot_pack_fd.c)
+    add_library(ot_pack STATIC src/ot_pack.c src/ot_pack_fd.c src/ot_lzma.c)
     target_include_directories(ot_pack PUBLIC src)
     target_link_libraries(ot_pack PUBLIC ssx_miniz)
     target_compile_definitions(xbox_kernel PRIVATE OT_PACKED_FILES=1)
+    target_compile_definitions(ssx_host PRIVATE OT_PACKED_FILES=1)   # main.c: the phone's packed-folder check
     target_link_libraries(xbox_kernel PRIVATE ot_pack)
 endif()
 # Some host sources only include <windows.h> under _WIN32 and still use its

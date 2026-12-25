@@ -196,6 +196,7 @@ set(GAME_SOURCES
     src/crashreport.c
     "${CMAKE_CURRENT_BINARY_DIR}/ssx_recomp.rc"
     src/recomp_manual.c
+    src/xmashats.c
     src/pass_tags.c
     src/fps_cap.c
     src/frame_clock.c
@@ -203,6 +204,8 @@ set(GAME_SOURCES
     src/vr_stereo.c
     src/drawdist.c
     src/distfog.c
+    src/farland.c
+    src/patchslots.c
     src/terrain_seams.c
     src/pumplag.c
     src/strmwalk.c
@@ -217,8 +220,10 @@ set(GAME_SOURCES
     src/ps2legend.c
     src/alttracks.c
     src/riderfiles.c
+    src/customlook.c
     src/extras_off.c
     src/fullfade.c
+    src/drawpool.c
     src/knockdown.c
     src/hud_anchor.c
     src/perf_hooks.c

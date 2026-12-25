@@ -89,9 +89,36 @@ static void set_enable(GLenum cap, int on, int *cur)
     if (on) glEnable(cap); else glDisable(cap);
 }
 
+#if defined(XBOX_GLES)
+/* The buffer check before each GPU draw (nv2a_draw_program_gpu) asks the driver
+ * 2 + one question per attribute. Only code outside this file can change those
+ * bindings, and it draws at present, so XBOX_GL_DRAWCHECK=frame checks the first
+ * draws of the run and then the first one after each present or state reset.
+ * Unset: every draw, as before. */
+static unsigned s_chk_epoch = 1, s_chk_seen;
+static int draw_check_due(void)
+{
+    static int mode = -1;
+    static unsigned first;
+    if (mode < 0) {
+        const char *e = getenv("XBOX_GL_DRAWCHECK");
+        mode = e && !strcmp(e, "frame");
+        if (mode) fprintf(stderr, "[GL] draw check: once a frame\n");
+    }
+    if (!mode) return 1;
+    if (first < 2000) { first++; return 1; }
+    if (s_chk_seen == s_chk_epoch) return 0;
+    s_chk_seen = s_chk_epoch;
+    return 1;
+}
+#endif
+
 static void begin_state(void)
 {
     if (C.valid) return;
+#if defined(XBOX_GLES)
+    s_chk_epoch++;
+#endif
     memset(&C, 0, sizeof C);
     gld_bind_draw_target();
     /* force every setter below to issue its call */
@@ -1832,7 +1859,8 @@ int d3d8_nv2a_draw_program_gpu(const Nv2aVshDraw *d)
     if (g_perf_on) { double t = perf_now(); perf_add(PZ_DCB, t - pt); pt = t; }
 
 #if defined(XBOX_GLES)
-    {   /* a draw with no element buffer (or an array without its buffer)
+    if (draw_check_due()) {
+        /* a draw with no element buffer (or an array without its buffer)
          * would read the offsets as client pointers: checked, logged, fixed */
         static int s_eb_logged;
         GLint vao = 0, eb = 0, ab;
@@ -1884,7 +1912,13 @@ static int pump_alt_off(void)
     if (alt < 0) { const char *e = getenv("XBOX_FIX_PUMP_ALT"); alt = e && e[0] == '1'; }
     return alt && (g_pump_frame & 1u);
 }
-void d3d8_pump_frame_tick(void) { g_pump_frame++; }
+void d3d8_pump_frame_tick(void)
+{
+    g_pump_frame++;
+#if defined(XBOX_GLES)
+    s_chk_epoch++;
+#endif
+}
 int  d3d8_pump_alt_off(void) { return pump_alt_off(); }
 
 int d3d8_pump_cache_on(void)

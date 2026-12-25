@@ -506,6 +506,7 @@ int xbox_occl_older_on(void);
 void xbox_occl_emit(uint32_t number, uint32_t rect);
 void xbox_occl_rect(uint32_t rect, uint32_t halo, uint32_t ctx);
 int xbox_occl_request(const volatile void *report);
+uint32_t xbox_occl_request_area(void);   /* pixels of that request's test, 0: not known */
 void xbox_occl_written(int halo, const volatile void *report, uint32_t count);
 
 #ifdef __cplusplus

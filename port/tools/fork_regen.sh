@@ -154,6 +154,8 @@ PASSES=(
   "fork_namesscale|$PY \"$FORK/fix_namesscale.py\" \"$GEN\""
   "fork_occlwait|$PY \"$FORK/fix_occlwait.py\" \"$GEN\""
   "fork_occlemit|$PY \"$FORK/fix_occlemit.py\" \"$GEN\""
+  "fork_patchslots|$PY \"$FORK/fix_patchslots.py\" \"$GEN\""   # fork (perf): XBOX_PATCH_SLOTS, past 10,000 patches
+  "fork_drawpool|$PY \"$FORK/fix_drawpool.py\" \"$GEN\""   # fork (perf): XBOX_DRAW_POOL, 3,400 draw items per frame
   "fork_ringget|$PY \"$FORK/fix_ringget.py\" \"$GEN\""
   "fork_widetemp|$PY \"$FORK/fix_widetemp.py\" \"$GEN\""
   "fork_pushorder|$PY \"$FORK/fix_pushorder.py\" \"$GEN\""

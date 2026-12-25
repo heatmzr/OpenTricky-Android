@@ -9,6 +9,7 @@
 #include <windows.h>
 #include "recomp/recomp_types.h"
 #include "pumplag.h"
+#include "drawpool.h"
 #include "../../xboxrecomp/src/kernel/xbox_logstats.h"
 #include "drawdist.h"
 
@@ -207,7 +208,7 @@ void hook_plag_001013D0(void)
 {
     uint32_t ctx = g_ecx;
     if (s_fix > 0 && !d3d8_pump_alt_off()) {
-        uint32_t r = MEM32(ctx + CTX_SET4) * BLK_SET + MEM32(ctx + CTX_SLOT);
+        uint32_t r = ot_drawpool_index(MEM32(ctx + CTX_SET4), MEM32(ctx + CTX_SLOT));   /* drawpool.h: 2 x 3,400 when on */
         if (r < 4u * BLK_SET && s_gstamp[r]) { s_fx.pcalls++; grid_fence_wait(r); }
     }
     drawdist_item();                    /* the title's function, behind the draw distance guard */
@@ -232,7 +233,7 @@ void hook_plag_001013D0(void)
 void hook_plag_001017E0(void)
 {
     uint32_t ctx = g_ecx;
-    uint32_t r = MEM32(ctx + CTX_SET2) * BLK_SET + MEM32(ctx + CTX_SLOT);
+    uint32_t r = ot_drawpool_index(MEM32(ctx + CTX_SET2), MEM32(ctx + CTX_SLOT));   /* drawpool.h: 2 x 3,400 when on */
     if (s_fix > 0 && r < 4u * BLK_SET && !d3d8_pump_alt_off()) {
         uint32_t hdr = ctx + CTX_HDR + r * BLK_SIZE, data = ctx + CTX_BLK2 + r * BLK_SIZE;
         uint32_t stamp = s_gstamp[r];

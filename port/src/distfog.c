@@ -10,6 +10,8 @@
 #include <math.h>
 #include "recomp/recomp_types.h"
 #include "distfog.h"
+#include "farland.h"
+#include "patchslots.h"   /* fork (perf): the load hook for courses past 10,000 patches */
 #include "../../xboxrecomp/src/kernel/xbox_logstats.h"
 
 void sub_00105CE0(void);    /* SceneRenderer_RenderFrame (thiscall gfx, ret) */
@@ -80,15 +82,19 @@ static void (*s_next_f8f10)(void);      /* drawdist's hook on 0xF8F10, or the ti
 static void hook_distfog_000F8F10(void)
 {
     uint32_t gfx = MEM32(APP_GLOBAL) ? MEM32(MEM32(APP_GLOBAL) + 0x720u) : 0;
-    if (!s.tcalls++) { fprintf(stderr, "[DISTFOG] first terrain draw seen\n"); xbox_log_flush(); }
-    around(gfx, s_next_f8f10 ? s_next_f8f10 : sub_000F8F10);
+    if (s_on && !s.tcalls++) { fprintf(stderr, "[DISTFOG] first terrain draw seen\n"); xbox_log_flush(); }
+    farland_mark();                     /* XBOX_FAR_LAND (farland.h): before the game's land */
+    if (s_on) around(gfx, s_next_f8f10 ? s_next_f8f10 : sub_000F8F10);
+    else (s_next_f8f10 ? s_next_f8f10 : sub_000F8F10)();
 }
 
 static void hook_distfog_00105CE0(void)
 {
     uint32_t gfx = g_ecx;
-    if (!s.calls++) { fprintf(stderr, "[DISTFOG] first frame render seen\n"); xbox_log_flush(); }
-    around(gfx, sub_00105CE0);
+    if (s_on && !s.calls++) { fprintf(stderr, "[DISTFOG] first frame render seen\n"); xbox_log_flush(); }
+    farland_frame();
+    if (s_on) around(gfx, sub_00105CE0);
+    else sub_00105CE0();
 }
 
 static void at_exit(void)
@@ -116,7 +122,11 @@ void distfog_init(void)
 
 void (*distfog_lookup(unsigned int xbox_va))(void)
 {
-    if (!s_on) return 0;
+    {   /* fork (perf): a course past 10,000 patches turns patchslots on (patchslots.h) */
+        void (*ps)(void) = patchslots_lookup(xbox_va);
+        if (ps) return ps;
+    }
+    if (!s_on && !farland_on()) return 0;   /* the far land uses the same two hooks */
     if (xbox_va == 0x00105CE0u) return hook_distfog_00105CE0;
     if (xbox_va == 0x000F8F10u) {
         s_next_f8f10 = drawdist_lookup(xbox_va);   /* chained: drawdist's hook runs inside ours */

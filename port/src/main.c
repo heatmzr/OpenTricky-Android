@@ -108,6 +108,8 @@ void fork_riderlist_note(uint32_t kind, uint32_t race, uint32_t tick, uint32_t r
 #include "aspect.h"
 #include "drawdist.h"
 #include "distfog.h"            /* fork (perf): distance fog, off by default */
+#include "farland.h"            /* fork (perf): far land, off by default */
+#include "patchslots.h"         /* fork (perf): past 10,000 terrain patches, off by default */
 #include "terrain_seams.h"
 #include "lightmap_map.h"
 #include "ctlscheme.h"
@@ -117,6 +119,7 @@ void fork_riderlist_note(uint32_t kind, uint32_t race, uint32_t tick, uint32_t r
 #include "riderfiles.h"
 #include "speedfx.h"
 #include "fullfade.h"
+#include "knockdown.h"
 #include "strmwalk.h"
 #include "chantfix.h"
 #include "riderlod.h"
@@ -1004,6 +1007,46 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                                "using the disc image beside it\n", xbe);
                     }
                 }
+#if !defined(OT_PACKED_FILES)
+                /* A "game" folder made for the TV build (trim_game.py without
+                 * --no-pack) holds packed sound archives ("OTPK1"), which this
+                 * build cannot read: it would crash a few seconds in. A disc
+                 * image beside it wins; without one, say so on screen. */
+                if (use_config_folder) {
+                    static const char *const packed_probe[] = {
+                        "game\\data\\audio\\music.big", "game\\data\\audio\\speech.big",
+                        "game\\data\\audio\\jukebox.big"
+                    };
+                    int pk, is_packed = 0;
+                    for (pk = 0; pk < 3 && !is_packed; pk++) {
+                        char probe[MAX_PATH];
+                        unsigned char sig[5];
+                        resolve_from_exe(packed_probe[pk], probe, sizeof probe);
+                        if ((f = fopen(probe, "rb")) != NULL) {
+                            is_packed = fread(sig, 1, 5, f) == 5 && !memcmp(sig, "OTPK1", 5);
+                            fclose(f);
+                        }
+                    }
+                    if (is_packed) {
+                        if (ot_find_iso(launch_cfg.iso, sizeof launch_cfg.iso)) {
+                            use_config_folder = FALSE;
+                            printf("Game disc: %s has packed sound files (made for the TV build); "
+                                   "using the disc image beside it\n", xbe);
+                        } else {
+                            printf("Game disc: %s has packed sound files (made for the TV build) "
+                                   "and there is no disc image: stopping\n", xbe);
+                            MessageBoxA(NULL,
+                                "The game folder (files/game) was made for the TV build: its sound "
+                                "files are packed, and this app can't read them.\n\n"
+                                "Put your SSX Tricky (USA) disc image (.iso) in the app's files folder, "
+                                "or make the folder again with trim_game.py --no-pack "
+                                "(docs/android/BUILDING.md, \"Less space\").",
+                                "SSX Tricky", MB_ICONWARNING);
+                            return 0;
+                        }
+                    }
+                }
+#endif
                 if (use_config_folder)
 #endif
                 printf("Game disc: the extracted files in %s\n", xbe);
@@ -1228,8 +1271,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      * .ini through the launcher above). Original by default: no hook. */
     drawdist_init();
     /* fork (perf): distance fog following the draw radius (distfog.h);
-     * XBOX_DIST_FOG unset: no hook. */
+     * XBOX_DIST_FOG unset: no hook. Far land (farland.h) first: the
+     * fog's hooks carry it; XBOX_FAR_LAND unset: nothing. */
+    farland_init();
     distfog_init();
+    /* fork (perf): courses past 10,000 terrain patches (patchslots.h);
+     * XBOX_PATCH_SLOTS unset: the title's own table. */
+    patchslots_init();
     /* Texture seams between terrain patches (terrain_seams.h): PC options,
      * off by default, and then nothing is hooked. */
     terrain_seams_init();

@@ -834,8 +834,9 @@ extern ptrdiff_t g_xbox_mem_offset;
 #define OCCL_PAGES   16         /* report pages: number >> 8 */
 #define OCCL_DEVICE  0x1776C0u  /* SSX: the D3D device pointer; its report pages at +0x48C + page * 4 (0x00168FA0) */
 #define OCCL_AGE     333u       /* two of the original's frames (33.3 ms), in 0.1 ms */
-static struct { volatile LONG n; uint32_t halo[OCCL_RING]; int16_t slot[OCCL_RING]; uint32_t lamp[OCCL_RING]; } g_oe[OCCL_NUMBERS];
+static struct { volatile LONG n; uint32_t halo[OCCL_RING]; int16_t slot[OCCL_RING]; uint32_t lamp[OCCL_RING]; uint16_t area[OCCL_RING]; } g_oe[OCCL_NUMBERS];
 static LONG g_ot[OCCL_NUMBERS];                 /* pump: reports translated at each number */
+static uint32_t g_occl_area;                    /* pump: the pixels of the test of the last xbox_occl_request (0: not known) */
 static uint32_t g_ot_lamp[OCCL_NUMBERS];        /* pump: the light of the test last paired at each number (0: none known) */
 static uint32_t g_oh_halo[OCCL_HALOS];          /* game thread: each slot's halo (its address), 0 = free */
 static volatile LONG64 g_oh_val[OCCL_HALOS];    /* pump: (time in 0.1 ms << 32) | count of the halo's newest report */
@@ -1051,6 +1052,10 @@ void xbox_occl_emit(uint32_t number, uint32_t rect)
     g_oe[number].halo[n % OCCL_RING] = halo;
     g_oe[number].slot[n % OCCL_RING] = (int16_t)s;
     g_oe[number].lamp[n % OCCL_RING] = r >= 0 ? g_or_lamp[r] : 0;
+    {   /* its size in pixels, what the title divides the count by (sub_000FBED1: + 0x14 x + 0x18) */
+        uint32_t w = *(volatile uint32_t *)occl_host(rect + 0x14u), h = *(volatile uint32_t *)occl_host(rect + 0x18u);
+        g_oe[number].area[n % OCCL_RING] = (w - 1u < 255u && h - 1u < 255u) ? (uint16_t)(w * h) : 0;
+    }
     InterlockedExchange(&g_oe[number].n, n + 1);   /* after the record (the pump reads n first) */
 }
 
@@ -1061,18 +1066,25 @@ int xbox_occl_request(const volatile void *report)
 {
     int i = occl_number_of(report), s;
     LONG n, t;
+    g_occl_area = 0;
     if (i < 0) { g_occl_unpaired[0]++; return -1; }
     n = g_oe[i].n;
     t = g_ot[i];
     if (t >= n) { g_occl_unpaired[1]++; return -1; }   /* not a test the title numbered: the count stays */
     g_ot[i] = t + 1;
     if (n - t > OCCL_LAG) { g_occl_unpaired[2]++; return -1; }
+    g_occl_area = g_oe[i].area[t % OCCL_RING];
     s = g_oe[i].slot[t % OCCL_RING];
     if (s < 0) { g_occl_unpaired[3]++; return -1; }
     g_ot_lamp[i] = g_oe[i].lamp[t % OCCL_RING];
     g_occl_paired++;
     return s;
 }
+
+/* Pump: the pixels of the test of the last xbox_occl_request (16 x 16 for the
+ * sun, 16 x 8 for a lamp), 0 when not known: what "fully visible" is where the
+ * GPU only answers "any sample passed" (OpenGL ES). */
+uint32_t xbox_occl_request_area(void) { return g_occl_area; }
 
 /* Pump: the report (its 16 bytes) of a request of halo slot `halo` was written with `count`. */
 void xbox_occl_written(int halo, const volatile void *report, uint32_t count)

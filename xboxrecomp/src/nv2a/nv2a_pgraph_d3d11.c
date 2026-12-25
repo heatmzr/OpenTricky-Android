@@ -1249,6 +1249,12 @@ static void eye_after_present(void)
         g_eye_pending = -1;
     }
 }
+/* fork (perf): far land (port/src/farland.c, XBOX_FAR_LAND, off by default):
+ * NOP 0x5B000000 | n at the first terrain draw of a frame; the port draws
+ * there, in stream order. Never put in the stream while it is off. */
+typedef void (*pgraph_far_fn)(uint32_t n);
+static pgraph_far_fn g_far_draw;
+void pgraph_d3d11_set_far_draw(pgraph_far_fn fn) { g_far_draw = fn; }
 /* Draw fence: the last NOP 0x5C000000 | n translated (XBOX_FIX_CONSTWAIT, pumplag.c). */
 volatile uint32_t pgraph_d3d11_fork_fence;
 
@@ -1258,6 +1264,10 @@ static void nop_note(uint32_t param)
     g_nop.total++;
     if ((param >> 24) == 0x5Cu) {   /* fork draw fence (port/src/pumplag.c): passed */
         pgraph_d3d11_fork_fence = param & 0xFFFFFFu;
+        return;
+    }
+    if ((param >> 24) == 0x5Bu) {   /* fork (perf): far land (farland.c) */
+        if (g_far_draw) g_far_draw(param & 0xFFFFFFu);
         return;
     }
     if ((param >> 24) == 0x5Eu) {   /* the headset's eye of the frame that follows (port/src/vr_stereo.c) */
@@ -3055,7 +3065,7 @@ static unsigned long long g_occ_requested, g_occ_marked;   /* reports queued, an
 static unsigned long long g_occ_held, g_occ_rescaled, g_occ_notyet;   /* third [OCCL] line, see Diagnostic */
 static DWORD    g_occ_tid;                       /* the pump's thread (the jobs are its own) */
 static struct { uint32_t addr; int span[OCC_SPANS]; int n; LARGE_INTEGER t0; unsigned img; int past;
-                unsigned long long mark; float scale; int held, notyet; int halo; } g_occ_job[OCC_JOBS];
+                unsigned long long mark; float scale; int held, notyet; int halo; uint32_t area; } g_occ_job[OCC_JOBS];
 static int      g_occ_njob;
 /* Above 60 (xbox_occl_older_on): the title no longer waits for a report when
  * an earlier one at its address is recent (xbox_memory_layout.c), so a report
@@ -3071,6 +3081,7 @@ static int      g_occ_nofence;
 static unsigned long long g_occ_lazy;
 int xbox_occl_older_on(void);           /* xbox_memory_layout.c */
 int xbox_occl_request(const volatile void *report);                            /* xbox_memory_layout.c: */
+uint32_t xbox_occl_request_area(void);
 void xbox_occl_written(int halo, const volatile void *report, uint32_t count); /* each report's halo */
 static int      g_s3_prev, g_s3_now, g_s3_sent, g_s3_n;   /* S3: image before tested; this one; its GET_REPORT seen; draws */
 static int      s3_on(void);
@@ -3201,6 +3212,7 @@ static void occ_get_report(uint32_t param)
     j = g_occ_njob++;
     g_occ_job[j].addr = param & 0x00FFFFFFu;
     g_occ_job[j].halo = halo;
+    g_occ_job[j].area = halo >= 0 ? xbox_occl_request_area() : 0;
     g_occ_job[j].n = g_occ_ncur;
     for (i = 0; i < g_occ_ncur; i++) { g_occ_job[j].span[i] = g_occ_cur[i]; g_occ_span[g_occ_cur[i]].refs++; }
     QueryPerformanceCounter(&g_occ_job[j].t0);
@@ -3302,6 +3314,14 @@ static void occ_poll(int at)
                        ? g_pg_mem_base + g_occ_job[j].addr : NULL;
             float scale = g_occ_job[j].scale;               /* taken at its GET_REPORT */
             uint32_t v = (uint32_t)((double)sum / (scale > 0.0f ? scale : 1.0f) + 0.5);
+#if defined(XBOX_GLES)
+            /* ES only knows "any sample passed", answered as 256 pixels
+             * (d3d8_OcclusionPoll). The title divides the count by the test's
+             * own size, without a cap: a lamp's 16 x 8 test read as 200 %
+             * visible, and its glow was drawn twice as bright. No more than
+             * the test's size. */
+            if (g_occ_job[j].area && v > g_occ_job[j].area) v = g_occ_job[j].area;
+#endif
             float now = d3d8_OcclusionScale();             /* the scale of this moment (as before the fix) */
             LARGE_INTEGER t1, f;
             if ((uint32_t)((double)sum / (now > 0.0f ? now : 1.0f) + 0.5) != v) g_occ_rescaled++;
