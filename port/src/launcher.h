@@ -74,6 +74,8 @@ typedef struct LauncherConfig {
     char alt_tracks[24];  /* XBOX_ALTTRACKS: "off" (default) or a track pack folder name (alttracks.h) */
     char alt_lift[32];    /* XBOX_ALTTRACKS_LIFT: "off" (default) or a lift id of the pack (alttracks.h) */
     int  alt_liftride;    /* XBOX_ALTTRACKS_LIFTRIDE: 0 (default) or 1, lift to lift (alttracks.h) */
+    int  xmas_hats;       /* XBOX_XMAS_HATS: 0 auto (default, in December), 1 on, 2 off (xmashats.h) */
+    int  custom_look;     /* XBOX_CUSTOM_LOOK: 0 (default) or 1, "Custom Look" in Options (customlook.h) */
     int  lightmap_smooth; /* XBOX_LIGHTMAP_FILTER: 0 off (default), 1 = catmull (terrain lightmap) */
     int  render_scale;    /* XBOX_RENDER_SCALE: the 3D in percent, 50..200, 100 (default) = off */
     int  hd_hud;          /* XBOX_HD_HUD: 1 = the race HUD from the HD HUD files the game ships

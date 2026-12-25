@@ -258,6 +258,8 @@ static void fork_defaults(LauncherConfig *c)
     snprintf(c->alt_tracks, sizeof c->alt_tracks, "off");   /* AltTracks: the original tracks */
     snprintf(c->alt_lift, sizeof c->alt_lift, "off");       /* AltTracksLift: the route as built */
     c->alt_liftride = 0;                                     /* AltTracksLiftRide: off */
+    c->xmas_hats = 0;                   /* SantaHats: auto, in December */
+    c->custom_look = 0;                 /* CustomLook: off */
     c->lightmap_smooth = 0;             /* the terrain's lightmap filtered as the title does */
     c->render_scale = 100;              /* the 3D at the render size: nothing changes */
     c->hd_hud = 0;                      /* the game's own race HUD */
@@ -333,6 +335,9 @@ static void fork_from_settings(LauncherConfig *c, const Settings *s)
     snprintf(c->alt_tracks, sizeof c->alt_tracks, "%s", settings_get(s, S_ALT_TRACKS));
     snprintf(c->alt_lift, sizeof c->alt_lift, "%s", settings_get(s, S_ALT_TRACKS_LIFT));
     c->alt_liftride = settings_get_bool(s, S_ALT_TRACKS_LIFTRIDE);
+    i = settings_choice_index(s, S_XMAS_HATS);
+    c->xmas_hats = i > 0 ? i : 0;
+    c->custom_look = settings_get_bool(s, S_CUSTOM_LOOK);
     c->lightmap_smooth = settings_get_bool(s, S_LIGHTMAP_SMOOTH);
     c->render_scale = render_scale_ok(atoi(settings_get(s, S_RENDER_SCALE)));
     c->hd_hud = settings_get_bool(s, S_HD_HUD);
@@ -446,6 +451,9 @@ void launcher_fork_apply(const LauncherConfig *cfg, const char *source)
         fork_set(line, sizeof line, "XBOX_ALTTRACKS_LIFT", cfg->alt_lift, source);
     if (cfg->alt_tracks[0] && strcmp(cfg->alt_tracks, "off") != 0 && cfg->alt_liftride)
         fork_set(line, sizeof line, "XBOX_ALTTRACKS_LIFTRIDE", "1", source);
+    /* Santa hats (xmashats.h) and the Custom Look item (customlook.h): the defaults set nothing. */
+    if (cfg->xmas_hats) fork_set(line, sizeof line, "XBOX_XMAS_HATS", cfg->xmas_hats == 1 ? "on" : "off", source);
+    if (cfg->custom_look) fork_set(line, sizeof line, "XBOX_CUSTOM_LOOK", "1", source);
     /* Lightmap smoothing (nv2a_psh.c): the terrain's lightmap read with a bounded
      * Catmull-Rom (passes through its texels); off = the title's bilinear. */
     fork_set(line, sizeof line, "XBOX_LIGHTMAP_FILTER", cfg->lightmap_smooth ? "catmull" : "off", source);
