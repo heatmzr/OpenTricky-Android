@@ -7,7 +7,7 @@
  * then a damaged pack must fail cleanly, never crash.
  *
  *   cc -O1 -I port/src -I port/third_party/miniz port/tests/ot_pack_test.c \
- *      port/src/ot_pack.c port/src/ot_pack_fd.c port/third_party/miniz/miniz.c \
+ *      port/src/ot_pack.c port/src/ot_pack_fd.c port/src/ot_lzma.c port/third_party/miniz/miniz.c \
  *      -lpthread -o ot_pack_test
  *   ./ot_pack_test PACKED ORIGINAL [PACKED ORIGINAL ...]
  *   ./ot_pack_test --damaged PACKED

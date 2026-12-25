@@ -2,8 +2,9 @@
  * Copyright (c) 2026 heatmzr */
 /*
  * ot_pack.c -- random-access reads from a chunked, deflate-compressed file
- * (format in ot_pack.h). Decompression: miniz's tinfl (third_party/miniz),
- * which needs miniz built without MINIZ_NO_INFLATE_APIS.
+ * (format in ot_pack.h). Decompression: OTPK1 raw deflate with miniz's tinfl
+ * (third_party/miniz, built without MINIZ_NO_INFLATE_APIS); OTPK2 raw LZMA1
+ * with ot_lzma.c.
  */
 #include "ot_pack.h"
 
@@ -17,10 +18,12 @@
 #endif
 
 #include "miniz.h"
+#include "ot_lzma.h"
 
 #define PK_HEAD 24
+#define PK_TABLE_MAX (64u << 20)  /* bytes of offsets: 512 GB in 64 KiB chunks */
 #define PK_SLOTS 4      /* chunks kept per handle: a few streams in one file */
-static const unsigned char k_magic[8] = { 'O', 'T', 'P', 'K', '1', 0, 0, 0 };
+static const unsigned char k_magic[4] = { 'O', 'T', 'P', 'K' };
 
 struct OtPack {
     int              fd;
@@ -35,6 +38,9 @@ struct OtPack {
     } slot[PK_SLOTS];
     uint32_t         tick;
     unsigned char   *packed;     /* a chunk as stored */
+    int              lzma;       /* OTPK2: chunks are raw LZMA1 */
+    int              lc, lp, pb;
+    void            *work;       /* the LZMA decoder's probabilities */
     pthread_mutex_t  lock;
 };
 
@@ -69,10 +75,19 @@ static uint32_t le32(const unsigned char *b)
     return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
 }
 
+/* the version (1 deflate, 2 LZMA) of a header, 0 if it is none */
+static int pack_version(const unsigned char *m)
+{
+    if (memcmp(m, k_magic, 4)) return 0;
+    if (m[4] == '1' && !m[5] && !m[6] && !m[7]) return 1;
+    if (m[4] == '2' && m[5] < 9 * 5 * 5 && !m[6] && !m[7]) return 2;   /* m[5]: LZMA props (pb*5+lp)*9+lc */
+    return 0;
+}
+
 int ot_pack_is_packed(int fd)
 {
     unsigned char m[8];
-    return read_at(fd, m, 8, 0) == 0 && !memcmp(m, k_magic, 8);
+    return read_at(fd, m, 8, 0) == 0 && pack_version(m) != 0;
 }
 
 OtPack *ot_pack_open_fd(int fd)
@@ -81,13 +96,16 @@ OtPack *ot_pack_open_fd(int fd)
     OtPack *p = NULL;
     uint64_t size, need, last_end, i;
     uint32_t chunk, n, max_stored = 0;
-    if (read_at(fd, h, PK_HEAD, 0) || memcmp(h, k_magic, 8)) return NULL;
+    int ver;
+    if (read_at(fd, h, PK_HEAD, 0) || !(ver = pack_version(h))) return NULL;
     size = le64(h + 8);
     chunk = le32(h + 16);
     n = le32(h + 20);
     /* sane: chunks of 4 KiB .. 16 MiB, exactly enough of them for the size */
+    if (size > (uint64_t)INT64_MAX) return NULL;             /* the sum below must not wrap */
     if (chunk < 4096u || chunk > (16u << 20) || (uint64_t)n != (size + chunk - 1) / chunk) return NULL;
     need = 8u * ((uint64_t)n + 1);
+    if (need > PK_TABLE_MAX) return NULL;                    /* size_t is 32-bit on armeabi-v7a */
     if (!(raw = (unsigned char *)malloc((size_t)need)) || read_at(fd, raw, (size_t)need, PK_HEAD)) goto fail;
     if (!(p = (OtPack *)calloc(1, sizeof *p)) || !(p->off = (uint64_t *)malloc((size_t)need))) goto fail;
     last_end = PK_HEAD + need;
@@ -113,6 +131,13 @@ OtPack *ot_pack_open_fd(int fd)
         if (!(p->slot[i].plain = (unsigned char *)malloc(chunk))) goto fail;
     }
     if (!(p->packed = (unsigned char *)malloc(max_stored ? max_stored : 1))) goto fail;
+    if (ver == 2) {
+        p->lzma = 1;
+        p->lc = h[5] % 9;
+        p->lp = h[5] / 9 % 5;
+        p->pb = h[5] / 45;
+        if (p->lc + p->lp > 4 || !(p->work = malloc(OT_LZMA_WORK(p->lc, p->lp)))) goto fail;   /* the packer uses 3/0/2 */
+    }
     pthread_mutex_init(&p->lock, NULL);
     return p;
 fail:
@@ -121,6 +146,7 @@ fail:
         free(p->off);
         for (i = 0; i < PK_SLOTS; i++) free(p->slot[i].plain);
         free(p->packed);
+        free(p->work);
         free(p);
     }
     return NULL;
@@ -144,10 +170,14 @@ static int load(OtPack *p, uint64_t c)
     if (len == plain) {                                      /* stored as is */
         if (read_at(p->fd, p->slot[s].plain, (size_t)len, at)) return -1;
     } else {
-        size_t got;
         if (read_at(p->fd, p->packed, (size_t)len, at)) return -1;
-        got = tinfl_decompress_mem_to_mem(p->slot[s].plain, plain, p->packed, (size_t)len, 0);
-        if (got != plain) return -1;                         /* TINFL_DECOMPRESS_MEM_TO_MEM_FAILED or short */
+        if (p->lzma) {
+            if (ot_lzma_decode(p->slot[s].plain, plain, p->packed, (size_t)len, p->lc, p->lp, p->pb, p->work))
+                return -1;
+        } else {
+            size_t got = tinfl_decompress_mem_to_mem(p->slot[s].plain, plain, p->packed, (size_t)len, 0);
+            if (got != plain) return -1;                     /* TINFL_DECOMPRESS_MEM_TO_MEM_FAILED or short */
+        }
     }
     p->slot[s].idx = (int64_t)c;
     p->slot[s].len = plain;
@@ -187,5 +217,6 @@ void ot_pack_close(OtPack *p)
     free(p->off);
     for (s = 0; s < PK_SLOTS; s++) free(p->slot[s].plain);
     free(p->packed);
+    free(p->work);
     free(p);
 }
