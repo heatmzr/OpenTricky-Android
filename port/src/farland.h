@@ -19,9 +19,11 @@
  * +0x100) is copied to a small ring and NOP 0x5B000000 | n is put in the
  * push buffer. The pump reaches it in stream order and calls farland_draw,
  * which draws with the D3D8 device's fixed-function path and fog. One
- * view only (no split screen); not in the headset yet.
+ * view only (no split screen); in the headset each eye is drawn, not yet
+ * tried on one.
  *
- *   XBOX_FAR_LAND=<file.otfl>   the land to draw (off when unset or 0)
+ *   XBOX_FAR_LAND=1             each pack's own farland.otfl (off when unset or 0)
+ *   XBOX_FAR_LAND=<file.otfl>   that file instead (tests)
  *   XBOX_FAR_LAND_FOG=a,b       linear fog from a to b metres (default from the file)
  *   XBOX_FAR_LAND_LOG=1         a line per 600 frames
  */
