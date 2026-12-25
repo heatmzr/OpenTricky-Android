@@ -25,6 +25,8 @@ Alpha 1 and keeps your saves.
 - Phone and tablet: Back pauses, or goes back, also while a controller hides the touch controls. In the pause menu it
   now means "no": before, it could confirm Quit or Restart.
 - Touch: where the thumb lifts decides whether a jump is cancelled; nothing stays pressed when the app is left.
+- Touch: if the phone switches off while it saves your button layout, you keep the old layout or get the new one, never
+  an empty file. Not yet tried on a device.
 - Quest: a Bluetooth controller stays in use after the pause when the headset comes off, and the Quest
   controllers no longer rumble while you play on it. Bluetooth controllers don't rumble on Quest yet.
 - Quest: the headset's own entry for the Touch controllers no longer takes player 1's place, which could make a

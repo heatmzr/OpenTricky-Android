@@ -62,6 +62,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <SDL.h>
+#ifdef __ANDROID__
+#include <unistd.h>          /* fsync (layout_save) */
+#endif
 #include "ot_touch.h"
 #include "ot_tablet.h"
 #include "ot_tapmenu.h"     /* menus by tapping (ot_tapmenu.c) */
@@ -392,7 +395,12 @@ static void layout_save(void)
 {
     FILE *f;
     int l, c;
-    if (!s_file[0] || !(f = fopen(s_file, "w"))) return;
+    char tmp[sizeof s_file + 8];
+    if (!s_file[0]) return;
+    /* Written beside the old file and renamed over it: killed or out of battery while
+     * writing leaves the old layout or the new one, never an empty file. */
+    snprintf(tmp, sizeof tmp, "%s.new", s_file);
+    if (!(f = fopen(tmp, "w"))) return;
     fprintf(f, "# OpenTricky touch layout (the in-game editor writes it; delete it for the defaults)\n");
     fprintf(f, "opacity %.2f\nstick %s\ntilt %s\nbuttons %s\neasy %s\n", s_opacity, s_stick_float ? "float" : "fixed",
             s_tilt_on ? "on" : "off", k_labels[s_labels], s_easy ? "on" : "off");
@@ -401,7 +409,15 @@ static void layout_save(void)
             const OtPlace *p = &s_place[l][c];
             fprintf(f, "%s %s %d %d %.4f %.4f %.4f\n", k_lname[l], k_name[c], p->on, p->ax, p->ox, p->oy, p->r);
         }
-    fclose(f);
+    if (fflush(f) != 0 || ferror(f)) { fclose(f); remove(tmp); return; }
+#ifdef __ANDROID__
+    fsync(fileno(f));                       /* on the disk before it replaces the old one */
+#endif
+    if (fclose(f) != 0) { remove(tmp); return; }
+#ifdef _WIN32
+    remove(s_file);                         /* host tests: rename does not replace there */
+#endif
+    if (rename(tmp, s_file) != 0) remove(tmp);
 }
 
 static void layout_load(void)
