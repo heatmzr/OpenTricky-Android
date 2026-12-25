@@ -9,4 +9,10 @@ void alttracks_init(void);
  * XBOX_ALTTRACKS_LIFTRIDE=1; `next` = the hook it replaced in the chain (0: the
  * translated body). Off: 0 for every address. */
 void (*alttracks_lookup(unsigned int xbox_va, void (*next)(void)))(void);
+/* The folder being served in place of Untracked (it holds data/), for files that belong
+ * to that world: the pack's top folder, also when a lift's own copy is used; in a route
+ * pack the picked route's folder. NULL: nothing is served, or the course is not
+ * Untracked. Cheap, no lock, any thread; do not keep the pointer past the frame, and
+ * compare the text, not the pointer, to see a change. */
+const char *alttracks_served_root(void);
 #endif

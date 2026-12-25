@@ -43,6 +43,7 @@
 #include <stdint.h>
 #include <windows.h>                /* elsewhere the port's shim: GetModuleFileNameA */
 #include <math.h>
+#include <dirent.h>
 #include "xbox_file_hook.h"
 #include "recomp/recomp_types.h"
 #include "alttracks.h"
@@ -82,13 +83,23 @@ static DWORD WINAPI shot_thread(LPVOID arg)
 
 static char s_root[1024];           /* folder with the replacement data\... tree */
 static char s_lift[64];             /* XBOX_ALTTRACKS_LIFT, "" = none */
+static int s_routes;                /* a route pack: <root>/<route>/data/..., no <root>/data (see routes_load) */
 static int s_ride, s_test_at;       /* lift to lift (end of the file) */
+static int s_chairs;                /* moving lift chairs (end of the file) */
+static int s_race;                  /* XBOX_ALTTRACKS_RACE=1: race the pack (venue section) */
+static void chairs_init(void);
 /* The mountain picker (end of the file; only with s_ride): 1 the pack, 0 the
  * built-in tracks. s_builtin is set at each venue pick: in Freeride with
  * "Built-in tracks" nothing is served, so Untracked is the disc's own again. */
 static int s_mountain = 1, s_builtin;
 static char s_pack_name[32];        /* the pack's name for the picker: its folder name, capitalised */
+/* More than one pack in the picker (alttracks/packs.txt, optional): pack 0 is the
+ * AltTracks one; picking a mountain points s_root at that pack and loads its lifts. */
+#define PACK_MAX 3
+static char s_packs_root[PACK_MAX][1024], s_packs_label[PACK_MAX][32], s_packs_file[1100];
+static int s_npacks, s_pack_cur;
 static void ride_load(void);
+static void packs_load(int picker);
 
 static int ci_eq(const char *a, const char *b, size_t n)   /* n = (size_t)-1: whole strings */
 {
@@ -112,7 +123,7 @@ static int host_path_in(const char *xbox_path, char *out, size_t cap, int lift)
     while (*p == '\\' || *p == '/') p++;
     q = p;
     if (!ci_eq(q, "data", 4)) return 0;            /* only the game's data tree */
-    n = (size_t)snprintf(out, cap, lift ? "%s/lifts/%s" : "%s", s_root, s_lift);
+    n = (size_t)snprintf(out, cap, lift ? (s_routes ? "%s/%s" : "%s/lifts/%s") : "%s", s_root, s_lift);
     if (n >= cap || n + 1 + strlen(q) + 1 > cap) return 0;
     out[n++] = '/';
     for (i = 0; q[i]; i++) out[n + i] = q[i] == '\\' ? '/' : (char)tolower((unsigned char)q[i]);
@@ -133,6 +144,29 @@ static int host_path(const char *xbox_path, char *out, size_t cap)
 {
     if (host_path_in(xbox_path, out, cap, 1) && file_exists(out)) return 1;
     return host_path_in(xbox_path, out, cap, 0);
+}
+
+/* The folder whose data/ is served for Untracked, for other modules (alttracks.h). Set
+ * where that is decided (start-up, each venue pick), on the game's thread; read by the
+ * render thread: a finished text in one of two buffers, then the pointer. */
+static char s_served_buf[2][1100];
+static const char *s_served;
+
+static void served_update(void)
+{
+    static int k;
+    char q[1200];
+    if (s_builtin || !s_root[0] || (s_routes && !s_lift[0])) { __atomic_store_n(&s_served, NULL, __ATOMIC_RELEASE); return; }
+    k ^= 1;
+    snprintf(s_served_buf[k], sizeof s_served_buf[k], s_routes ? "%s/%s" : "%s", s_root, s_lift);
+    __atomic_store_n(&s_served, host_path("D:\\data\\models\\untrack.big", q, sizeof q) && file_exists(q)
+                     ? s_served_buf[k] : NULL, __ATOMIC_RELEASE);
+}
+
+const char *alttracks_served_root(void)
+{
+    const char *p = __atomic_load_n(&s_served, __ATOMIC_ACQUIRE);
+    return p && MEM32(0x001DEC90u) == 7u ? p : NULL;      /* the current course: Untracked */
 }
 
 static int match(const char *xbox_path)
@@ -184,6 +218,11 @@ void alttracks_init(void)
         if ((slash = strrchr(exe, '/')) != NULL) *slash = 0; else exe[0] = 0;
         if (!d || !d[0]) d = NULL;
         rel = !d || !(d[0] == '/' || d[0] == '\\' || strstr(d, ":/") || strstr(d, ":\\"));   /* C:\, sdmc:/ */
+        {   /* XBOX_ALTTRACKS_PACKS, or alttracks/packs.txt beside the game */
+            const char *pf = getenv("XBOX_ALTTRACKS_PACKS");
+            if (pf && pf[0]) snprintf(s_packs_file, sizeof s_packs_file, "%s", pf);
+            else snprintf(s_packs_file, sizeof s_packs_file, "%s%salttracks/packs.txt", exe, exe[0] ? "/" : "");
+        }
         if (rel && exe[0]) {
             if (d) snprintf(s_root, sizeof s_root, "%s/%s", exe, d);
             else snprintf(s_root, sizeof s_root, "%s/alttracks/%s", exe, e);
@@ -208,7 +247,15 @@ void alttracks_init(void)
         s_ride = r && r[0] == '1';
         if (t && t[0]) s_test_at = atoi(t);
         if (s_ride) ride_load();
+        packs_load(r && r[0] == '1');
     }
+    chairs_init();
+    {
+        const char *rc = getenv("XBOX_ALTTRACKS_RACE");
+        s_race = rc && rc[0] == '1';
+        if (s_race) printf("AltTracks: races on the pack on\n");
+    }
+    served_update();
 }
 
 /* ── Lift to lift (XBOX_ALTTRACKS_LIFTRIDE) ─────────────────────────── */
@@ -236,11 +283,13 @@ static float s_zone_r = ZONE_R;
 typedef struct { char id[32], label[32]; float bot[3], top[3], heading; } Lift;
 static Lift s_lifts[16];
 static int s_nlifts, s_ride, s_inzone = -1, s_test_at = -1, s_test_n, s_last = -1;
-static char s_desc[16][128];        /* lifts/descriptions.txt: id<TAB>text, for the venue's text box */
+static char s_desc[16][256];        /* lifts/descriptions.txt: id<TAB>text, for the venue's text box */
 static unsigned s_ticks, s_cool, s_watch;
 static Lift s_approach;             /* tests: XBOX_ALTTRACKS_LIFTRIDE_APPROACH="x y z heading" */
 static int s_have_approach;
 static recomp_func_t s_next_tick;
+
+static int routes_load(void);
 
 static void ride_load(void)
 {
@@ -249,7 +298,11 @@ static void ride_load(void)
     /* without the files the mode is off and the menus stay as the game has them
      * (the setting on but no pack files) */
     snprintf(q, sizeof q, "%s/data/models/untrack.big", s_root);
-    if (!(f = fopen(q, "rb"))) { printf("AltTracks: lift ride off, no %s\n", q); s_ride = 0; return; }
+    s_routes = 0;
+    if (!(f = fopen(q, "rb"))) {
+        if (routes_load()) return;
+        printf("AltTracks: lift ride off, no %s\n", q); s_ride = 0; return;
+    }
     fclose(f);
     snprintf(p, sizeof p, "%s/lifts/lifts.txt", s_root);
     if (!(f = fopen(p, "rb"))) { printf("AltTracks: lift ride off, no %s\n", p); s_ride = 0; return; }
@@ -297,6 +350,138 @@ static void ride_load(void)
     }
     printf("AltTracks: lift ride %s, %d lifts from %s (station zone %.0f m)\n", s_ride ? "on" : "off", s_nlifts, p,
            s_zone_r / 100.0f);
+}
+
+/* A route pack: no data/ of its own, one folder per route, each with
+ * data/models/untrack.big (a whole world, its race line starting where that route
+ * starts) and optionally title.txt (one line: the carousel label; else the folder
+ * name). The carousel lists the routes (sorted, up to 9); the other places keep the
+ * disc's Untracked. Routes have no lift stations, so lift to lift never fires.
+ * An optional <route>/description.txt (first line) is the venue box text. */
+static int routes_load(void)
+{
+    DIR *dir = opendir(s_root);
+    struct dirent *de;
+    char q[1300], line[128];
+    int i, j;
+    if (!dir) return 0;
+    s_nlifts = 0;
+    while ((de = readdir(dir)) != NULL && s_nlifts < 9) {
+        FILE *b;
+        Lift *L = &s_lifts[s_nlifts];
+        if (de->d_name[0] == '.' || strlen(de->d_name) >= sizeof L->id) continue;
+        snprintf(q, sizeof q, "%s/%s/data/models/untrack.big", s_root, de->d_name);
+        if (!(b = fopen(q, "rb"))) continue;
+        fclose(b);
+        memset(L, 0, sizeof *L);
+        snprintf(L->id, sizeof L->id, "%s", de->d_name);
+        snprintf(L->label, sizeof L->label, "%s", de->d_name);
+        snprintf(q, sizeof q, "%s/%s/title.txt", s_root, de->d_name);
+        if ((b = fopen(q, "rb")) != NULL) {
+            if (fgets(line, sizeof line, b)) {
+                char *e;
+                for (e = line + strlen(line); e > line && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
+                if (line[0]) snprintf(L->label, sizeof L->label, "%s", line);
+            }
+            fclose(b);
+        }
+        snprintf(q, sizeof q, "%s/%s/description.txt", s_root, de->d_name);
+        s_desc[s_nlifts][0] = 0;
+        if ((b = fopen(q, "rb")) != NULL) {
+            char *e, *d = s_desc[s_nlifts];
+            if (!fgets(d, (int)sizeof s_desc[0], b)) d[0] = 0;
+            for (e = d + strlen(d); e > d && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
+            fclose(b);
+        }
+        for (j = 0; j < 3; j++) L->bot[j] = 1e9f;          /* no station: never reached */
+        s_nlifts++;
+    }
+    closedir(dir);
+    for (i = 1; i < s_nlifts; i++)                        /* sorted by folder name */
+        for (j = i; j > 0 && strcmp(s_lifts[j - 1].id, s_lifts[j].id) > 0; j--) {
+            Lift t = s_lifts[j]; s_lifts[j] = s_lifts[j - 1]; s_lifts[j - 1] = t;
+            char dt[sizeof s_desc[0]];
+            memcpy(dt, s_desc[j], sizeof dt); memcpy(s_desc[j], s_desc[j - 1], sizeof dt); memcpy(s_desc[j - 1], dt, sizeof dt);
+        }
+    if (!s_nlifts) return 0;
+    s_routes = 1;
+    printf("AltTracks: route pack, %d routes in %s\n", s_nlifts, s_root);
+    for (i = 0; i < s_nlifts; i++) printf("AltTracks:   route %s = %s\n", s_lifts[i].id, s_lifts[i].label);
+    fflush(stdout);
+    return 1;
+}
+
+/* packs.txt: one line per pack, "<folder><TAB><label>"; a relative folder is taken
+ * from the folder of packs.txt. A pack needs data/models/untrack.big. */
+static void packs_load(int picker)
+{
+    FILE *f;
+    char line[1300], dir[1024], base[1024], *tab, *e, *sl;
+    int k;
+    snprintf(s_packs_root[0], sizeof s_packs_root[0], "%s", s_root);
+    snprintf(s_packs_label[0], sizeof s_packs_label[0], "%s", s_pack_name);
+    s_npacks = 1; s_pack_cur = 0;
+    if (!picker || !(f = fopen(s_packs_file, "rb"))) return;
+    snprintf(base, sizeof base, "%s", s_packs_file);
+    for (k = 0; base[k]; k++) if (base[k] == '\\') base[k] = '/';
+    if ((sl = strrchr(base, '/')) != NULL) *sl = 0; else base[0] = 0;
+    while (fgets(line, sizeof line, f) && s_npacks < PACK_MAX) {
+        FILE *b;
+        char q[1100];
+        for (e = line + strlen(line); e > line && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); ) *--e = 0;
+        if (!line[0] || line[0] == '#') continue;
+        if ((tab = strchr(line, '\t')) != NULL) *tab++ = 0;
+        if (line[0] == '/' || line[0] == '\\' || strstr(line, ":/") || strstr(line, ":\\"))
+            snprintf(dir, sizeof dir, "%s", line);
+        else
+            snprintf(dir, sizeof dir, "%s%s%s", base, base[0] ? "/" : "", line);
+        for (k = 0; dir[k]; k++) if (dir[k] == '\\') dir[k] = '/';
+        if (ci_eq(dir, s_packs_root[0], (size_t)-1)) continue;          /* the AltTracks pack itself */
+        snprintf(q, sizeof q, "%s/data/models/untrack.big", dir);
+        if ((b = fopen(q, "rb")) != NULL) fclose(b);
+        else {                                    /* a route pack: at least one <route>/data/models/untrack.big */
+            DIR *dd = opendir(dir);
+            struct dirent *de;
+            int ok = 0;
+            while (dd && !ok && (de = readdir(dd)) != NULL) {
+                if (de->d_name[0] == '.') continue;
+                snprintf(q, sizeof q, "%s/%s/data/models/untrack.big", dir, de->d_name);
+                if ((b = fopen(q, "rb")) != NULL) { fclose(b); ok = 1; }
+            }
+            if (dd) closedir(dd);
+            if (!ok) { printf("AltTracks: pack %s left out, no data/models/untrack.big in it or its folders\n", line); continue; }
+        }
+        snprintf(s_packs_root[s_npacks], sizeof s_packs_root[0], "%s", dir);
+        if (tab && *tab) snprintf(s_packs_label[s_npacks], sizeof s_packs_label[0], "%s", tab);
+        else {
+            sl = strrchr(dir, '/');
+            snprintf(s_packs_label[s_npacks], sizeof s_packs_label[0], "%s", sl ? sl + 1 : dir);
+            s_packs_label[s_npacks][0] = (char)toupper((unsigned char)s_packs_label[s_npacks][0]);
+        }
+        s_npacks++;
+    }
+    fclose(f);
+    if (s_npacks > 1) s_ride = 1;               /* the picker, even if pack 0 has no lifts */
+    printf("AltTracks: %d packs in the picker (%s)\n", s_npacks, s_packs_file);
+    for (k = 0; k < s_npacks; k++) printf("AltTracks:   %d %s = %s\n", k + 1, s_packs_label[k], s_packs_root[k]);
+    fflush(stdout);
+}
+
+/* The mountain picked: serve that pack and load its lifts (no lifts: the normal
+ * venue list, where Untracked is the pack). */
+static void pack_switch(int k)
+{
+    int keep = s_ride;
+    if (k < 0 || k >= s_npacks || k == s_pack_cur) return;
+    s_pack_cur = k;
+    snprintf(s_root, sizeof s_root, "%s", s_packs_root[k]);
+    snprintf(s_pack_name, sizeof s_pack_name, "%s", s_packs_label[k]);
+    s_nlifts = 0; s_lift[0] = 0; s_last = -1; s_inzone = -1;
+    memset(s_desc, 0, sizeof s_desc);
+    ride_load();
+    s_ride = keep;
+    printf("AltTracks: pack %s (%s), %d lifts\n", s_pack_name, s_root, s_nlifts);
+    fflush(stdout);
 }
 
 static uint32_t ride_rider(void)
@@ -369,6 +554,7 @@ static void ride_tick(void)
             fflush(stdout);
             s_inzone = -1; s_cool = 120; s_watch = 60;
         }
+        if (phys == 4u && MEM32(r + R_EVENT) == 1u) s_last = -1;    /* the start gate, also after Restart: a new ride */
         s_in_reset = now;
     }
     if ((int32_t)MEM32(r + R_FINISH) >= 0 || (phys != 1u && phys != 2u) || MEM32(r + R_EVENT) == 22u) return;
@@ -413,12 +599,15 @@ static void ride_tick(void)
     s_watch = 60;
 }
 
+static void chairs_tick(void);
+
 static void hook_alttracks_tick(void)
 {
     uint32_t self = g_ecx;
     s_next_tick();
     (void)self;
-    ride_tick();
+    if (s_ride) ride_tick();
+    if (s_chairs) chairs_tick();
 }
 
 /* ── Lift picker: Freeride's venue carousel lists the lifts ───────────
@@ -452,7 +641,7 @@ void sub_00150D70(void);            /* Arena_Alloc(name, size, flags) cdecl -> e
 #define ARENA_TAG    0x00198100u    /* "f3stopt", a tag the FE already uses */
 
 static int s_saved, s_skinned;
-static uint32_t s_desc_buf;         /* guest copies of the descriptions, UTF-16, 128 chars per item */
+static uint32_t s_desc_buf;         /* guest copies of the descriptions, UTF-16, 256 chars per item */
 static void desc_apply(uint32_t state, uint32_t item);
 static uint8_t s_map0[10];
 static uint32_t s_video0[10], s_script0[20];
@@ -485,6 +674,33 @@ static void venue_restore(void)
     s_skinned = 0;
 }
 
+/* Racing on the pack (XBOX_ALTTRACKS_RACE=1, off by default; docs/re/notes/courses.md,
+ * last section). Progress_IsVenueAvailable 0x068C30 keeps Untracked out of the race
+ * and Showoff modes (2, 4, 7; 3, 5) by a mask, and it is called directly, so it can't be hooked here.
+ * Instead, after the game has set the venue locks (Build, OnResume), the Untracked
+ * item is opened through the item's own setter (vt+0x7C, item+0x92) while a pack is
+ * the chosen mountain. The disc's Untracked (Built-in tracks) stays as it was.
+ * Race times are saved as Untracked race records (0x06C9A0 is not hooked). */
+static uint32_t vcall(uint32_t obj, uint32_t slot, int n, const uint32_t *args);
+static int race_mode(void)          /* race 2, 4, 7; Showoff 3, 5 (the pack has untrack.sop too) */
+{
+    uint32_t m = MEM32(CUR_MODE);
+    return m == 2u || m == 3u || m == 4u || m == 5u || m == 7u;
+}
+
+static void race_unlock(uint32_t state)
+{
+    uint32_t i, it, a[1];
+    if (!s_race || !s_mountain || !race_mode() || state < 0x1000u) return;
+    for (i = 0; i < 10u; i++) {
+        if (MEM8(VENUE_MAP + i) != COURSE_UNTRACKED || (it = MEM32(state + 0x4Cu + 4u * i)) < 0x1000u) continue;
+        a[0] = 1;
+        vcall(it, 0x7Cu, 1, a);
+        printf("AltTracks: race mode %u: Untracked (item %u) open for the pack\n", MEM32(CUR_MODE), i);
+        fflush(stdout);
+    }
+}
+
 static void hook_alttracks_venue_build(void)
 {
     uint32_t state = g_ecx, labels, name0[10];
@@ -495,15 +711,16 @@ static void hook_alttracks_venue_build(void)
         s_saved = 1;
     }
     for (i = 0; i < 10; i++) if (s_map0[i] == COURSE_UNTRACKED) u = i;
-    if (MEM32(CUR_MODE) != MODE_FREERIDE || !s_mountain || u < 0 || !(labels = guest_call_alloc(10 * 32u))) {
+    if (MEM32(CUR_MODE) != MODE_FREERIDE || !s_mountain || !s_nlifts || u < 0 || !(labels = guest_call_alloc(10 * 32u))) {
         venue_restore();
         g_ecx = state;
         sub_00098850();
+        race_unlock(state);
         return;
     }
     venue_restore();                            /* the original ids while Build runs */
     for (i = 0; i < 10; i++) {
-        const char *lab = "Whole Mtn";
+        const char *lab = s_routes ? "Untracked" : "Whole Mtn";
         uint32_t rec = COURSE_TAB + COURSE_REC * (uint32_t)(int8_t)s_map0[i];
         size_t k;
         s_item_lift[i][0] = 0;
@@ -527,13 +744,13 @@ static void hook_alttracks_venue_build(void)
         MEM32(VENUE_SCRIPT + 8u * i + 4u) = s_script0[2 * u + 1];
     }
     s_skinned = 1;
-    if (!s_desc_buf) s_desc_buf = guest_call_alloc(10 * 256u);
+    if (!s_desc_buf) s_desc_buf = guest_call_alloc(10 * 512u);
     if (s_desc_buf)
         for (i = 0; i < 10; i++) {
             size_t k;
             const char *d = i < s_nlifts ? s_desc[i] : "";
-            for (k = 0; k < 127 && d[k]; k++) MEM16(s_desc_buf + 256u * i + 2u * k) = (uint8_t)d[k];
-            MEM16(s_desc_buf + 256u * i + 2u * k) = 0;
+            for (k = 0; k < 255 && d[k]; k++) MEM16(s_desc_buf + 512u * i + 2u * k) = (uint8_t)d[k];
+            MEM16(s_desc_buf + 512u * i + 2u * k) = 0;
         }
     {
         uint32_t sv[7] = { g_eax, g_ecx, g_edx, g_ebx, g_esi, g_edi, g_seh_ebp }, esp0 = g_esp;
@@ -560,6 +777,7 @@ static void hook_alttracks_venue_resume(void)
     if (s_skinned) MEM8(UNLOCK_ALL) = 1;        /* it works the locks out again */
     sub_00099530();
     MEM8(UNLOCK_ALL) = cheat;
+    race_unlock(state);
     desc_apply(state, 0);
 }
 
@@ -570,6 +788,11 @@ static void hook_alttracks_venue_pick(void)
         idx = MEM32(item + 4u);
     s_builtin = MEM32(CUR_MODE) == MODE_FREERIDE && !s_mountain;
     if (s_builtin) s_lift[0] = 0;
+    if (!s_skinned && MEM32(CUR_MODE) != MODE_FREERIDE) {      /* other modes: the whole pack */
+        snprintf(s_lift, sizeof s_lift, "%s", s_routes && s_nlifts ? s_lifts[0].id : "");
+        if (s_race && s_mountain && race_mode())
+            printf("AltTracks: race on %s%s%s\n", s_pack_name, s_lift[0] ? ", route " : "", s_lift);
+    }
     if (s_skinned && idx < 10u) {
         snprintf(s_lift, sizeof s_lift, "%s", s_item_lift[idx]);
         printf("AltTracks: picked item %u, lift %s\n", idx, s_lift[0] ? s_lift : "(as built)");
@@ -578,6 +801,8 @@ static void hook_alttracks_venue_pick(void)
         printf("AltTracks: built-in tracks picked: nothing served\n");
         fflush(stdout);
     }
+    served_update();
+    s_last = -1; s_inzone = -1;                 /* a new ride: resets no longer return to a lift of the ride before */
     g_ecx = state;
     sub_000987A0();
 }
@@ -611,14 +836,18 @@ void sub_00087350(void);            /* cFEState_LayoutList */
 #define NUMPLY_TITLE 0xDABu         /* SELECT NUMBER OF PLAYERS, relabelled */
 #define FE_FLOW_FREERIDE 4u         /* [[app]+0x730]+0xE8 */
 #define PK_VT     0x4Cu             /* our object: state 0x4C, vtable 0x70, then: */
-#define PK_LABEL  0xBCu             /* 2 labels of 32 */
-#define PK_TITLE  0xFCu             /* 32 */
-#define PK_ONES   0x11Cu            /* vec4 {1,1,1,1} */
-#define PK_VENUE  0x12Cu            /* the venue state 0x089480 made, not yet handed out */
-#define PK_GOLD   0x130u            /* vec4, the highlight colour the game's own lists use */
-#define PK_SIZE   0x140u
+#define PK_LABEL  0xBCu             /* 1 + PACK_MAX labels of 32 */
+#define PK_TITLE  0x13Cu            /* 32 */
+#define PK_ONES   0x15Cu            /* vec4 {1,1,1,1} */
+#define PK_VENUE  0x16Cu            /* the venue state 0x089480 made, not yet handed out */
+#define PK_GOLD   0x170u            /* vec4, the highlight colour the game's own lists use */
+#define PK_SIZE   0x180u
 
-static const char *mountain_name(int m) { return m ? s_pack_name : "Built-in tracks"; }
+static const char *mountain_name(int m)
+{
+    return !m ? "Built-in tracks" : m - 1 < s_npacks ? s_packs_label[m - 1] : s_pack_name;
+}
+static int picker_rows(void) { return 1 + (s_npacks > 1 ? s_npacks : 1); }
 
 static uint32_t gcall(void (*fn)(void), uint32_t ecx, int n, const uint32_t *args)
 {
@@ -667,7 +896,7 @@ static void desc_apply(uint32_t state, uint32_t item)
     if (!s_skinned || !s_desc_buf || state < 0x1000u) return;
     if (item < 0x1000u && ((list = MEM32(state + 0x34u)) < 0x1000u || (item = MEM32(list + 0x120u)) < 0x1000u)) return;
     idx = MEM32(item + 4u);
-    if (idx >= 10u || !MEM16(s_desc_buf + 256u * idx) || !MEM8(item + 0x92u)) return;
+    if (idx >= 10u || !MEM16(s_desc_buf + 512u * idx) || !MEM8(item + 0x92u)) return;
     if ((box = MEM32(state + 0x44u)) < 0x1000u) return;
     {
         uint32_t lay = box + 0x108u, r4[4];
@@ -676,7 +905,7 @@ static void desc_apply(uint32_t state, uint32_t item)
         r4[0] = MEM32(box + 0x70u); r4[1] = MEM32(box + 0x74u);
         r4[2] = MEM32(box + 0xE0u); r4[3] = MEM32(box + 0xE4u);
         gcall(sub_000BDDD0, lay, 4, r4);
-        a[0] = s_desc_buf + 256u * idx;  gcall(sub_000BE480, lay, 1, a);
+        a[0] = s_desc_buf + 512u * idx;  gcall(sub_000BE480, lay, 1, a);
         MEM8(box + 0xFDu) = 1;
     }
 }
@@ -716,7 +945,7 @@ static uint32_t picker_new(uint32_t venue)
     for (i = 0; i < 0x70u; i += 4) MEM32(s + PK_VT + i) = MEM32(NUMPLY_VT + i);
     for (i = 0; i < sizeof k_slots / sizeof k_slots[0]; i++) MEM32(s + PK_VT + k_slots[i].slot) = k_slots[i].fn;
     MEM32(s) = s + PK_VT;
-    for (i = 0; i < 2; i++) put_str(s + PK_LABEL + 32u * i, mountain_name(i), 32);
+    for (i = 0; i < (uint32_t)picker_rows(); i++) put_str(s + PK_LABEL + 32u * i, mountain_name((int)i), 32);
     put_str(s + PK_TITLE, "SELECT MOUNTAIN", 32);
     for (i = 0; i < 4; i++) MEMF(s + PK_ONES + 4u * i) = 1.0f;
     MEMF(s + PK_GOLD) = 1.0f; MEMF(s + PK_GOLD + 4u) = 0.953f;
@@ -748,7 +977,7 @@ static void picker_build(uint32_t s)
     MEM8(s + 0x18u) = 0;                                         /* no Options here */
     gcall(sub_00087300, s, 3, a);
     list = MEM32(s + 0x34u);
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < picker_rows(); i++) {
         a[0] = TAG_SNGLTXT; a[1] = 0x110u; a[2] = 0;
         if (!(it = gcall(sub_00150D70, 0, 3, a))) continue;
         a[0] = it; a[1] = 0xDEADC0DEu; a[2] = 0x110u;
@@ -798,7 +1027,8 @@ static void hook_alttracks_numply_next(void)
     uint32_t s = g_ecx, list, item, id = 1, v;
     if (!picker_is(s)) { sub_00097F50(); return; }
     if ((list = MEM32(s + 0x34u)) >= 0x1000u && (item = MEM32(list + 0x120u)) >= 0x1000u) id = MEM32(item + 4u);
-    s_mountain = id == 0 ? 0 : 1;
+    s_mountain = id < (uint32_t)picker_rows() ? (int)id : 1;
+    if (s_mountain) pack_switch(s_mountain - 1);
     printf("AltTracks: mountain %s\n", mountain_name(s_mountain));
     fflush(stdout);
     v = MEM32(s + PK_VENUE);
@@ -822,14 +1052,16 @@ static void hook_alttracks_numply_dtor(void)
 
 void (*alttracks_lookup(unsigned int xbox_va, void (*next)(void)))(void)
 {
-    if (!s_ride) return 0;
-    if (xbox_va == 0x000AD4A0u) {
+    if (xbox_va == 0x000AD4A0u && (s_ride || s_chairs)) {
         s_next_tick = next ? next : sub_000AD4A0;
         return hook_alttracks_tick;
     }
-    if (xbox_va == 0x00098850u) return hook_alttracks_venue_build;
-    if (xbox_va == 0x000987A0u) return hook_alttracks_venue_pick;
-    if (xbox_va == 0x00099530u) return hook_alttracks_venue_resume;
+    if (s_ride || s_race) {
+        if (xbox_va == 0x00098850u) return hook_alttracks_venue_build;
+        if (xbox_va == 0x000987A0u) return hook_alttracks_venue_pick;
+        if (xbox_va == 0x00099530u) return hook_alttracks_venue_resume;
+    }
+    if (!s_ride) return 0;
     if (xbox_va == 0x00099600u) return hook_alttracks_venue_selchanged;
     if (xbox_va == 0x000995E0u) return hook_alttracks_venue_refresh;
     if (xbox_va == 0x00089480u) return hook_alttracks_setup_next;
@@ -837,4 +1069,145 @@ void (*alttracks_lookup(unsigned int xbox_va, void (*next)(void)))(void)
     if (xbox_va == 0x00097F50u) return hook_alttracks_numply_next;
     if (xbox_va == 0x0007BED0u) return hook_alttracks_numply_dtor;
     return 0;
+}
+
+/* ── Moving lift chairs (XBOX_ALTTRACKS_CHAIRS=1, off by default) ──────
+ * The pack's chairs are placed models (instances of 0x90 bytes), and nothing in
+ * the game moves them. The instance draw 0x0F6DD0 hands each instance's own
+ * matrix (+0x00, row-major, position at +0x30) to the renderer every frame and
+ * does no box test per instance, so writing the matrix moves the chair. Each chair slides from its own place to
+ * the next chair's place on the same cable, then all snap back together: the
+ * chairs look alike, so it reads as one moving rope. The two cables of a lift
+ * run in opposite directions. Only the position is written; the bbox stays
+ * (collision only uses it for instances with +0x68 bit 0x20, logged at the scan).
+ * A chair is the copied Snowdream chair model: record size 0x230, extents
+ * 240.5 x 168.2 x 590.9 cm. XBOX_ALTTRACKS_CHAIRS_SPEED=<m/s> (default 2.5). */
+#define WORLD_DATA   0x001FAF90u    /* world 0x1FAF88 +8: the course .xbd at race time (ResolveInstances 0x13B320, 0x04EC8C) */
+#define GUEST_TOP    0x04000000u    /* 64 MB: every pointer read here must be below it */
+#define CHAIR_MAX    2048
+
+typedef struct { uint32_t inst; float p[3], v[3]; } Chair;
+static Chair *s_ch;
+static int s_nch;
+static float s_ch_speed = 2.5f, s_ch_gap = 10000.0f, s_ch_t;
+
+static void chairs_init(void)
+{
+    const char *c = getenv("XBOX_ALTTRACKS_CHAIRS"), *v = getenv("XBOX_ALTTRACKS_CHAIRS_SPEED");
+    if (!c || c[0] != '1') return;
+    if (!(s_ch = (Chair *)calloc(CHAIR_MAX, sizeof *s_ch))) return;
+    if (v && atof(v) > 0.0 && atof(v) < 20.0) s_ch_speed = (float)atof(v);
+    s_chairs = 1;
+    printf("AltTracks: moving chairs on, %.1f m/s\n", s_ch_speed);
+}
+
+static int chair_model(uint32_t m)
+{
+    return m >= 0x1000u && m < GUEST_TOP - 0x40u && MEM32(m) == 0x230u && fabsf(MEMF(m + 0x1Cu) - 240.5f) < 2.0f &&
+           fabsf(MEMF(m + 0x24u) - 590.9f) < 2.0f;
+}
+
+static int float_cmp(const void *a, const void *b)
+{
+    float x = *(const float *)a, y = *(const float *)b;
+    return x < y ? -1 : x > y;
+}
+
+/* Find the chairs and, for each, where it slides to: the next chair along its
+ * cable, in the cable's direction (row 1 of the matrix runs along the cable,
+ * row 0 across it). Which way a cable runs comes from which side of the lift
+ * line it hangs on: the chair's offset from the nearest chair of the other cable. */
+static void chairs_scan(uint32_t data)
+{
+    uint32_t n = MEM32(data + 0x14u), arr = MEM32(data + 0x5Cu), i;
+    static float s_side[CHAIR_MAX][2], s_dir[CHAIR_MAX][2], s_len[CHAIR_MAX];
+    static signed char s_sgn[CHAIR_MAX];
+    static short s_next[CHAIR_MAX];
+    int a, b, nlen = 0, flagged = 0, linked = 0;
+    s_nch = 0; s_ch_t = 0.0f;
+    if (arr < 0x1000u || n > 200000u || arr >= GUEST_TOP || 0x90u * n > GUEST_TOP - arr) {
+        printf("AltTracks: moving chairs: no instance table at %08X (+0x14 = %u, +0x5C = %08X)\n", data, n, arr);
+        fflush(stdout);
+        return;
+    }
+    for (i = 0; i < n && s_nch < CHAIR_MAX; i++) {
+        uint32_t in = arr + 0x90u * i;
+        float sx, sy, dx, dy, l;
+        Chair *c;
+        if (!chair_model(MEM32(in + 0x40u))) continue;
+        c = &s_ch[s_nch];
+        c->inst = in;
+        c->p[0] = MEMF(in + 0x30u); c->p[1] = MEMF(in + 0x34u); c->p[2] = MEMF(in + 0x38u);
+        sx = MEMF(in + 0x00u); sy = MEMF(in + 0x04u); l = sqrtf(sx * sx + sy * sy);
+        dx = -MEMF(in + 0x10u); dy = -MEMF(in + 0x14u);
+        if (l < 1e-3f) continue;
+        s_side[s_nch][0] = sx / l; s_side[s_nch][1] = sy / l;
+        l = sqrtf(dx * dx + dy * dy);
+        if (l < 1e-3f) continue;
+        s_dir[s_nch][0] = dx / l; s_dir[s_nch][1] = dy / l;
+        if (MEM32(in + 0x68u) & 0x20u) flagged++;
+        s_nch++;
+    }
+    for (a = 0; a < s_nch; a++) {               /* the cable's direction: by its side of the line */
+        float best = 1e30f, lat = 0.0f;
+        for (b = 0; b < s_nch; b++) {
+            float ex = s_ch[b].p[0] - s_ch[a].p[0], ey = s_ch[b].p[1] - s_ch[a].p[1];
+            float al = fabsf(ex * s_dir[a][0] + ey * s_dir[a][1]), la = ex * s_side[a][0] + ey * s_side[a][1];
+            if (b == a || al > 6000.0f || fabsf(la) < 50.0f || fabsf(la) > 800.0f || al >= best) continue;
+            best = al; lat = la;
+        }
+        s_sgn[a] = lat > 0.0f ? -1 : 1;         /* the other cable on its +side: this one is on the -side */
+    }
+    for (a = 0; a < s_nch; a++) {               /* the next chair on the same cable */
+        float mx = s_sgn[a] * s_dir[a][0], my = s_sgn[a] * s_dir[a][1], best = 30000.0f;
+        s_next[a] = -1;
+        for (b = 0; b < s_nch; b++) {
+            float ex = s_ch[b].p[0] - s_ch[a].p[0], ey = s_ch[b].p[1] - s_ch[a].p[1];
+            float al = ex * mx + ey * my, la = fabsf(ex * s_side[a][0] + ey * s_side[a][1]);
+            if (b == a || s_sgn[b] != s_sgn[a] || al < 500.0f || al >= best || la > 150.0f + 0.05f * al) continue;
+            best = al; s_next[a] = (short)b;
+        }
+        if (s_next[a] >= 0) {
+            Chair *c = &s_ch[a], *d = &s_ch[s_next[a]];
+            int k;
+            for (k = 0; k < 3; k++) c->v[k] = d->p[k] - c->p[k];
+            s_len[nlen++] = best;
+            linked++;
+        }
+    }
+    if (nlen) { qsort(s_len, (size_t)nlen, sizeof s_len[0], float_cmp); s_ch_gap = s_len[nlen / 2]; }
+    for (a = 0; a < s_nch; a++) {               /* the last chair of a cable: on, as the one before it moved */
+        int k, prev = -1;
+        if (s_next[a] >= 0) continue;
+        for (b = 0; b < s_nch && prev < 0; b++) if (s_next[b] == a) prev = b;
+        for (k = 0; k < 3; k++) s_ch[a].v[k] = prev >= 0 ? s_ch[a].p[k] - s_ch[prev].p[k] : 0.0f;
+        if (prev < 0) { s_ch[a].v[0] = s_sgn[a] * s_dir[a][0] * s_ch_gap; s_ch[a].v[1] = s_sgn[a] * s_dir[a][1] * s_ch_gap; }
+    }
+    printf("AltTracks: moving chairs: %d chairs of %u instances, %d linked, gap %.0f m, %d with the collision flag\n",
+           s_nch, n, linked, s_ch_gap / 100.0f, flagged);
+    fflush(stdout);
+}
+
+static void chairs_tick(void)
+{
+    static uint32_t s_k1 = 1u, s_k3;          /* 1: never a real pointer, so the first race tick logs */
+    uint32_t d1, a1;
+    float ph;
+    int i, k;
+    if (s_builtin || MEM32(CUR_COURSE) != COURSE_UNTRACKED) { s_k1 = 1u; s_k3 = 0; return; }
+    d1 = MEM32(WORLD_DATA);
+    a1 = d1 >= 0x1000u && d1 < GUEST_TOP - 0x60u ? MEM32(d1 + 0x5Cu) : 0;
+    if (d1 != s_k1 || a1 != s_k3) {   /* a new course: find the chairs again */
+        s_k1 = d1; s_k3 = a1; s_nch = 0;
+        printf("AltTracks: moving chairs: course data %08X, instances %08X\n", d1, a1);
+        fflush(stdout);
+        if (d1 >= 0x1000u && d1 < GUEST_TOP - 0x60u) chairs_scan(d1);
+    }
+    if (!s_nch) return;
+    s_ch_t += 1.0f / 60.0f;
+    ph = fmodf(s_ch_t * s_ch_speed * 100.0f / s_ch_gap, 1.0f);
+    for (i = 0; i < s_nch; i++) {
+        const Chair *c = &s_ch[i];
+        for (k = 0; k < 3; k++) MEMF(c->inst + 0x30u + 4u * (uint32_t)k) = c->p[k] + c->v[k] * ph;
+    }
 }
