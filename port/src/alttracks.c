@@ -82,7 +82,8 @@ static DWORD WINAPI shot_thread(LPVOID arg)
 #endif
 
 static char s_root[1024];           /* folder with the replacement data\... tree */
-static char s_lift[64];             /* XBOX_ALTTRACKS_LIFT, "" = none */
+static char s_lift[64];             /* the lift served now, "" = none; at first XBOX_ALTTRACKS_LIFT */
+static char s_lift_set[64];         /* XBOX_ALTTRACKS_LIFT as set, for Freeride after a race */
 static int s_routes;                /* a route pack: <root>/<route>/data/..., no <root>/data (see routes_load) */
 static int s_ride, s_test_at;       /* lift to lift (end of the file) */
 static int s_chairs;                /* moving lift chairs (end of the file) */
@@ -238,6 +239,7 @@ void alttracks_init(void)
             if (!isalnum((unsigned char)l[i]) && l[i] != '_' && l[i] != '-') break;
         if (!l[i]) snprintf(s_lift, sizeof s_lift, "%s", l);
     }
+    snprintf(s_lift_set, sizeof s_lift_set, "%s", s_lift);
     xbox_file_add_hook_large(match, rewrite);
     snprintf(s_pack_name, sizeof s_pack_name, "%s", e);    /* the picker's name for the pack */
     s_pack_name[0] = (char)toupper((unsigned char)s_pack_name[0]);
@@ -793,6 +795,8 @@ static void hook_alttracks_venue_pick(void)
         if (s_race && s_mountain && race_mode())
             printf("AltTracks: race on %s%s%s\n", s_pack_name, s_lift[0] ? ", route " : "", s_lift);
     }
+    if (!s_ride && MEM32(CUR_MODE) == MODE_FREERIDE)           /* no lift picker: the lift set, also after a race */
+        snprintf(s_lift, sizeof s_lift, "%s", s_lift_set);
     if (s_skinned && idx < 10u) {
         snprintf(s_lift, sizeof s_lift, "%s", s_item_lift[idx]);
         printf("AltTracks: picked item %u, lift %s\n", idx, s_lift[0] ? s_lift : "(as built)");

@@ -120,8 +120,8 @@ picked in the race and Showoff modes while a pack is the chosen mountain. That i
 `AltTracks` pack at first, then the one you last picked under SELECT MOUNTAIN. After
 *Built-in tracks*, Untracked is closed there again.
 
-- A race uses the pack's own run (`data/...`), not a lift's. In a route pack it is the first
-  route.
+- A race uses the pack's own run (`data/...`), not a lift's: `AltTracksLift` and a lift picked
+  in Freeride have no effect there. In a route pack it is the first route.
 - The course file needs what the mode uses: a race line with a finish, six start places and
   the paths of the other riders (`.aip`), and for Showoff its own path file (`.sop`).
 - **Your times are saved as records for Untracked**, in your normal save.
