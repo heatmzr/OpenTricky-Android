@@ -136,6 +136,13 @@ must never step. For a
 vertical list, each row runs from 6 px above its text to the next row's
 (30 px for the last), and a tap on the current row chooses it.
 
+A page slides in from above when it opens: its rows start far up the screen
+(seen at y -355 and -190) and then stop. In that time the name row's band is
+in the wrong place, and a tap on a carousel's arrow counted as a tap on the
+picture and pressed ✕. So a tap on a carousel waits until the row has stood
+still for two shown frames; after 1.5 s, or if the page changes, it is
+dropped.
+
 ### The older menu-screen class (not used, kept for reference)
 
 Static analysis first found a menu-screen base class (vtable `0x19D2A8`,

@@ -165,6 +165,8 @@ static int   s_on = -1;
 static int   s_tap;                         /* a tap waits */
 static int   s_swipe;                       /* a swipe waits: -1 to the left, 1 to the right */
 static float s_tx, s_ty;                    /* in the menus' 640 x 480 space */
+static int   s_wait;                        /* the tap waits for a carousel to stop */
+static uint32_t s_wait_t, s_wait_page;      /* since when, on which page */
 
 enum { J_NONE, J_MOVE, J_STEP, J_PRESS, J_KEY, J_ROW };
 static struct {
@@ -211,6 +213,7 @@ int ot_tapmenu_tap(float x, float y, int sw, int sh)
     if (!enabled() || !to_menu(x, y, sw, sh, &mx, &my)) return 0;
     s_tx = mx;
     s_ty = my;
+    s_wait = 0;
     s_tap = 1;
     return 1;
 }
@@ -680,8 +683,8 @@ static void resolve(uint32_t now)
         else if (s_tx > hi) start(J_STEP, page, &L, 0, XINPUT_GAMEPAD_DPAD_RIGHT, now);
         else                start(J_PRESS, page, &L, 0, XINPUT_GAMEPAD_A, now);
         ot_phone_haptic(OT_HAPTIC_TICK);
-        printf("[tapmenu] carousel (%d items, at %d): %s, tap (%.0f,%.0f) zone %.0f-%.0f\n", L.n, L.cur_i,
-               J.kind == J_PRESS ? "choose" : J.dir == XINPUT_GAMEPAD_DPAD_LEFT ? "left" : "right", s_tx, s_ty, lo, hi);
+        printf("[tapmenu] carousel (%d items, at %d): %s, tap (%.0f,%.0f) zone %.0f-%.0f, row y %.0f\n", L.n, L.cur_i,
+               J.kind == J_PRESS ? "choose" : J.dir == XINPUT_GAMEPAD_DPAD_LEFT ? "left" : "right", s_tx, s_ty, lo, hi, row);
         return;
     }
     /* a list down the screen: the row whose band holds the tap. A row runs
@@ -728,6 +731,66 @@ static void resolve(uint32_t now)
 /* Frames shown, counted by ot_touch_screen (every frame, before the swap). */
 static volatile uint32_t s_frames;
 static uint32_t frames(void) { return __atomic_load_n(&s_frames, __ATOMIC_RELAXED); }
+
+/* A page slides in from above when it opens: for a while its rows' y are far
+ * up the screen (seen at -355 and -190), then they stop. A tap on a carousel's
+ * arrow in that time was measured from the moving name row, counted as below
+ * it, on the picture, and pressed Cross. So a tap on a carousel waits until
+ * the row has stood still for STILL_FRAMES. If that takes more than
+ * STILL_WAIT_MS, or the page changes, the tap is dropped: nothing is pressed
+ * that was not meant. */
+#define STILL_FRAMES 2u
+#define STILL_WAIT_MS 1500u
+static uint32_t s_still_page, s_still;      /* the carousel's page; frames its row has stood still */
+static float s_still_y;
+
+/* the name row's y if the page is a carousel that takes taps */
+static int carousel_y(uint32_t page, float *y)
+{
+    List L;
+    if (!page || !tested_quiet(page) || !page_list(page, &L) || !L.across || is_columns(&L)) return 0;
+    *y = L.y[0];
+    return 1;
+}
+static void still_frame(uint32_t page)      /* every shown frame */
+{
+    float y;
+    if (!carousel_y(page, &y)) { s_still_page = 0; s_still = 0; return; }
+    if (page == s_still_page && y == s_still_y && y >= 0.0f) { if (s_still < 1000u) s_still++; }
+    else s_still = 0;
+    s_still_page = page;
+    s_still_y = y;
+}
+/* Must the waiting tap, at height ty, wait longer? Drops it if it
+ * has waited too long. */
+static int wait_still(float ty, uint32_t now)
+{
+    uint32_t page;
+    float y;
+    if (race_keyboard() || points_panel() || pause_panel()) return 0;
+    page = top_page();
+    if (s_wait && page != s_wait_page) {
+        printf("[tapmenu] the page changed while a tap waited: dropped\n");
+        s_wait = s_tap = 0;
+        return 1;
+    }
+    /* the legend at the bottom does not depend on the row */
+    if (ty > 380.0f || !carousel_y(page, &y) ||
+        (page == s_still_page && y == s_still_y && s_still >= STILL_FRAMES)) {
+        if (s_wait) printf("[tapmenu] carousel still after %u ms\n", now - s_wait_t);
+        s_wait = 0;
+        return 0;
+    }
+    if (!s_wait) {
+        s_wait = 1;
+        s_wait_t = now;
+        s_wait_page = page;
+    } else if (now - s_wait_t > STILL_WAIT_MS) {
+        printf("[tapmenu] carousel still moving (row y %.0f): tap dropped\n", y);
+        s_wait = s_tap = 0;
+    }
+    return 1;
+}
 
 /* Is the screen on now one that taps fully handle: in k_tested (the probe's
  * tapmenu_all and OT_TAPMENU=all do not count) with a list of at least one
@@ -833,6 +896,7 @@ int ot_tapmenu_on_item(float x, float y, int sw, int sh)
 void ot_tapmenu_frame(void)
 {
     uint32_t f = __atomic_add_fetch(&s_frames, 1u, __ATOMIC_RELAXED);
+    if (enabled()) still_frame(top_page());
     if ((f & 7u) == 0u) {
         uint32_t page = enabled() ? top_page() : 0u;
         s_ready = screen_ready_now();
@@ -856,7 +920,9 @@ uint16_t ot_tapmenu_pad(uint32_t now)
 {
     uint16_t out = 0;
     if (!enabled()) return 0;
-    if (s_tap) {
+    if (s_tap && wait_still(s_ty, now)) {
+        /* not yet: the carousel still slides in */
+    } else if (s_tap) {
         s_tap = 0;
         J.kind = J_NONE;                    /* a new tap replaces a burst under way */
         resolve(now);
