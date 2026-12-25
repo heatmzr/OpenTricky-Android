@@ -341,6 +341,7 @@ void ot_audio_mix_frame(void)
     static unsigned frame;
     static Uint32 tricky_t, hold_until;
     static ot_resume resume;                        /* is the music back after our "play"? */
+    static int resume_race;                         /* race or menus when that "play" went out */
     uint32_t mgr;
     int letters, mine, st, race, boost;
     float want_music, want_uber;
@@ -412,6 +413,7 @@ void ot_audio_mix_frame(void)
             hold_until = SDL_GetTicks() + 10000u;   /* "mine" while it starts again (a
                                                      * streaming app can take seconds) */
             ot_resume_sent(&resume, SDL_GetTicks());
+            resume_race = race;
             printf("[mix] race: your music plays again\n");
         }
         last_race = race;
@@ -422,6 +424,7 @@ void ot_audio_mix_frame(void)
         menu_done = 0;                              /* "pause" chosen again pauses it again */
         hold_until = SDL_GetTicks() + 10000u;
         ot_resume_sent(&resume, SDL_GetTicks());
+        resume_race = race;
         printf("[mix] menus: your music plays again\n");
     }
     if (s_mode == MODE_AUTO && s_menus_pause && !race && !menu_done && others == 1 && seen == 1 && !paused) {
@@ -452,14 +455,19 @@ void ot_audio_mix_frame(void)
             paused = 0;
             hold_until = SDL_GetTicks() + 10000u;
             ot_resume_sent(&resume, SDL_GetTicks());
+            resume_race = race;
         }
     }
     last_letters = letters;
 
     /* After our "play": did the music come back? (ot_audio_resume.h) "seen"
      * is the latest answer, not yet steady, so music that starts at all, even
-     * for a moment, ends the watch: it is then the player's to stop. */
-    switch (ot_resume_step(&resume, SDL_GetTicks(), seen == 1, race)) {
+     * for a moment, ends the watch: it is then the player's to stop. The
+     * watch lasts while the game stays where the "play" went out: the same
+     * race, or the menus with "plays on" still chosen (back to "pauses",
+     * a repeat would only be paused again). */
+    switch (ot_resume_step(&resume, SDL_GetTicks(), seen == 1,
+                           race == resume_race && (race || !s_menus_pause))) {
     case OT_RESUME_BACK:
         if (resume.repeated) printf("[mix] your music is playing again (after the second play)\n");
         break;
