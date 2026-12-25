@@ -975,9 +975,18 @@ static inline float recomp_ss_op(float a, float b, char op)
  * own (g_sse_xbox_bits_here >= 0: the ghost's update); -1 = the process's.
  */
 extern int g_sse_xbox_bits;
+#if !defined(XBOX_GUEST_REGS_IN_SLOT)
 extern __thread int g_sse_xbox_bits_here;
+#endif
 extern const uint16_t recomp_rcp_tab[2048], recomp_rsqrt_tab[2048];
+#if defined(XBOX_GUEST_REGS_IN_SLOT)
+/* 32-bit Android TV: a __thread read is a __tls_get_addr call, at every rcp, min and max
+ * (xbox_guest_regs.h). No code sets a thread's own value, so the process's is read; the
+ * thread's isn't declared here, so code that starts to set it won't compile unnoticed. */
+#define SSE_XBOX_BITS()     (g_sse_xbox_bits)
+#else
 #define SSE_XBOX_BITS()     (g_sse_xbox_bits_here < 0 ? g_sse_xbox_bits : g_sse_xbox_bits_here)
+#endif
 
 static inline uint32_t recomp_rcp_bits(uint32_t x)
 {
