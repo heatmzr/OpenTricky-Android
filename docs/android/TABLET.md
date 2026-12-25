@@ -1,4 +1,4 @@
-# OpenTricky on an Android tablet (Galaxy Tab S6, SM-T860)
+# Tricky Unbound on an Android tablet (Galaxy Tab S6, SM-T860)
 
 The phone build (`docs/android/BUILDING.md`, `TOUCH-CONTROLS.md`) also runs on tablets. This note says what changes on a tablet, why, and what has been tested. It was written for a Samsung Galaxy Tab S6 Wi-Fi (SM-T860).
 
@@ -19,7 +19,7 @@ The brief's facts were all right. The RAM depends on the version: 6 GB on the SM
 
 ## 2. One APK, not a second package
 
-The same phone APK (`OpenTricky-Android-<version>-phone.apk`, or `OpenTricky-Phone.apk` when you build it; package `com.opentricky.phone`) works out at start which kind of device it is on:
+The same phone APK (`Tricky-Unbound-<version>-phone.apk`, or `Tricky-Unbound-Phone.apk` when you build it; package `com.opentricky.phone`) works out at start which kind of device it is on:
 
 - `PhoneActivity.onCreate` calls `DeviceSetup.apply` before SDL loads the game's library. `DeviceSetup` reads Android's `smallestScreenWidthDp`. It is the same whichever way the device is turned. At 600 dp or more it sets `OT_FORM=tablet`, otherwise `OT_FORM=phone` (`Os.setenv`, the process's own environment, which the game reads).
 - On a tablet's **first run** it writes the tablet's `SSX Tricky env.txt` and `settings.ini` (`port/android/assets/tablet/`) into the files folder. The game then sees them there and does not copy the phone's. A file that is already there is kept.

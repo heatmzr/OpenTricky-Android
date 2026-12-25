@@ -26,7 +26,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
-        android:label="SSX Tricky (OpenTricky)"
+        android:label="Tricky Unbound"
         android:icon="@mipmap/icon"
         android:banner="@drawable/banner"
         android:hasCode="true"

@@ -1,4 +1,4 @@
-<h1 align="center">OpenTricky-Android</h1>
+<h1 align="center">Tricky Unbound</h1>
 
 <p align="center">
   <b>SSX Tricky on your Android phone</b>, plus tablets, Android TV and Meta Quest (VR).<br>
@@ -9,6 +9,7 @@
 > **This is not the official OpenTricky.** It is made separately, and the OpenTricky team doesn't support it.
 > For the PC game or online play, go to [OpenTricky](https://github.com/GiZcesi/OpenTricky) and ask there.
 > For these Android and Quest apps, ask [here](#help-and-bugs).
+> This project was called OpenTricky-Android until Alpha 2.
 
 > [!WARNING]
 > **Alpha.** This is early, work-in-progress code shared so that people can try it and help. Expect
@@ -20,7 +21,7 @@
 
 ## Get it
 
-- **Download:** the APKs are on [Releases](https://github.com/heatmzr/OpenTricky-Android/releases). Each release
+- **Download:** the APKs are on [Releases](https://github.com/heatmzr/Tricky-Unbound/releases). Each release
   lists their checksums and the commit they were built from. Then follow the guide for your device:
   [phone or tablet](docs/android/INSTALL.md), [Meta Quest](docs/quest/INSTALL.md) or
   [Android TV / Chromecast](docs/android-tv/INSTALL.md).
@@ -96,7 +97,7 @@ reuse them. Third-party code keeps its own licence (`port/third_party/`, `xboxre
 
 ## Help and bugs
 
-Open an [issue](https://github.com/heatmzr/OpenTricky-Android/issues) here. Say which device and which release you
+Open an [issue](https://github.com/heatmzr/Tricky-Unbound/issues) here. Say which device and which release you
 have, and what happened. Please don't attach game files or builds. Please don't report problems with these apps to
 OpenTricky: they are made here.
 

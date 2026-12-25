@@ -1,4 +1,4 @@
-# Installing OpenTricky on Meta Quest
+# Installing Tricky Unbound on Meta Quest
 
 **Alpha.** 3D screen and chase views; first-person in progress. You need your own copy of
 *SSX Tricky* (USA, original Xbox). No game files come with the app.
@@ -7,8 +7,8 @@ Alpha 1 was tested on Quest 3. Alpha 2 hasn't been tried in a headset yet.
 
 ## 1. Install the APK
 
-Download `OpenTricky-Android-<version>-quest.apk` (for example `OpenTricky-Android-alpha.2-quest.apk`) from
-[Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
+Download `Tricky-Unbound-<version>-quest.apk` (for example `Tricky-Unbound-alpha.2-quest.apk`) from
+[Releases](https://github.com/heatmzr/Tricky-Unbound/releases).
 
 Turn on developer mode for your headset, once:
 
@@ -21,7 +21,7 @@ Then connect the headset to a PC with a USB cable and allow USB debugging inside
 
 - **SideQuest:** drag the APK onto SideQuest's window, or use "Install APK from folder".
 - **adb** (from Android's [platform-tools](https://developer.android.com/tools/releases/platform-tools)):
-  `adb install -r OpenTricky-Android-<version>-quest.apk`
+  `adb install -r Tricky-Unbound-<version>-quest.apk`
 
 The app shows up in the headset under **Library → Unknown sources**.
 

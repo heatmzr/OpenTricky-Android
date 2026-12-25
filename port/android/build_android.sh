@@ -11,7 +11,7 @@
 #   PHONE_JOBS   how many files compile at once (default 4)
 #   PHONE_OPTS   extra CMake options
 #
-# Result: dist/android/OpenTricky-Phone.apk (package com.opentricky.phone),
+# Result: dist/android/Tricky-Unbound-Phone.apk (package com.opentricky.phone),
 # signed with a debug key made on the first build
 # ($HOME/.android/opentricky-android.keystore, or OT_ANDROID_KEYSTORE; kept out
 # of the repo and of build/). It contains code translated from your copy
@@ -178,12 +178,12 @@ fi
 mkdir -p dist/android
 "$(exe "$BT/zipalign")" -f -p 4 "$(winpath "$PKG/base.apk")" "$(winpath "$PKG/aligned.apk")"
 "$(exe "$BT/apksigner")" sign --ks "$(winpath "$KS")" --ks-pass pass:android --key-pass pass:android \
-    --out "$(winpath "$ROOT/dist/android/OpenTricky-Phone.apk")" "$(winpath "$PKG/aligned.apk")"
+    --out "$(winpath "$ROOT/dist/android/Tricky-Unbound-Phone.apk")" "$(winpath "$PKG/aligned.apk")"
 cp "port/android/assets/SSX Tricky env.txt" dist/android/ 2>/dev/null || true
 cp "port/android/assets/tablet/SSX Tricky env.txt" "dist/android/SSX Tricky env (tablet).txt" 2>/dev/null || true
 echo
-echo "Done: dist/android/OpenTricky-Phone.apk"
-echo "Install:  adb install -r dist/android/OpenTricky-Phone.apk"
+echo "Done: dist/android/Tricky-Unbound-Phone.apk"
+echo "Install:  adb install -r dist/android/Tricky-Unbound-Phone.apk"
 echo "Game:     adb push \"SSX Tricky (USA).iso\" /sdcard/Android/data/com.opentricky.phone/files/"
 echo "          (your own disc image; not game_files, which holds only what the build needs)"
 echo "See docs/android/BUILDING.md."

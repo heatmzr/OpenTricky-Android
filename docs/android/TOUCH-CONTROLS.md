@@ -222,7 +222,7 @@ The mapping goes by position, as the game expects. SDL reports every controller 
 
 | File | What |
 |---|---|
-| `port/android/build_android.sh` | builds `dist/android/OpenTricky-Phone.apk` (package `com.opentricky.phone`, beside the Quest app) |
+| `port/android/build_android.sh` | builds `dist/android/Tricky-Unbound-Phone.apk` (package `com.opentricky.phone`, beside the Quest app) |
 | `port/android/AndroidManifest.xml`, `java/.../PhoneActivity.java` | the app: haptics, rumble, safe area, display rate, edge swipes |
 | `port/android/assets/` | the first-run `settings.ini` and `SSX Tricky env.txt` |
 | `port/src/android/ot_phone.c` | the glue: link-time wraps of `SDL_GL_SwapWindow`, `XInputGetState/SetState`, `SDL_GameControllerRumble`; events; game state; controllers |

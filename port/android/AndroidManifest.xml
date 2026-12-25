@@ -28,7 +28,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application
-        android:label="SSX Tricky (OpenTricky)"
+        android:label="Tricky Unbound"
         android:hasCode="true"
         android:allowBackup="false"
         android:extractNativeLibs="true"

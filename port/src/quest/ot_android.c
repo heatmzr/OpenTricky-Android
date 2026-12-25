@@ -186,7 +186,7 @@ static void env_load(void)
 void ot_android_init(void)
 {
     log_start();
-    printf("SSX Tricky (OpenTricky Quest) starting; files in %s\n", ot_android_base());
+    printf("Tricky Unbound starting; files in %s\n", ot_android_base());
     env_load();
     unpack_resources();
     {   /* your designs (nv2a_designs.c): the "designs" folder, made here */

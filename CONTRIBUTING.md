@@ -1,4 +1,4 @@
-# Contributing to OpenTricky-Android
+# Contributing to Tricky Unbound
 
 Thanks for helping! Bug reports, tests on different phones and headsets, fixes and ideas are all welcome.
 

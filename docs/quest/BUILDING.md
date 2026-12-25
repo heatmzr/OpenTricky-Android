@@ -1,4 +1,4 @@
-# OpenTricky for Meta Quest: build and install
+# Tricky Unbound for Meta Quest: build and install
 
 A native Quest app (Android ARM64, OpenXR, OpenGL ES 3.2) built from **your own** SSX Tricky (USA) Xbox disc. As with every OpenTricky build, the APK contains code translated from your copy of the game: keep it to yourself. Status and limits: [DESIGN-STATUS.md](DESIGN-STATUS.md).
 
@@ -33,21 +33,21 @@ Without an argument it uses the `game_files/default.xbe` of an earlier build. Op
 - `QUEST_OPTS`: extra CMake options for `port/build-quest/`.
 - `ANDROID_BUILD_TOOLS`, `ANDROID_PLATFORM_JAR`: pick specific versions.
 
-The result is `dist/quest/OpenTricky-Quest.apk`, signed with a debug key the script makes once (`$HOME/.android/opentricky-quest.keystore`, or the file named by `OT_QUEST_KEYSTORE`). Keep that file: an update signed with another key does not install over the old app. Git Bash and MSYS2 can have different `$HOME` folders, so use the same shell each time, or name the file.
+The result is `dist/quest/Tricky-Unbound-Quest.apk`, signed with a debug key the script makes once (`$HOME/.android/opentricky-quest.keystore`, or the file named by `OT_QUEST_KEYSTORE`). Keep that file: an update signed with another key does not install over the old app. Git Bash and MSYS2 can have different `$HOME` folders, so use the same shell each time, or name the file.
 
 The downloads on the Releases page are signed with another key. To switch between a download and your own build, copy `Saves/` out first, then uninstall the old app: uninstalling deletes its folder.
 
 ## Install
 
 1. Turn on developer mode for the headset (Meta Horizon app → Devices → Developer mode), connect it over USB and accept the debugging prompt in the headset. If the PC only sees "Reality Labs ... XRSP" devices and `adb devices` is empty, the headset is in Quest Link: leave Link and quit the Link app on the PC, then replug.
-2. `adb install -r dist/quest/OpenTricky-Quest.apk`
+2. `adb install -r dist/quest/Tricky-Unbound-Quest.apk`
 3. Copy your disc to the app's folder, either extracted (a `game` folder with `default.xbe` and `data`; it must be the whole game, because the folder is used even when an `.iso` is there too) or as the `.iso`:
    ```bash
    adb shell mkdir -p /sdcard/Android/data/com.opentricky.quest/files
    adb push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.quest/files/
    ```
    Start the app once first if `adb push` says the folder does not exist.
-4. Start **SSX Tricky (OpenTricky)** from *Unknown sources* in the app library.
+4. Start **Tricky Unbound** from *Unknown sources* in the app library.
 
 ## Files on the headset
 

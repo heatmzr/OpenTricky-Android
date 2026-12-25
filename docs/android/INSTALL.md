@@ -10,12 +10,12 @@ No game files come with the app.
 
 ## 1. Install the app
 
-1. Download `OpenTricky-Android-<version>-phone.apk` (for example `OpenTricky-Android-alpha.2-phone.apk`) from
-   [Releases](https://github.com/heatmzr/OpenTricky-Android/releases).
+1. Download `Tricky-Unbound-<version>-phone.apk` (for example `Tricky-Unbound-alpha.2-phone.apk`) from
+   [Releases](https://github.com/heatmzr/Tricky-Unbound/releases).
    The simplest way is the phone's own browser.
 2. Open the downloaded file on the phone. Android asks you to allow installs from your browser or file manager:
    allow it once.
-3. Start **SSX Tricky (OpenTricky)** once, then close it. This creates the app's folder.
+3. Start **Tricky Unbound** once, then close it. This creates the app's folder.
 
 The release lists each APK's SHA-256 checksum, if you want to check your download.
 
@@ -56,7 +56,7 @@ The disc image takes about 3 GB. A trimmed game folder takes about 1.5 GB: the D
 a second each, and the Trick Book shows one picture per rider. Everything else stays as it is. You make it on a computer with
 [Python 3](https://www.python.org/downloads/):
 
-1. On the [Releases](https://github.com/heatmzr/OpenTricky-Android/releases) page, download **Source code (zip)**
+1. On the [Releases](https://github.com/heatmzr/Tricky-Unbound/releases) page, download **Source code (zip)**
    of the same release and unzip it.
 2. Open a terminal in the unzipped folder (on Windows, `py` may be the name instead of `python`):
    ```

@@ -12,13 +12,13 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-HEAD = """OpenTricky for Android - licences
-=================================
+HEAD = """Tricky Unbound - licences
+=========================
 
 SSX Tricky is a trademark of Electronic Arts. This is a fan project, not affiliated with or endorsed by EA.
 It needs your own copy of the game.
 
-Source code: https://github.com/heatmzr/OpenTricky-Android (the tag of the same release)
+Source code: https://github.com/heatmzr/Tricky-Unbound (the tag of the same release)
 
 """
 

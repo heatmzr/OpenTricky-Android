@@ -1,6 +1,6 @@
-# Building and installing OpenTricky on an Android phone
+# Building and installing Tricky Unbound on an Android phone
 
-For personal use only. The APK you build contains code translated from **your own** SSX Tricky (USA) Xbox disc. Please don't share your build: point people to the [Releases page](https://github.com/heatmzr/OpenTricky-Android/releases) instead. Never share or upload the game files.
+For personal use only. The APK you build contains code translated from **your own** SSX Tricky (USA) Xbox disc. Please don't share your build: point people to the [Releases page](https://github.com/heatmzr/Tricky-Unbound/releases) instead. Never share or upload the game files.
 
 ## Build
 
@@ -40,7 +40,7 @@ bash port/android/build_android.sh "/path/to/SSX Tricky (USA).iso"
 
 On the first build, give the disc image. The script copies `default.xbe` from it into `game_files/`, then translates the game into C (`port/src/recomp/gen/`, about 50 MB). The translation takes a few minutes. The first compile of the translated code into the APK takes much longer, often half an hour or more. Later builds compile only what changed, and the `.iso` argument can be left out once `game_files/default.xbe` exists.
 
-The result is `dist/android/OpenTricky-Phone.apk`. Its package is `com.opentricky.phone`, so it can be installed beside the Quest app.
+The result is `dist/android/Tricky-Unbound-Phone.apk`. Its package is `com.opentricky.phone`, so it can be installed beside the Quest app.
 
 Options:
 
@@ -54,7 +54,7 @@ Options:
 On the phone: *Settings → About phone → Software information*, tap *Build number* 7 times, then *Developer options → USB debugging* on. Connect the cable and allow the PC.
 
 ```powershell
-adb install -r "dist/android/OpenTricky-Phone.apk"
+adb install -r "dist/android/Tricky-Unbound-Phone.apk"
 ```
 
 Start the game once, so its folder exists, and close it. Then copy your disc image into that folder:

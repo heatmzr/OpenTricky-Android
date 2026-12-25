@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 heatmzr -->
 
-# OpenTricky on Android TV and the Chromecast with Google TV: install
+# Tricky Unbound on Android TV and the Chromecast with Google TV: install
 
 You need your own copy of the game: a disc image of *SSX Tricky* for the original Xbox, USA release.
 Never share or upload the game files. Please don't share your own builds either: point people to the
-[Releases page](https://github.com/heatmzr/OpenTricky-Android/releases) instead.
+[Releases page](https://github.com/heatmzr/Tricky-Unbound/releases) instead.
 
 ## Install a release
 
@@ -19,18 +19,18 @@ You need:
   and on Windows **[Git Bash](https://git-scm.com/downloads)** for one step;
 - a **Bluetooth controller** (Xbox or DualSense) for races; the remote works in menus.
 
-1. Download `OpenTricky-Android-<version>-tv.apk` (for example `OpenTricky-Android-alpha.2-tv.apk`) from
-   [Releases](https://github.com/heatmzr/OpenTricky-Android/releases), and the source code of the same
+1. Download `Tricky-Unbound-<version>-tv.apk` (for example `Tricky-Unbound-alpha.2-tv.apk`) from
+   [Releases](https://github.com/heatmzr/Tricky-Unbound/releases), and the source code of the same
    release. Unzip it: the commands in step 4 run from the unzipped folder.
 2. Turn on wireless debugging and connect adb: section 1 below.
-3. Install it: `adb -s <tv-address>:<port> install -r OpenTricky-Android-<version>-tv.apk`. Start it once
+3. Install it: `adb -s <tv-address>:<port> install -r Tricky-Unbound-<version>-tv.apk`. Start it once
    from the apps row (it says the disc is missing), then press Home.
 4. Make the game folder and copy it to the TV: sections 2 and 3 below (skip the `adb install` there). The
    Chromecast has too little room for the 3 GB disc image itself; the trimmed folder is about 1.1 GB. On an
    Android TV device with room to spare, copying the `.iso` into
    `/sdcard/Android/data/com.opentricky.tv/files/` works too:
    `adb -s <tv-address>:<port> push "SSX Tricky (USA).iso" /sdcard/Android/data/com.opentricky.tv/files/`
-5. Pair the controller (section 4), keep the TV awake, and start **SSX Tricky (OpenTricky)**.
+5. Pair the controller (section 4), keep the TV awake, and start **Tricky Unbound**.
 
 **Updating from an older release:** connect adb (section 1), then only the install command in step 3. The game
 folder and your saves stay on the TV. An APK signed with a different key (for
@@ -69,8 +69,8 @@ export ANDROID_SDK="$HOME/Android/Sdk"
 TV_ABI=armeabi-v7a bash port/android/tv/build_tv.sh "/path/to/SSX Tricky (USA).iso"
 ```
 
-Result: `dist/android-tv/OpenTricky-TV-32bit.apk`. For a 64-bit Android TV device (Google TV Streamer,
-NVIDIA Shield and others), leave out `TV_ABI=armeabi-v7a`; the result is `dist/android-tv/OpenTricky-TV.apk`.
+Result: `dist/android-tv/Tricky-Unbound-TV-32bit.apk`. For a 64-bit Android TV device (Google TV Streamer,
+NVIDIA Shield and others), leave out `TV_ABI=armeabi-v7a`; the result is `dist/android-tv/Tricky-Unbound-TV.apk`.
 Both are the package `com.opentricky.tv`, beside the phone and Quest apps.
 
 On the first build, give the disc image. The script copies `default.xbe` from it into `game_files/` and
@@ -116,7 +116,7 @@ python port/android/tv/trim_game.py "path\to\SSX Tricky (USA).iso" build/tv-game
 
 On Windows, `py` may be the name instead of `python`.
 
-**64-bit build** (`OpenTricky-TV.apk`, built without `TV_ABI`): add `--no-pack` to that command. That build cannot
+**64-bit build** (`Tricky-Unbound-TV.apk`, built without `TV_ABI`): add `--no-pack` to that command. That build cannot
 read the packed archives; its folder is about 300 MB larger. The release APK is the 32-bit build, which reads them.
 
 The app's update needs room for the old and the new copy at once, about 250 MB free beyond the game folder.
@@ -124,7 +124,7 @@ The app's update needs room for the old and the new copy at once, about 250 MB f
 ## 3. Install and copy the game
 
 ```powershell
-adb -s <tv-address>:<port> install -r "dist/android-tv/OpenTricky-TV-32bit.apk"
+adb -s <tv-address>:<port> install -r "dist/android-tv/Tricky-Unbound-TV-32bit.apk"
 ```
 
 Start it once from the apps row (it says the disc is missing), press Home, then copy the folder. Android

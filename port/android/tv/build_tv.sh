@@ -16,7 +16,7 @@
 # Google TV): its own build folder, port/build-android-v7a, configured here.
 # The activity sets OT_FORM=tv and OT_TOUCH=off before the game starts.
 #
-# Result: dist/android-tv/OpenTricky-TV.apk (-32bit.apk for armeabi-v7a) (package com.opentricky.tv),
+# Result: dist/android-tv/Tricky-Unbound-TV.apk (-32bit.apk for armeabi-v7a) (package com.opentricky.tv),
 # signed with the same debug key as the phone APK. It contains code
 # translated from your copy of the game: keep it to yourself, never share it.
 set -euo pipefail
@@ -42,7 +42,7 @@ BUILD="${TV_BUILD:-port/build-android}"
 [ "${OT_RELEASE:-0}" = 1 ] && BUILD="${TV_BUILD:-port/build-android-release}"
 [ "$ABI" = armeabi-v7a ] && BUILD="${TV_BUILD:-port/build-android-v7a}"
 echo "== [1/4] native code ($BUILD)"
-APK_NAME="OpenTricky-TV$([ "$ABI" = armeabi-v7a ] && echo -32bit || true).apk"
+APK_NAME="Tricky-Unbound-TV$([ "$ABI" = armeabi-v7a ] && echo -32bit || true).apk"
 if [ "$ABI" = armeabi-v7a ] && [ "${TV_PACKAGE_ONLY:-0}" != 1 ]; then
     : "${ANDROID_SDK:?set ANDROID_SDK to your Android SDK}"
     NDK="${ANDROID_NDK:-$(newest "$ANDROID_SDK/ndk")}"

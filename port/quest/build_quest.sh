@@ -14,7 +14,7 @@
 # SDL2 and the Khronos OpenXR loader are downloaded into build/quest-deps on
 # the first build. QUEST_JOBS sets how many files compile at once.
 #
-# Result: dist/quest/OpenTricky-Quest.apk, signed with a debug key made on the
+# Result: dist/quest/Tricky-Unbound-Quest.apk, signed with a debug key made on the
 # first build ($HOME/.android/opentricky-quest.keystore, or OT_QUEST_KEYSTORE). It contains code translated from
 # your copy of the game: keep it to yourself.
 set -euo pipefail
@@ -179,11 +179,11 @@ fi
 mkdir -p dist/quest
 "$(exe "$BT/zipalign")" -f -p 4 "$(winpath "$PKG/base.apk")" "$(winpath "$PKG/aligned.apk")"
 "$(exe "$BT/apksigner")" sign --ks "$(winpath "$KS")" --ks-pass pass:android --key-pass pass:android \
-    --out "$(winpath "$ROOT/dist/quest/OpenTricky-Quest.apk")" "$(winpath "$PKG/aligned.apk")"
+    --out "$(winpath "$ROOT/dist/quest/Tricky-Unbound-Quest.apk")" "$(winpath "$PKG/aligned.apk")"
 cp "port/quest/assets/SSX Tricky env.txt" dist/quest/ 2>/dev/null || true
 echo
-echo "Done: dist/quest/OpenTricky-Quest.apk"
-echo "Install:  adb install -r dist/quest/OpenTricky-Quest.apk"
+echo "Done: dist/quest/Tricky-Unbound-Quest.apk"
+echo "Install:  adb install -r dist/quest/Tricky-Unbound-Quest.apk"
 echo "Game:     adb push \"SSX Tricky (USA).iso\" /sdcard/Android/data/com.opentricky.quest/files/"
 echo "          (your own disc image; not game_files, which holds only what the build needs)"
 echo "See docs/quest/BUILDING.md."
