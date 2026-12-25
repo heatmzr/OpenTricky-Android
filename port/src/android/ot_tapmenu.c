@@ -370,12 +370,22 @@ static int more_open(void)
 /* Lifts' SELECT MOUNTAIN picker (alttracks.c, AltTracksLiftRide=1, off by
  * default): a numply clone whose vtable is a copy inside the object, so
  * [page] == page + 0x4C, a heap address no k_tested entry can match. Its
- * list (2 items) is at +0x34, a plain list down the screen. */
-static int is_picker(uint32_t page) { return (rd(page) & 0x7FFFFFFFu) == page + 0x4Cu; }
+ * list (2 items) is at +0x34, a plain list down the screen. Our other added
+ * pages are made the same way, each with its vtable at a place of its own: a
+ * page at any other place is unknown, takes no taps and keeps its buttons. */
+static const char *own_page(uint32_t page)
+{
+    switch ((rd(page) & 0x7FFFFFFFu) - page) {
+    case 0x4Cu: return "mountain picker";
+    case 0x50u: return "Custom Look";       /* customlook.c, CL_VT */
+    case 0x54u: return "Extras";            /* the Extras page in Options */
+    default:    return NULL;
+    }
+}
 static int known(uint32_t vt, uint32_t page)
 {
     size_t i;
-    if (is_picker(page)) return 1;
+    if (page && own_page(page)) return 1;
     for (i = 0; i < sizeof k_tested / sizeof k_tested[0]; i++)
         if (vt == k_tested[i]) return 1;
     return 0;
@@ -400,7 +410,8 @@ static int tested(uint32_t page)
     }
     (void)i;
     if (known(vt, page)) {
-        printf("[tapmenu] page %08x (vtable %06x), tested%s\n", page, vt, is_picker(page) ? " (mountain picker)" : "");
+        const char *own = own_page(page);
+        printf("[tapmenu] page %08x (vtable %06x), %s\n", page, vt, own ? own : "tested");
         return 1;
     }
     printf("[tapmenu] page %08x (vtable %06x) not tested: tap ignored\n", page, vt);
