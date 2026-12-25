@@ -1,11 +1,10 @@
 # Tapping the menus directly (phone build)
 
-Status (2026-12-18): **list menus, the carousels (mode, character) and the
-on-screen button legend (select / previous / options) respond to taps, and
-carousels to sideways swipes**, on the Android Emulator. The course select
-is a carousel of the same kind but was not reached on the emulator (see
-"Tested"). Points screens and the name-entry keyboard are
-not done (see "Not done"). Phone only (`OT_PHONE`); nothing here changes the
+Status (2026-12-23): **list menus, carousels and the on-screen button legend
+(select / previous / options) respond to taps, and carousels to sideways
+swipes**, on the screens marked "on" under "Screen by screen". The
+pause menu takes taps too. The jukebox, the record-name keyboard and the
+points screen are built, but take taps only with every screen open. Phone only (`OT_PHONE`); nothing here changes the
 Quest, Windows or Switch builds.
 
 **Only screens tested on a device take taps** (a wrong press would confuse
@@ -14,9 +13,10 @@ The list is `k_tested` in `ot_tapmenu.c`, by the page's vtable: today the
 title (`0x199498`), Select Mode (`0x1993B8`), Character Select
 (`0x1985D0`), and from a Galaxy S26 log (2026-12-19), where each did the
 right thing: course select (`0x198438`), the setup lists `0x198198`,
-`0x1983C8`, `0x199428`, and DVD Content (`0x199348`). Next to check: `0x198208` (the screen
-after Character Select, probably Setup Character) and the course select
-`0x198438` (from the decomp notes).
+`0x1983C8`, `0x199428`, and DVD Content (`0x199348`). Tested on the Android
+Emulator (2026-12-22): the accept page (`0x198208`), Customize Outfit
+(`0x198358`) and Board (`0x1986B0`), Rider Profile (`0x1982E8`), Enter
+Your Name (`0x1984A8`), Options (`0x199918`) and the Trick Book (`0x198278`).
 For the phone's menu buttons (ot_touch.c): `ot_tapmenu_screen_ready()` (the
 screen on now is tested and has items) and `ot_tapmenu_screen_has_back()`
 (its legend shows "previous ○"; the title has none), cached every 8th frame.
@@ -39,11 +39,64 @@ env.txt` (`OT_TAPMENU=all`: every screen, for testing).
 | tap the middle of a carousel (its name) | choose it (✕) | done |
 | tap "select ✕ / previous ○ / options □" at the bottom right | that button | done |
 | tap + / − or the arrows (points to spend) | ← / → on that row | not done |
-| tap a key on the name-entry keyboard | the cursor moves there (D-pad, the short way round), then ✕ types it | built, not yet tested: off unless every screen is open (page `0x1984A8` is not in `k_tested`) |
+| tap a key on the name-entry keyboard | the cursor moves there (D-pad, the short way round), then ✕ types it | done |
+| tap a row in Options' sub-pages | first tap marks it; then a tap on a value's left arrow steps back, elsewhere on the row steps on; a tap on a slider's bar sends it there; DONE is pressed | done: used on the emulator (Sound and Game Options, with DONE) |
+| tap a picture in the Trick Book | the selection moves there; a second tap, or a tap on the big picture, chooses it; past either end, one step | done: used on the emulator |
 
 The D-pad and buttons still work as before: a tap's presses are OR'd into
 the overlay's pad, and a tap on a control (D-pad, ✕ ○ □ △, Start...) is never
 taken as a menu tap.
+
+## Screen by screen
+
+What a tap does on each screen of a default install (no `OT_TAPMENU=all`), from the code and the logs of
+2026-12-19 to 2026-12-22. **On** = takes taps. **Ignored** = a tap does nothing there, and the on-screen buttons
+stay up. "S26" is a Galaxy S26, "emulator" the Android Emulator; an empty prompt note means the game's own
+legend covers what its handler takes.
+
+| Screen (page vtable) | Taps | Seen working on | What the game doesn't tell the player |
+|---|---|---|---|
+| Title (`0x199498`) | on | S26, emulator | |
+| Select Mode (`0x1993B8`) | on | S26, emulator | ← / →: arrows only |
+| Number of players (`0x196578`) | ignored | never tapped | |
+| Select Event (`0x1983C8`) | on | S26, emulator | |
+| Select Difficulty (`0x199428`) | on | S26, emulator | |
+| Character Select (`0x1985D0`) | on | S26, emulator | ← / →: arrows only |
+| Setup Character, accept page (`0x198208`) | on | emulator (Continue) | ← / →: arrows only |
+| Setup Character, 6 rows (`0x198198`) | on | S26 (its first row), emulator | |
+| Customize Outfit (`0x198358`) | on | emulator | ← / →: arrows only |
+| Customize Board (`0x1986B0`) | on | emulator | ← / →: arrows only |
+| Rider Profile (`0x1982E8`) | on | emulator | changing tabs |
+| Trick Book (`0x198278`) | on | emulator: chapters, pictures, the big picture, previous | ← / → between the pictures |
+| Enter Your Name (`0x1984A8`) | on | emulator (delete and a letter) | |
+| Select Venue (`0x198438`) | on | S26, emulator (choosing) | ← / →: arrows only |
+| Lifts' mountain picker (off by default) | on | emulator | |
+| Options (`0x199918`) | on | emulator: the main list; in Sound a row, a value and a slider; in Game Options a row, a value, the brightness bar and DONE | ← / → on values and sliders |
+| Save / Load / Load Replay (`0x198BD0`) | ignored | never tapped | no legend at all until the card check ends |
+| DVD Content's lists (`0x199348`) | on | S26, emulator | |
+| DVD Content's jukebox (same page) | ignored | emulator, with every screen open | ← / → between the columns |
+| DVD and rank videos (`0x1965E8`) | not a menu | not checked | no legend: nothing says how to leave early; the state ends with the movie |
+| Fly-over before a race | not a menu | the ✕ button skips it (emulator) | no prompt: ✕ or Start skips a shot |
+| Uber card, pre-race info | ignored | the ✕ button goes on (emulator) | nothing: both show "continue" (✕), bottom right |
+| Pause menu | on (since 2026-12-23, that default not yet run in an app) | S26 and emulator, with every screen open | ✕ marker only. ○ does nothing on its first page: pick "continue" |
+| Pause menu's options | on (as above) | PC simulation only | ← / → on values |
+| Pause menu's trick book | ignored | not checked | ← / → turn the pages |
+| Yes / no boxes in a race | on in the pause menu (as above) | emulator, pause menu only | |
+| Record-name keyboard, points screen | ignored | never tapped | |
+| Results and its sub-page, unlocks, next venue / event | ignored | not checked | |
+| Trick lessons, replay and its menu | ignored | not checked | |
+
+**No screen should trap a player.** This is read from the code, not tried on every screen:
+
+- Where taps are ignored, the buttons stay on screen. In the front end that is the menu layout (D-pad, ✕ ○ □ △,
+  Start, Select). In a race it is the race layout, whose stick also presses the D-pad and which has the same
+  four face buttons, Start and Select.
+- `OT_TOUCH_MENU_BUTTONS=auto` hides the buttons only on a screen marked "on" above. It used to hide them in the
+  jukebox too, because the jukebox shares DVD Content's page; BACK still left it, but no track could be picked.
+  `screen_ready_now()` now leaves the buttons up there (written 2026-12-21).
+- A player can still switch buttons off in the layout editor. EDIT itself always stays.
+
+The prompts come from `docs/re/notes/fe-screens.md` (section 4) and `hud-prompts-fe-layout.md` (part A).
 
 ## How a tap becomes input
 
@@ -77,7 +130,10 @@ The flow:
    even at a few frames a second (frames are counted by `ot_touch_screen`,
    once per shown frame). A move or step stops when the page on top changes;
    a button press always runs its full length. A job is given up after 4 s
-   (move), 1.5 s (step) or 3 s (press), or when a new tap comes. A swipe is
+   (move), 1.5 s (step) or 3 s (press), or when a new tap comes. If the game
+   has not taken a move's press after half a second and 6 frames, the press is
+   let go and made again (the game can miss one: the Trick Book's row of
+   pictures once stopped after one step). A swipe is
    matched only against a carousel; elsewhere it does nothing.
 3. A light haptic tick confirms the tap was understood.
 
@@ -166,7 +222,7 @@ item positions too, so the feature reads those instead.
 | Character Select (carousel, 12) | left part, right part | one step each way (Eddie → Brodi → Eddie) |
 | Character Select | swipe left | next rider (Eddie → Elise) |
 | Character Select | tap the rider's name | chosen: Setup Character |
-| Course select | tap / swipe | **not reached**: see below |
+| Course select | tap / swipe | not reached in this round; choosing a course by tap worked on 2026-12-22 |
 | all of the above | D-pad and ✕ ○ on the overlay | still work |
 
 The emulator ran the game at 1–5 frames a second (other builds were running
@@ -179,6 +235,22 @@ widget carousel like Select Mode and Character Select (all items on one
 row), in which case taps and swipes already work there; to confirm on a
 device. If it is drawn differently (a 3D mountain without a list widget),
 taps there match nothing and do nothing.
+
+**Very slow screens.** At a frame every second or more, a press could run
+out of time before the game had seen it: the log said "given up after 3014
+ms, 0 frames". Now a press goes on while fewer than 8 frames were shown and
+the same page is up, for 15 s at most, and a slider step waits for two
+frames. On the PC (real memory dumps, a frame every 0.3 to 3.5 s) marking a
+row, DONE and sliders all work; before, they failed from 0.7 to 1.5 s a
+frame. On the emulator (2026-12-22) presses that took 3.1 to 3.6 s now went
+through. That run also showed the pause menu had been left out: its taps gave
+up after 4 s and one frame, so each moved one row only. It is covered now (PC
+simulation only so far), and a move may use 16 frames, to have time for a
+second press. A phone at normal speed never gets there.
+
+**Tablet layout.** At 2560x1600 the overlay's D-pad covers the left end of
+the title's rows: a tap on the "St" of Start Game is a D-pad press, a tap
+further right chooses the row.
 
 ## Not done, and risks
 
@@ -307,7 +379,7 @@ Still to do:
 - tapping a point on the bar to set the value;
 - checking on a device that a held ← / → counts as one point, not several.
 
-## The in-race pause menu (built, untested)
+## The in-race pause menu (partly tested, on by default)
 
 The pause menu is overlay panel 6 (from the same notes):
 - `V = [om+0x28]`, with vtable `0x19CD78`; `D = V-0x12EC`, with vtable `0x19CDC0`;
@@ -331,12 +403,37 @@ Taps follow these rules:
 - **Never into a prompt by itself:** a move or press started on the list is
   dropped the moment a prompt comes up. Start and Y are never sent.
 
-The options sub-page has no open flag yet, so taps there are not mapped. A
-tap while it's up would only send ↑/↓, which can't commit anything. Use the
-overlay buttons there.
+**What page is up:** `D+0x12B0` is 0 on the five rows and 1 on Options; the
+trick book sets byte `D+0x12B5`, and `D+0xE7C` is 2 while saving. Until
+2026-12-22 the code did not look, so a tap on Options was taken for one of the
+five rows and marked the wrong row there (it could not change or run
+anything). Taps on the trick book and the save screen are now ignored.
 
-`ot_tapmenu_race_menu_up()` is also 1 while the pause menu is open. Untested,
-so it is live only where every screen is open.
+**The Options page:** cursor `D+0xFFC`, count `D+0x1000` (9 rows for one
+player), rows of 0x18 bytes from `D+0x1004`: `+8` the value, `+0xC` how many
+values, byte `+0x10` set for words and clear for a bar. Measured on the
+emulator at H = 15: rows 18.3 apart, centred on y 235, labels ending at x 271,
+bars from x 306 to 443, "back" at (575, 319) under the last row.
+
+- a tap on a row marks it;
+- on the marked row, a tap on a bar sends it there, and a tap left or right of
+  the middle of a word (x 372) steps back or on;
+- "back" goes back (○).
+
+Seen on the emulator on 2026-12-22, before this change: marking a row, running
+Options by a second tap, "continue" by a second tap (the race went on). The
+yes / no question was tapped on the emulator on 2026-12-20: outside the box
+ignored, no, and yes to restart and to quit. The new Options page has run only
+in the PC simulation, on memory dumps.
+
+`ot_tapmenu_race_menu_up()` is also 1 while the pause menu is open, so the
+overlay shows the D-pad, ✕ and ○ there. On by default since 2026-12-23: with the
+race controls left up, a tap on a row did nothing. `OT_TAPMENU=0` turns both off.
+
+Pause menu taps are confirmed in play on a Galaxy S26 (reported 2026-12-23, from
+an earlier build with every screen open). The Options page was not confirmed
+separately: it still needs a run on the emulator or a device. The new default
+itself has not run in an app yet.
 
 To check on a device:
 - whether H reads correctly (logged as "pitch");
@@ -353,4 +450,4 @@ Most jukebox items could not be tapped at first. On the emulator (2026-12-19) th
   - in the column with focus, it moves to the track, or presses ✕ on the current track to play it;
   - in the other column, it steps across first, then moves.
 
-  This works only where every screen is open (OT_TAPMENU=all), until it has been seen working.
+  This works only where every screen is open (OT_TAPMENU=all), until it has been seen working on a phone.

@@ -68,6 +68,7 @@
 #include "ot_touch.h"
 #include "ot_tablet.h"
 #include "ot_tapmenu.h"     /* menus by tapping (ot_tapmenu.c) */
+#include "ot_guide.h"       /* the controls guide (ot_guide.c), off unless OT_TOUCH_GUIDE */
 #else
 /* also compiled on the PC by port/android/tests (no SDL there) */
 #include <math.h>
@@ -243,6 +244,11 @@ static int pulse_on(Pulse *p, uint32_t t)
     p->armed = 0;
     return 0;
 }
+/* The menus' BACK button: one press of Circle when the finger lifts, held
+ * for at least 6 pad reads, 250 ms and 4 shown frames (the same minimums as
+ * a menu tap's press in ot_tapmenu.c), so the game sees it at any frame rate.
+ * Holding Circle only while the finger was down was missed by menu screens. */
+static uint32_t s_back_t, s_back_f, s_back_polls, s_back_on, s_frames;
 static int16_t s_shove_x, s_shove_y;
 /* A press the game never read (a finger down and up between two reads, or
  * a chord that gained a button after the last read, the flick of an Uber):
@@ -479,6 +485,7 @@ void ot_touch_screen(int w, int h, int il, int it, int ir, int ib)
     ot_tapmenu_frame();                 /* menu taps count frames (ot_tapmenu.c) */
 #endif
     LOCK();
+    s_frames++;
     s_w = w; s_h = h;
     s_il = il < 0 ? 0 : il; s_it = it < 0 ? 0 : it;
     s_ir = ir < 0 ? 0 : ir; s_ib = ib < 0 ? 0 : ib;
@@ -690,6 +697,15 @@ static int finger_down(Finger *f, float x, float y)
         ctl_px(s_layout, TC_STICK, &cx, &cy, &r);
         if (s_stick_float ? (x < 0.42f * (float)s_w && y > (float)s_it + 0.22f * U())
                           : dist(x, y, cx, cy) < 1.5f * r) {
+            /* One finger owns the stick. A second touch there (a palm on the
+             * glass) is ignored once the first has steered; if the first
+             * never moved, it was the palm, and this one takes over. */
+            for (c = 0; c < MAXF; c++) {
+                Finger *o = &s_f[c];
+                if (o == f || !o->used || o->kind != F_STICK) continue;
+                if (o->fired) return -1;
+                o->kind = F_NONE;
+            }
             f->kind = F_STICK;
             s_sbx = s_stick_float ? x : cx;
             s_sby = s_stick_float ? y : cy;
@@ -750,6 +766,8 @@ static int finger_move(Finger *f, float x, float y)
         }
         break;
     case F_STICK:
+        ctl_px(s_layout, TC_STICK, &cx, &cy, &r);
+        if (dist(x, y, s_sbx, s_sby) > 0.25f * r) f->fired = 1;    /* it steers: see finger_down */
         if (s_stick_float) {                /* the base follows a thumb that goes too far */
             float d, k;
             ctl_px(s_layout, TC_STICK, &cx, &cy, &r);
@@ -849,6 +867,8 @@ static int finger_up(Finger *f, float x, float y)
             s_l3_cross = 1;
             hap = OT_HAPTIC_HEAVY;
         } else if (now_ms() - f->t0 > 120) hap = OT_HAPTIC_CLICK;
+    } else if (f->kind == F_CTL && f->ctl == TC_BACK && s_layout == TL_MENU && !s_editing) {
+        s_back_on = 1; s_back_polls = 0; s_back_t = (uint32_t)now_ms(); s_back_f = s_frames;
     }
     /* a short tap on no control in the menus: the menu item under it; a
      * quick sideways swipe: a carousel step (ot_tapmenu.c,
@@ -888,11 +908,15 @@ void ot_touch_finger(int down, int up, long long id, float nx, float ny)
     Finger *f;
     int hap = -1;
     float x, y;
+#if defined(__ANDROID__) && defined(OT_PHONE)
+    if (ot_guide_finger(down, up, id, nx, ny)) return;
+#endif
     LOCK();
     if (id == -1) {                         /* everything up (the app left the screen) */
         memset(s_f, 0, sizeof s_f);
         s_quick_n = 0;
         s_l3_p.armed = s_start_p.armed = s_circle_p.armed = s_shove_p.armed = 0;
+        s_back_on = 0;                      /* the menus' BACK too */
         s_l3_cross = 0;
         UNLOCK();
         return;
@@ -927,6 +951,9 @@ void ot_touch_set_paused(int paused)
 
 void ot_touch_back(void)
 {
+#if defined(__ANDROID__) && defined(OT_PHONE)
+    if (ot_guide_back()) return;
+#endif
     LOCK();
     if (s_editing) { s_editing = 0; s_sel = -1; layout_save(); say("layout saved"); }
     else if (s_layout == TL_RACE && !s_paused) pulse_arm(&s_start_p, now_ms(), 120);   /* pause */
@@ -1103,6 +1130,7 @@ static void finger_pad(Finger *f, OtTouchPad *p)
     int c;
     switch (f->kind) {
     case F_CTL:
+        if (f->ctl == TC_BACK && s_layout == TL_MENU) break;   /* pressed on lift-off */
         if (!(f->ctl == TC_CROSS && f->cancel)) p->buttons |= ctl_bit(f->ctl, p);
         else p->buttons |= XINPUT_GAMEPAD_A;    /* still crouched until released */
         break;
@@ -1203,6 +1231,11 @@ int ot_touch_get_pad(OtTouchPad *p)
     } else s_l3_cross = 0;
     if (pulse_on(&s_start_p, t))  p->buttons |= XINPUT_GAMEPAD_START;
     if (pulse_on(&s_circle_p, t)) p->buttons |= XINPUT_GAMEPAD_B;
+    if (s_back_on) {
+        if (++s_back_polls <= 6u || (uint32_t)t - s_back_t < 250u || s_frames - s_back_f < 4u)
+            p->buttons |= XINPUT_GAMEPAD_B;
+        else s_back_on = 0;
+    }
     if (pulse_on(&s_shove_p, t))  { p->rx = s_shove_x; p->ry = s_shove_y; }
     UNLOCK();
     return 1;

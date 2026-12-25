@@ -34,8 +34,12 @@
  * screen keeps its selection.
  *
  * Off: OT_TAPMENU=0 in env.txt.
+ *
+ * On the Quest (OT_XR) the same reader and presses serve a controller that
+ * points at the menu screen: ot_tapmenu_point.
+ * There it is off unless OT_VR_POINT=1 (or "all", every screen) is set.
  */
-#if defined(__ANDROID__) && defined(OT_PHONE)
+#if defined(__ANDROID__) && (defined(OT_PHONE) || defined(OT_XR))
 #include <windows.h>
 #include <xinput.h>
 #include <pthread.h>
@@ -47,7 +51,12 @@
 #include "ot_posix.h"
 #include "recomp/recomp_types.h"
 #include "ot_touch.h"
+#include "ot_tapmenu.h"
 #include "../ot_racemenu.h"
+
+#ifndef OT_PHONE
+#define ot_phone_haptic(kind) ((void)0)     /* the headset's glue does its own */
+#endif
 
 #define GUEST_RAM   0x04000000u
 #define VT_LIST     0x00197C80u     /* a menu list */
@@ -56,6 +65,10 @@
 /* The menus' 640 x 480 space fills the TV safe area of the 4:3 frame:
  * 0.90625 (580 / 640) of it, centred (measured on the emulator, docs). */
 #define SAFE_K      0.90625f
+
+#define VT_OPTIONS  0x00199918u     /* the Options page */
+#define VT_TRICKBOOK 0x00198278u    /* the Trick Book page */
+#define VT_SLIDER   0x00198728u     /* a slider on an Options row */
 
 /* ── Guest memory, read only, every pointer checked ─────────────────── */
 static int ok(uint32_t p)
@@ -89,12 +102,34 @@ typedef struct {
     int across;                             /* one row: a carousel */
 } List;
 
+/* Options: the open sub-page's row list (Sound, Game Options...), 0 = none
+ * open. page+0x70 is its index (-1: the main list), page+0x78 + 12 * index
+ * its list. These lists carry the legend's vtable number, but are laid out
+ * as any list; the main list stays among the children, hidden (emulator
+ * dumps, 2026-12-22). */
+static uint32_t options_rows(uint32_t page)
+{
+    uint32_t k = rd(page + 0x70u);
+    if (rd(page) != VT_OPTIONS || k > 4u) return 0;
+    return ptr(page + 0x78u + 12u * k);
+}
+/* is this child the button legend, and not an Options sub-page's rows? */
+static int is_legend(uint32_t page, uint32_t lg)
+{
+    uint32_t k;
+    if (!lg || rd(lg) != VT_LEGEND || ptr(lg + 0xD4u) != page) return 0;
+    if (rd(page) == VT_OPTIONS)
+        for (k = 0; k < 5u; k++) if (ptr(page + 0x78u + 12u * k) == lg) return 0;
+    return 1;
+}
+
 static int read_list(uint32_t page, uint32_t lw, List *L)
 {
     uint32_t p, end;
     int i;
     memset(L, 0, sizeof *L);
-    if (!lw || rd(lw) != VT_LIST || ptr(lw + 0xD4u) != page) return 0;
+    if (!lw || ptr(lw + 0xD4u) != page) return 0;
+    if (rd(lw) != VT_LIST && !(rd(lw) == VT_LEGEND && lw == options_rows(page))) return 0;
     end = lw + 0x10Cu;
     L->list = lw;
     L->cur = ptr(lw + 0x120u);
@@ -115,7 +150,8 @@ static int read_list(uint32_t page, uint32_t lw, List *L)
 /* the page's list: the child at +0x28, else the first list among its children */
 static int page_list(uint32_t page, List *L)
 {
-    uint32_t o;
+    uint32_t o, rows = options_rows(page);
+    if (rows) return read_list(page, rows, L) && L->cur_i >= 0;     /* never the hidden main list */
     for (o = 0x28u; o <= 0x44u; o += 4u)
         if (read_list(page, ptr(page + o), L) && L->cur_i >= 0) return 1;
     return 0;
@@ -130,7 +166,7 @@ static int legend_has(uint32_t page, uint32_t want)
     for (o = 0x28u; o <= 0x44u; o += 4u) {
         uint32_t lg = ptr(page + o), p, end;
         int n = 0;
-        if (!lg || rd(lg) != VT_LEGEND || ptr(lg + 0xD4u) != page) continue;
+        if (!is_legend(page, lg)) continue;
         end = lg + 0x10Cu;
         for (p = ptr(lg + 0x108u); p && p != end && n < 8; p = ptr(p + 0x0Cu), n++)
             if (rd(p + 4u) == want) return 1;
@@ -144,7 +180,7 @@ static uint16_t legend_button(uint32_t page, float ux, float uy)
     for (o = 0x28u; o <= 0x44u; o += 4u) {
         uint32_t lg = ptr(page + o), p, end;
         int n = 0;
-        if (!lg || rd(lg) != VT_LEGEND || ptr(lg + 0xD4u) != page) continue;
+        if (!is_legend(page, lg)) continue;
         end = lg + 0x10Cu;
         for (p = ptr(lg + 0x108u); p && p != end && n < 8; p = ptr(p + 0x0Cu), n++) {
             float x = rdf(p + 0x70u), y = rdf(p + 0x74u);
@@ -165,10 +201,24 @@ static int   s_on = -1;
 static int   s_tap;                         /* a tap waits */
 static int   s_swipe;                       /* a swipe waits: -1 to the left, 1 to the right */
 static float s_tx, s_ty;                    /* in the menus' 640 x 480 space */
-static int   s_wait;                        /* the tap waits for a carousel to stop */
+/* A pointer's events (ot_tapmenu_point). A click replaces the job under way,
+ * as a tap; a hover or a drag waits until nothing is, the newest one only. */
+static int   s_mode;                        /* what resolve() is working on: 0 a tap, OT_TMP_* */
+static int   s_click, s_soft;               /* a click waits; a hover or drag waits (OT_TMP_*) */
+static float s_cx, s_cy, s_sx, s_sy;
+static uint32_t s_click_place;              /* the screen the last click was on */
+#ifndef OT_PHONE
+/* Letters clicked while an earlier one is still being typed, in order: none
+ * is lost. Only while a keyboard is up. */
+#define MAXCLICK 12
+static struct { float x, y; } s_ck[MAXCLICK];
+static int   s_ckn;
+#endif
+static uint32_t s_let_t, s_let_f;           /* when the last press was let go (time, frame) */
+static int   s_wait;                        /* the tap or click waits for a carousel to stop */
 static uint32_t s_wait_t, s_wait_page;      /* since when, on which page */
 
-enum { J_NONE, J_MOVE, J_STEP, J_PRESS, J_KEY, J_ROW };
+enum { J_NONE, J_MOVE, J_STEP, J_PRESS, J_KEY, J_ROW, J_SLIDE };
 static struct {
     int kind;
     uint32_t page, list, target, last_cur;
@@ -177,16 +227,26 @@ static struct {
     uint32_t phase_t, phase_f, deadline;    /* phase start: ms, frame */
     uint32_t then_list, then_target;        /* after a J_STEP: a J_MOVE in this list (jukebox) */
     int race;                               /* 1: J_KEY on the after-race keyboard, 2: J_ROW on the
-                                             * points panel (list = the panel) */
+                                             * points panel (list = the panel), 3: the pause menu,
+                                             * 4: its Options page, 5: its question */
+    uint32_t step_t, step_f;                /* when the last step was taken: ms, frame */
+    int then_press;                         /* a click: J_MOVE, then Cross */
+    int mark_only;                          /* a hover: J_KEY without typing */
+    int key;                                /* J_PRESS of a letter: a short one off the phone */
 } J;
 
 static int enabled(void)
 {
     if (s_on < 0) {
+#ifdef OT_PHONE
         const char *e = getenv("OT_TAPMENU");
+#else
+        const char *e = getenv("OT_VR_POINT");
+        if (!e || !*e) e = "0";
+#endif
         s_on = (e && *e == '0') ? 0 : (e && strcmp(e, "all") == 0) ? 2 : 1;
-        printf("[tapmenu] tapping the menus %s\n", s_on == 0 ? "off (OT_TAPMENU=0)" :
-               s_on == 2 ? "on, every screen (OT_TAPMENU=all, for testing)" : "on, tested screens only");
+        printf("[tapmenu] tapping the menus %s\n", s_on == 0 ? "off" :
+               s_on == 2 ? "on, every screen (for testing)" : "on, tested screens only");
     }
     return s_on;
 }
@@ -225,6 +285,33 @@ int ot_tapmenu_swipe(int dir)
     return 1;
 }
 
+#ifndef OT_PHONE
+static int keyboard_up(void);
+#endif
+void ot_tapmenu_point(float mx, float my, int kind)
+{
+    if (!enabled()) return;
+#ifndef OT_PHONE
+    if (kind == OT_TMP_CLICK && keyboard_up()) {
+        if (s_ckn < MAXCLICK) { s_ck[s_ckn].x = mx; s_ck[s_ckn].y = my; s_ckn++; }
+        s_click = s_soft = 0;
+        return;
+    }
+#endif
+    if (kind == OT_TMP_CLICK) { s_click = 1; s_soft = 0; s_wait = 0; s_cx = mx; s_cy = my; }
+    else if (kind == OT_TMP_HOVER || kind == OT_TMP_DRAG) { s_soft = kind; s_sx = mx; s_sy = my; }
+}
+
+void ot_tapmenu_cancel(void)
+{
+    s_click = s_soft = 0;
+#ifndef OT_PHONE
+    s_ckn = 0;
+#endif
+    s_wait = 0;
+    J.kind = J_NONE;
+}
+
 static uint32_t frames(void);
 static void start(int kind, uint32_t page, const List *L, uint32_t target, uint16_t bit, uint32_t now)
 {
@@ -235,7 +322,7 @@ static void start(int kind, uint32_t page, const List *L, uint32_t target, uint1
     J.last_cur = L ? L->cur : 0;
     J.target = target;
     if (kind == J_STEP) J.dir = bit; else J.press = bit;
-    J.phase_t = now; J.phase_f = frames();
+    J.phase_t = J.step_t = now; J.phase_f = J.step_f = frames();
     J.deadline = now + (kind == J_MOVE || kind == J_ROW ? 4000u : kind == J_KEY ? 6000u :
                         kind == J_PRESS ? 3000u : 1500u);
     J.held = 1;
@@ -259,8 +346,26 @@ static const uint32_t k_tested[] = {
     0x1983C8u,                              /* list of 3 ('f3stvid' state) */
     0x199428u,                              /* list of 3 */
     0x199348u,                              /* DVD Content (lists of 8 and 10) */
+    /* used on the Android Emulator (2026-12-22), and did the right thing */
+    0x198208u,                              /* Setup Character, accept page (Continue) */
+    0x198358u,                              /* Customize Outfit (carousel) */
+    0x1986B0u,                              /* Customize Board (carousel) */
+    0x1982E8u,                              /* Rider Profile (carousel of tabs) */
+    0x1984A8u,                              /* Enter Your Name (keyboard) */
+    0x199918u,                              /* Options, and its Sound and Game Options pages */
+    0x198278u,                              /* Trick Book (chapters, row of pictures) */
 };
 static volatile int s_probe_all;            /* probe on and a file tapmenu_all there */
+/* The jukebox and the after-race record keyboard. On the headset the pointer
+ * works there; on the phone taps still need every screen open. */
+static int more_open(void)
+{
+#ifdef OT_PHONE
+    return s_on == 2 || s_probe_all;
+#else
+    return 1;
+#endif
+}
 /* Lifts' SELECT MOUNTAIN picker (alttracks.c, AltTracksLiftRide=1, off by
  * default): a numply clone whose vtable is a copy inside the object, so
  * [page] == page + 0x4C, a heap address no k_tested entry can match. Its
@@ -287,6 +392,7 @@ static int tested(uint32_t page)
 {
     uint32_t vt = rd(page);
     size_t i;
+    if (s_mode == OT_TMP_HOVER || s_mode == OT_TMP_DRAG) return tested_quiet(page);
     if (s_on == 2 || s_probe_all) {
         printf("[tapmenu] page %08x (vtable %06x), every screen open\n", page, vt);
         return 1;
@@ -362,6 +468,15 @@ static uint16_t key_step(int cur, int want)
  * at panel-0xC4, column at panel-0xC0; keys centred at x 166 + 23 col, top at
  * y 316 + 22 row in 640 x 480. Open while panel+0x10 is set. */
 static uint32_t race_keyboard(void) { return otrm_keyboard(); }
+#ifndef OT_PHONE
+static int keyboard_up(void)
+{
+    uint32_t page;
+    if (race_keyboard()) return 1;
+    page = top_page();
+    return page && page_keyboard(page) != 0;
+}
+#endif
 static int race_key_cur(uint32_t P)
 {
     uint32_t r = rd(P - 0xC4u), c = rd(P - 0xC0u);
@@ -384,7 +499,7 @@ static int resolve_race(uint32_t now)
     uint32_t P = race_keyboard();
     int k, cur;
     if (!P) return 0;
-    if (!(s_on == 2 || s_probe_all)) {     /* untested: only where every screen is open */
+    if (!more_open()) {                    /* untested by taps */
         printf("[tapmenu] race keyboard not tested: tap ignored\n");
         return 1;
     }
@@ -395,6 +510,7 @@ static int resolve_race(uint32_t now)
     ot_phone_haptic(OT_HAPTIC_TICK);
     if (k == cur) {
         start(J_PRESS, 0, NULL, 0, XINPUT_GAMEPAD_A, now);
+        J.key = 1;
     } else {
         start(J_KEY, 0, NULL, (uint32_t)k, 0, now);
         J.list = P;
@@ -460,6 +576,17 @@ static int resolve_points(uint32_t now)
  * box sends ○. A move or press started on the list is dropped the moment a
  * prompt comes up, so nothing is ever sent into it by itself. */
 static uint32_t pause_panel(void) { return otrm_pause(); }
+/* Does the pause menu take taps? On the phone always, unless OT_TAPMENU=0:
+ * with the race controls left up while paused, a tap on a row did nothing. A
+ * pointer (Quest) only where every screen is open. */
+static int pause_open(void)
+{
+#ifdef OT_PHONE
+    return 1;
+#else
+    return s_on == 2 || s_probe_all;
+#endif
+}
 static float pause_pitch(uint32_t V)
 {
     uint32_t f = ptr(V + 8u), raw;
@@ -472,13 +599,83 @@ static float pause_pitch(uint32_t V)
      * 236.9 252.4 268.9 in 640 x 480) */
     return h > 0.0f ? h + 1.1f : 0.0f;
 }
+/* What the pause menu shows: 0 its five rows, 1 the Options page, 2 something
+ * a tap must leave alone (the trick book, the save screen). A prompt is
+ * checked first, by its own flag. */
+static int pause_page(uint32_t V)
+{
+    uint32_t D = V - 0x12ECu, depth = rd(D + 0x12B0u);
+    if (rd(D + 0xE7Cu) == 2u || ((rd(D + 0x12B4u) >> 8) & 0xFFu)) return 2;
+    return depth <= 1u ? (int)depth : 2;
+}
+/* The Options page: cursor D+0xFFC, count D+0x1000, rows of 0x18 bytes from
+ * D+0x1004 (+8 value, +0xC how many values, byte +0x10 set for a list of
+ * words, clear for a bar). Rows 18.3 apart at H 15, centred on y 235; words
+ * end at x 271, bars run from 306 to 443, "back" is under the last row
+ * (measured on the emulator, 2026-12-22). A tap on a row marks it; on the
+ * marked row a bar goes to the tapped place and a word steps, left or right
+ * of its middle. Nothing here runs or commits anything. */
+#define V_OPT_CUR(V) ((V) - 0x12ECu + 0xFFCu)
+#define POPT_ROW(V, i) ((V) - 0x12ECu + 0x1004u + 0x18u * (uint32_t)(i))
+static int resolve_pause_options(uint32_t V, uint32_t now)
+{
+    uint32_t cur = rd(V - 0x12ECu + 0xFFCu), n = rd(V - 0x12ECu + 0x1000u), row, val, range;
+    float p = (pause_pitch(V) - 1.1f) * 0.8f + 6.3f, top;
+    int r;
+    if (p < 10.0f || n < 1u || n > 10u || cur >= n) return 1;
+    top = 235.0f - 0.5f * (float)n * p;
+    if (s_tx >= 515.0f && s_ty >= top + (float)n * p - 12.0f && s_ty < top + (float)n * p + 20.0f) {
+        printf("[tapmenu] pause options: back\n");
+        ot_phone_haptic(OT_HAPTIC_TICK);
+        start(J_PRESS, 0, NULL, 0, XINPUT_GAMEPAD_B, now);
+        J.list = V;
+        J.race = 4;
+        return 1;
+    }
+    if (s_tx < 120.0f || s_tx > 500.0f || s_ty < top - 4.0f || s_ty >= top + (float)n * p) return 1;
+    r = (int)((s_ty - top) / p);
+    if (r < 0) r = 0;
+    if (r >= (int)n) r = (int)n - 1;
+    if (cur != (uint32_t)r) {
+        printf("[tapmenu] pause options: row %u -> %d\n", cur, r);
+        ot_phone_haptic(OT_HAPTIC_TICK);
+        start(J_ROW, 0, NULL, (uint32_t)r, 0, now);
+        J.last_cur = cur;
+        J.list = V;
+        J.race = 4;
+        return 1;
+    }
+    if (s_tx < 280.0f) return 1;            /* the marked row's own words */
+    row = POPT_ROW(V, r);
+    val = rd(row + 8u);
+    range = rd(row + 0xCu);
+    if (!(rd(row + 0x10u) & 0xFFu) && range > 1u && range <= 1000u) {
+        float f = (s_tx - 306.0f) / 137.0f;
+        uint32_t want;
+        if (f < 0.0f) f = 0.0f;
+        if (f > 1.0f) f = 1.0f;
+        want = (uint32_t)(f * (float)(range - 1u) + 0.5f);
+        if (want == val || val >= range) return 1;
+        printf("[tapmenu] pause options: bar %u -> %u of %u\n", val, want, range);
+        start(J_SLIDE, 0, NULL, want, 0, now);
+        J.dir = want > val ? XINPUT_GAMEPAD_DPAD_RIGHT : XINPUT_GAMEPAD_DPAD_LEFT;
+    } else {
+        start(J_STEP, 0, NULL, 0, s_tx < 372.0f ? XINPUT_GAMEPAD_DPAD_LEFT : XINPUT_GAMEPAD_DPAD_RIGHT, now);
+        printf("[tapmenu] pause options: value %u, %s\n", val, s_tx < 372.0f ? "left" : "right");
+    }
+    ot_phone_haptic(OT_HAPTIC_TICK);
+    J.last_cur = val;
+    J.list = V;
+    J.race = 4;
+    return 1;
+}
 static int resolve_pause(uint32_t now)
 {
     uint32_t V = pause_panel(), cur;
     float p, top;
     int r;
     if (!V) return 0;
-    if (!(s_on == 2 || s_probe_all)) {     /* untested: only where every screen is open */
+    if (!pause_open()) {
         printf("[tapmenu] pause menu not tested: tap ignored\n");
         return 1;
     }
@@ -490,6 +687,13 @@ static int resolve_pause(uint32_t now)
         if (!box) return 1;
         ot_phone_haptic(OT_HAPTIC_TICK);
         start(J_PRESS, 0, NULL, 0, yes ? XINPUT_GAMEPAD_A : XINPUT_GAMEPAD_B, now);
+        J.list = V;
+        J.race = 5;                         /* let go once the question is answered */
+        return 1;
+    }
+    if (pause_page(V) == 1) return resolve_pause_options(V, now);
+    if (pause_page(V) != 0) {
+        printf("[tapmenu] pause menu: trick book or saving: tap ignored\n");
         return 1;
     }
     p = pause_pitch(V);
@@ -525,6 +729,7 @@ static int resolve_pause(uint32_t now)
 static void log_miss(uint32_t page, const char *why)
 {
     uint32_t o;
+    if (s_mode == OT_TMP_HOVER || s_mode == OT_TMP_DRAG) return;
     printf("[tapmenu] tap (%.0f,%.0f) missed (%s), page %08x vtable %06x\n", s_tx, s_ty, why,
            page, rd(page) & 0xFFFFFFu);
     for (o = 0x28u; o <= 0x44u; o += 4u) {
@@ -586,7 +791,7 @@ static void resolve_columns(uint32_t page, const List *O, uint32_t now)
 {
     static List C[MAXCOL];
     int nc = 0, i, col = -1, focus = -1, hit;
-    if (!(s_on == 2 || s_probe_all)) { log_miss(page, "columns: untested, every screen not open"); return; }
+    if (!more_open()) { log_miss(page, "columns: untested, every screen not open"); return; }
     for (i = 0; i < O->n; i++) {
         if (!read_list(page, O->item[i], &C[nc]) || C[nc].across || C[nc].cur_i < 0) {
             log_miss(page, "columns: a column is not a list");
@@ -619,6 +824,74 @@ static void resolve_columns(uint32_t page, const List *O, uint32_t now)
     printf("[tapmenu] columns: column %d -> %d, then row %d\n", focus, col, hit);
 }
 
+/* Options' rows start left of their x (the words are right-aligned there) */
+static float rows_left(uint32_t page, const List *L)
+{
+    return L->list == options_rows(page) ? 100.0f : min_x(L) - 60.0f;
+}
+
+/* A tap on the current row of an Options sub-page, if the row has a value
+ * (row+0xF4): a slider goes to the tapped place, a value list steps (its
+ * left arrow back, anything else on). 0: no value (DONE, Save / Load). */
+static int resolve_value(uint32_t page, uint32_t row, uint32_t now)
+{
+    uint32_t v;
+    float x;
+    if (rd(row) != 0x00197F18u || !(v = ptr(row + 0xF4u))) return 0;
+    x = rdf(v + 0x70u);
+    if (rd(v) == VT_SLIDER) {
+        float w = rdf(v + 0xE0u), cur = rdf(v + 0x140u), t;
+        if (!(w > 20.0f && w < 400.0f) || s_tx < x - 15.0f) return 1;   /* on the words: nothing */
+        t = (s_tx - x) / w;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        start(J_SLIDE, page, NULL, 0, t > cur ? XINPUT_GAMEPAD_DPAD_RIGHT : XINPUT_GAMEPAD_DPAD_LEFT, now);
+        J.dir = J.press;
+        J.list = v;
+        memcpy(&J.target, &t, 4);
+        J.last_cur = rd(v + 0x140u);
+        ot_phone_haptic(OT_HAPTIC_TICK);
+        printf("[tapmenu] slider: %.2f -> %.2f\n", cur, t);
+        return 1;
+    }
+    {
+        static List V;
+        uint16_t b = s_tx >= x - 25.0f && s_tx < x + 8.0f ? XINPUT_GAMEPAD_DPAD_LEFT : XINPUT_GAMEPAD_DPAD_RIGHT;
+        if (!read_list(page, v, &V) || V.cur_i < 0) return 1;
+        start(J_STEP, page, &V, 0, b, now);
+        ot_phone_haptic(OT_HAPTIC_TICK);
+        printf("[tapmenu] value (%d, at %d): %s\n", V.n, V.cur_i, b == XINPUT_GAMEPAD_DPAD_LEFT ? "left" : "right");
+    }
+    return 1;
+}
+
+/* The Trick Book's row of trick pictures (items 99 apart at y 315): a tap on
+ * a picture moves to it, or chooses it if current; past either end, one step
+ * that way; on the big picture above, choose. 1: the tap was handled. */
+static int resolve_pictures(uint32_t page, const List *L, uint32_t now)
+{
+    int i, hit = -1;
+    if (rd(page) != VT_TRICKBOOK || !L->across || L->y[0] < 200.0f || L->cur_i < 0) return 0;
+    if (s_ty >= 105.0f && s_ty <= 285.0f && s_tx >= 185.0f && s_tx <= 460.0f) {
+        hit = L->cur_i;
+    } else if (s_ty < L->y[0] - 10.0f || s_ty > L->y[0] + 65.0f) {
+        log_miss(page, "off the pictures");
+        return 1;
+    } else {
+        for (i = 0; i < L->n; i++)
+            if (s_tx >= L->x[i] - 4.0f && s_tx < L->x[i] + 95.0f) hit = i;
+    }
+    ot_phone_haptic(OT_HAPTIC_TICK);
+    if (hit < 0)
+        start(J_STEP, page, L, 0, s_tx < L->x[0] ? XINPUT_GAMEPAD_DPAD_LEFT : XINPUT_GAMEPAD_DPAD_RIGHT, now);
+    else if (hit == L->cur_i)
+        start(J_PRESS, page, L, 0, XINPUT_GAMEPAD_A, now);
+    else
+        start(J_MOVE, page, L, L->item[hit], 0, now);
+    printf("[tapmenu] pictures (%d, at %d): %d\n", L->n, L->cur_i, hit);
+    return 1;
+}
+
 static void resolve(uint32_t now)
 {
     uint32_t page = top_page();
@@ -642,6 +915,7 @@ static void resolve(uint32_t now)
             ot_phone_haptic(OT_HAPTIC_TICK);
             if (k == cur) {
                 start(J_PRESS, page, NULL, 0, XINPUT_GAMEPAD_A, now);
+                J.key = 1;
             } else {
                 start(J_KEY, page, NULL, (uint32_t)k, 0, now);
                 J.list = kb;
@@ -653,6 +927,7 @@ static void resolve(uint32_t now)
     }
     if (!page_list(page, &L)) { log_miss(page, "no list with a current item"); return; }
     if (is_columns(&L)) { resolve_columns(page, &L, now); return; }   /* the jukebox */
+    if (resolve_pictures(page, &L, now)) return;
     if (L.across) {
         /* a carousel: its sides step, its middle chooses (the legend's
          * rows at the bottom are left alone) */
@@ -690,11 +965,7 @@ static void resolve(uint32_t now)
     /* a list down the screen: the row whose band holds the tap. A row runs
      * from its y (the text's top) to the next row's, the last one as tall
      * as the one above it (or 30) */
-    {
-        float minx = 1e9f;
-        for (i = 0; i < L.n; i++) if (L.x[i] < minx) minx = L.x[i];
-        if (s_tx < minx - 60.0f) { log_miss(page, "left of the list"); return; }
-    }
+    if (s_tx < rows_left(page, &L)) { log_miss(page, "left of the list"); return; }
     for (i = 0; i < L.n; i++) {
         float y0 = L.y[i] - 6.0f, h = 30.0f, d;
         int k;
@@ -707,6 +978,7 @@ static void resolve(uint32_t now)
         if (d < best) { best = d; hit = i; }
     }
     if (hit < 0) { log_miss(page, "between or past the rows"); return; }
+    if (hit == L.cur_i && resolve_value(page, L.item[hit], now)) return;
     ot_phone_haptic(OT_HAPTIC_TICK);
     if (hit == L.cur_i) {
         start(J_PRESS, page, &L, 0, XINPUT_GAMEPAD_A, now);
@@ -715,6 +987,43 @@ static void resolve(uint32_t now)
         start(J_MOVE, page, &L, L.item[hit], 0, now);
         printf("[tapmenu] list (%d items): row %d -> %d\n", L.n, L.cur_i, hit);
     }
+}
+
+/* A pointer's event: matched as a tap at that place would be, then only what
+ * the event may do is kept. A hover marks (list rows, keys) and never
+ * presses, steps or changes a value. A drag moves a bar, on the screen the
+ * trigger was pulled on. A click on an item that is not marked yet marks it
+ * and then chooses it, except a row with a value, which is marked only. */
+static uint32_t place(void)
+{
+    uint32_t p = pause_panel();
+    return p ? p : top_page();
+}
+static void resolve_point(int kind, float x, float y, uint32_t now)
+{
+    int was_held = J.kind != J_NONE && J.held;
+    J.kind = J_NONE;
+    if (kind == OT_TMP_DRAG && place() != s_click_place) return;
+    if (kind == OT_TMP_CLICK) s_click_place = place();
+    s_mode = kind;
+    s_tx = x;
+    s_ty = y;
+    resolve(now);
+    s_mode = 0;
+    if (kind == OT_TMP_HOVER) {
+        if (J.kind == J_ROW) J.dir = 0;
+        else if (J.kind == J_KEY) J.mark_only = 1;
+        else if (J.kind == J_STEP && J.then_list) { }   /* the jukebox: across, then mark the track */
+        else if (J.kind != J_MOVE) J.kind = J_NONE;
+    } else if (kind == OT_TMP_DRAG) {
+        if (J.kind != J_SLIDE) J.kind = J_NONE;
+    } else if (J.kind == J_MOVE) {
+        J.then_press = !(rd(J.target) == 0x00197F18u && ptr(J.target + 0xF4u));
+    } else if (J.kind == J_STEP && J.then_list) {
+        J.then_press = 1;                   /* the jukebox: across, then the track */
+    }
+    /* a D-pad press was down for the job this replaces: let go first */
+    if (was_held && (J.kind == J_MOVE || J.kind == J_KEY || J.kind == J_ROW)) J.held = 0;
 }
 
 /* Presses are held at least 3 polls, 2 shown frames and 80 ms, and released
@@ -727,6 +1036,43 @@ static void resolve(uint32_t now)
 #define PRESS_MS 250u
 #define PRESS_POLLS 6
 #define PRESS_FRAMES 4u
+/* Letters by the pointer (the headset runs at full speed, the emulator these
+ * numbers were found on did not): shorter, still two shown frames each way,
+ * so a word can be typed as fast as one can aim. */
+#ifdef OT_PHONE
+#define KEY_HOLD_MS    HOLD_MS
+#define KEY_HOLD_POLLS HOLD_POLLS
+#define KEY_PRESS_MS     PRESS_MS
+#define KEY_PRESS_POLLS  PRESS_POLLS
+#define KEY_PRESS_FRAMES PRESS_FRAMES
+#else
+#define KEY_HOLD_MS    30u
+#define KEY_HOLD_POLLS 2
+#define KEY_PRESS_MS     60u
+#define KEY_PRESS_POLLS  3
+#define KEY_PRESS_FRAMES 3u
+#endif
+/* Where only a frame or two is shown a second, a job's time can run out
+ * before the game has seen the press at all: while fewer than SLOW_FRAMES
+ * were shown and the same page is up, it goes on, for SLOW_MS at most. */
+#define SLOW_FRAMES 8u
+#define SLOW_MS 15000u
+/* A move whose press the game has not taken after this long is let go and
+ * pressed again: a press can fall where the game is not looking (seen once
+ * in the Trick Book, whose row of pictures then stopped after one step). */
+#define RETRY_MS 500u
+#define RETRY_FRAMES 6u
+
+/* Is the job's own screen still up? */
+static int same_place(void)
+{
+    if (J.race == 1) return race_keyboard() == J.list;
+    if (J.race == 2) return points_panel() == J.list;
+    if (J.race == 5) return pause_panel() == J.list && rd(J.list + 0x320u);
+    if (J.race >= 3) return pause_panel() == J.list && !rd(J.list + 0x320u) &&
+                            pause_page(J.list) == J.race - 3;
+    return J.page && top_page() == J.page;
+}
 
 /* Frames shown, counted by ot_touch_screen (every frame, before the swap). */
 static volatile uint32_t s_frames;
@@ -761,7 +1107,7 @@ static void still_frame(uint32_t page)      /* every shown frame */
     s_still_page = page;
     s_still_y = y;
 }
-/* Must the waiting tap, at height ty, wait longer? Drops it if it
+/* Must the waiting tap or click, at height ty, wait longer? Drops it if it
  * has waited too long. */
 static int wait_still(float ty, uint32_t now)
 {
@@ -771,7 +1117,7 @@ static int wait_still(float ty, uint32_t now)
     page = top_page();
     if (s_wait && page != s_wait_page) {
         printf("[tapmenu] the page changed while a tap waited: dropped\n");
-        s_wait = s_tap = 0;
+        s_wait = s_tap = s_click = 0;
         return 1;
     }
     /* the legend at the bottom does not depend on the row */
@@ -787,7 +1133,7 @@ static int wait_still(float ty, uint32_t now)
         s_wait_page = page;
     } else if (now - s_wait_t > STILL_WAIT_MS) {
         printf("[tapmenu] carousel still moving (row y %.0f): tap dropped\n", y);
-        s_wait = s_tap = 0;
+        s_wait = s_tap = s_click = 0;
     }
     return 1;
 }
@@ -796,6 +1142,14 @@ static int wait_still(float ty, uint32_t now)
  * tapmenu_all and OT_TAPMENU=all do not count) with a list of at least one
  * item? Worked out every 8th frame, read by ot_touch.c every frame. */
 static volatile int s_ready, s_has_back, s_race_up;
+static int phone(void)
+{
+#ifdef OT_PHONE
+    return 1;
+#else
+    return 0;
+#endif
+}
 static int screen_ready_now(void)
 {
     uint32_t page, vt;
@@ -806,7 +1160,11 @@ static int screen_ready_now(void)
     if (!page) return 0;
     vt = rd(page);
     (void)i;
-    return known(vt, page) && page_list(page, &L) && L.n > 0;
+    /* the jukebox is on DVD Content's page (in k_tested), but its tracks take
+     * taps only where every screen is open: keep the buttons there, or
+     * OT_TOUCH_MENU_BUTTONS=auto would leave no way to pick a track. The
+     * headset's pointer picks tracks */
+    return known(vt, page) && (page_keyboard(page) || (page_list(page, &L) && L.n > 0 && (!is_columns(&L) || !phone())));
 }
 /* Where a tap would reach a menu item now, for ot_touch.c: a menu item under
  * a finger wins over an on-screen button near it. Boxes in
@@ -832,20 +1190,34 @@ static void boxes_now(uint32_t page, int race_up)
     List L;
     if (race_up) {
         /* the pause menu, the points rows and their arrows, the record keyboard */
+        uint32_t V = pause_panel();
+        if (!phone() && race_keyboard()) {              /* the pointer's dot: keys only */
+            n = add_box(b, n, 143.0f, 309.4f, 488.0f, 360.0f);
+            n = add_box(b, n, 143.0f, 360.0f, 511.0f, 386.4f);
+        } else
         n = add_box(b, n, 140.0f, 150.0f, 530.0f, 430.0f);
+        /* the Options page's "back", right of that: on a tablet with a
+         * navigation bar a tap there was dropped as too near Square */
+        if (V && pause_page(V) == 1) n = add_box(b, n, 515.0f, 300.0f, 640.0f, 345.0f);
     } else if (page && tested_quiet(page)) {
         uint32_t o;
         for (o = 0x28u; o <= 0x44u; o += 4u) {          /* the legend's words and buttons */
             uint32_t lg = ptr(page + o), p, end;
             int k = 0;
-            if (!lg || rd(lg) != VT_LEGEND || ptr(lg + 0xD4u) != page) continue;
+            if (!is_legend(page, lg)) continue;
             end = lg + 0x10Cu;
             for (p = ptr(lg + 0x108u); p && p != end && k < 8; p = ptr(p + 0x0Cu), k++) {
                 float x = rdf(p + 0x70u), y = rdf(p + 0x74u);
                 n = add_box(b, n, x - 110.0f, y - 4.0f, x + 30.0f, y + 20.0f);
             }
         }
-        if (page_keyboard(page)) {
+        uint32_t kb = page_keyboard(page);
+        if (kb && !phone()) {                           /* the pointer's dot: keys only */
+            float x = rdf(kb + 0x70u), y = rdf(kb + 0x74u), sc = rdf(kb + 0xF8u);
+            if (!(sc > 0.1f && sc < 10.0f)) sc = 1.0f;
+            n = add_box(b, n, x - 15.0f * sc, y - 7.5f * sc, x + 435.0f * sc, y + 50.0f * sc);
+            n = add_box(b, n, x - 15.0f * sc, y + 50.0f * sc, x + 480.0f * sc, y + 80.0f * sc);
+        } else if (kb) {
             n = add_box(b, n, 60.0f, 100.0f, 580.0f, 400.0f);   /* the name keyboard */
         } else if (page_list(page, &L)) {
             if (is_columns(&L)) {                        /* the jukebox: each column's rows */
@@ -861,8 +1233,7 @@ static void boxes_now(uint32_t page, int race_up)
             } else if (L.across) {
                 n = add_box(b, n, 0.0f, 0.0f, 640.0f, 380.0f);  /* a carousel: all of it */
             } else {
-                float minx = 1e9f;
-                for (i = 0; i < L.n; i++) if (L.x[i] < minx) minx = L.x[i];
+                float left = rows_left(page, &L);
                 for (i = 0; i < L.n; i++) {              /* each row's band, as resolve */
                     float h = 30.0f;
                     int k;
@@ -870,7 +1241,7 @@ static void boxes_now(uint32_t page, int race_up)
                         if (L.y[k] > L.y[i] && L.y[k] - L.y[i] < h + 30.0f &&
                             (h == 30.0f || L.y[k] - L.y[i] < h))
                             h = L.y[k] - L.y[i];
-                    n = add_box(b, n, minx - 60.0f, L.y[i] - 6.0f, 640.0f, L.y[i] - 6.0f + h);
+                    n = add_box(b, n, left, L.y[i] - 6.0f, 640.0f, L.y[i] - 6.0f + h);
                 }
             }
         }
@@ -882,8 +1253,15 @@ static void boxes_now(uint32_t page, int race_up)
 int ot_tapmenu_on_item(float x, float y, int sw, int sh)
 {
     float mx, my;
+    return enabled() && to_menu(x, y, sw, sh, &mx, &my) && ot_tapmenu_on_item_at(mx, my);
+}
+
+int ot_tapmenu_can_point(void) { return s_ready || s_race_up; }
+
+int ot_tapmenu_on_item_at(float mx, float my)
+{
     int c, n, i;
-    if (!enabled() || !to_menu(x, y, sw, sh, &mx, &my)) return 0;
+    if (!enabled()) return 0;
     c = __atomic_load_n(&s_box_cur, __ATOMIC_ACQUIRE);
     n = s_box_n[c];
     for (i = 0; i < n; i++) {
@@ -901,26 +1279,39 @@ void ot_tapmenu_frame(void)
         uint32_t page = enabled() ? top_page() : 0u;
         s_ready = screen_ready_now();
         s_has_back = page ? legend_has(page, 8u) : 0;
-        /* untested: only where every screen is open (as its taps) */
-        s_race_up = enabled() && (s_on == 2 || s_probe_all) ?
-                    (race_keyboard() != 0 || points_panel() != 0 || pause_panel() != 0) : 0;
+        /* the pause menu; the record keyboard where more_open; the points
+         * screen is untested: only where every screen is open (as its taps) */
+        s_race_up = enabled() && ((pause_open() && pause_panel() != 0) ||
+                    (more_open() && race_keyboard() != 0) ||
+                    ((s_on == 2 || s_probe_all) && points_panel() != 0));
         boxes_now(page, s_race_up);
     }
 }
 int ot_tapmenu_screen_ready(void) { return s_ready; }
 int ot_tapmenu_screen_has_back(void) { return s_has_back; }
 
-/* 1 while the after-race record-name keyboard is up (race_keyboard), so
- * ot_phone.c can switch the overlay to the menu layout. Untested: only where
- * every screen is open (OT_TAPMENU=all, or the probe's tapmenu_all). The
- * pause menu is not included. */
+/* 1 while an in-race menu that takes taps is up, so ot_phone.c can switch the
+ * overlay to the menu layout (D-pad, Cross, Circle): the pause menu; the
+ * after-race record-name keyboard and the points screen only where every
+ * screen is open (OT_TAPMENU=all, or the probe's tapmenu_all). */
 int ot_tapmenu_race_menu_up(void) { return s_race_up; }
 
 uint16_t ot_tapmenu_pad(uint32_t now)
 {
     uint16_t out = 0;
     if (!enabled()) return 0;
-    if (s_tap && wait_still(s_ty, now)) {
+#ifndef OT_PHONE
+    if (s_ckn && !keyboard_up()) s_ckn = 0;     /* END closed it: the rest is not for what came up */
+    if (s_ckn && (J.kind == J_NONE || J.mark_only)) {
+        float x = s_ck[0].x, y = s_ck[0].y;
+        /* the game must see the last letter's button let go */
+        if (J.kind == J_NONE && (now - s_let_t < KEY_HOLD_MS || frames() - s_let_f < HOLD_FRAMES)) return 0;
+        s_ckn--;
+        memmove(&s_ck[0], &s_ck[1], (size_t)s_ckn * sizeof s_ck[0]);
+        resolve_point(OT_TMP_CLICK, x, y, now);
+    } else
+#endif
+    if ((s_tap || s_click) && wait_still(s_tap ? s_ty : s_cy, now)) {
         /* not yet: the carousel still slides in */
     } else if (s_tap) {
         s_tap = 0;
@@ -931,50 +1322,101 @@ uint16_t ot_tapmenu_pad(uint32_t now)
         s_swipe = 0;
         J.kind = J_NONE;
         resolve_swipe(d, now);
+    } else if (s_click) {
+        s_click = 0;
+        resolve_point(OT_TMP_CLICK, s_cx, s_cy, now);
+    } else if (s_soft && J.kind == J_NONE) {
+        int k = s_soft;
+        s_soft = 0;
+        resolve_point(k, s_sx, s_sy, now);
     }
     if (J.kind == J_NONE) return 0;
     J.polls++;
-    if ((int32_t)(now - J.deadline) > 0) {
+    if ((int32_t)(now - J.deadline) > 0 &&
+        !(same_place() && now - J.step_t < SLOW_MS &&
+          frames() - J.step_f < (J.kind == J_MOVE || J.kind == J_ROW ? 2u : 1u) * SLOW_FRAMES)) {
         printf("[tapmenu] job %d given up after %u ms, %u frames\n", J.kind,
-               now - J.phase_t, frames() - J.phase_f);
+               now - J.step_t, frames() - J.step_f);
         J.kind = J_NONE;
         return 0;
     }
     /* the page on top changed: the game took it. A press still runs its
      * full length (the page can change while the game is taking it). */
-    if (J.race == 3 && (pause_panel() != J.list || rd(J.list + 0x320u))) {
-        J.kind = J_NONE;                    /* never carry a press into a prompt */
-        return 0;
-    }
-    if (J.race == 3) {
-        /* checked above: the pause menu is still up, with no prompt */
-    } else if (J.race == 1 ? race_keyboard() != J.list :
-        J.race == 2 ? points_panel() != J.list :
-        (J.kind != J_PRESS && top_page() != J.page)) {
-        J.kind = J_NONE;
+    if ((J.race || J.kind != J_PRESS) && !same_place()) {
+        J.kind = J_NONE;                    /* in the pause menu: never carry a press into a prompt */
         return 0;
     }
 
     if (J.kind == J_PRESS) {
-        if (J.polls <= PRESS_POLLS || now - J.phase_t < PRESS_MS ||
-            frames() - J.phase_f < PRESS_FRAMES) return J.press;
+        if (J.polls <= (J.key ? KEY_PRESS_POLLS : PRESS_POLLS) || now - J.phase_t < (J.key ? KEY_PRESS_MS : PRESS_MS) ||
+            frames() - J.phase_f < (J.key ? KEY_PRESS_FRAMES : PRESS_FRAMES)) return J.press;
+        s_let_t = now;
+        s_let_f = frames();
         printf("[tapmenu] button %04x held %u ms, %u frames\n", J.press, now - J.phase_t,
                frames() - J.phase_f);
         J.kind = J_NONE;
         return 0;
     }
+    if (J.race == 4 && J.kind != J_ROW) {
+        /* a value of the pause menu's Options page. A bar: held (the game
+         * repeats it) until it is there or past. Words: let go at the first
+         * change, or the repeat would step again. */
+        uint32_t cur = rd(V_OPT_CUR(J.list)), v = cur < 10u ? rd(POPT_ROW(J.list, cur) + 8u) : 0u;
+        if (cur >= 10u ||
+            (J.kind == J_STEP ? v != J.last_cur :
+             J.dir == XINPUT_GAMEPAD_DPAD_RIGHT ? v >= J.target : v <= J.target)) {
+            J.kind = J_NONE;
+            return 0;
+        }
+        if (v != J.last_cur) {
+            J.last_cur = v;
+            J.deadline = now + 2500u;
+            J.step_t = now; J.step_f = frames();
+        }
+        return J.dir;
+    }
+    if (J.kind == J_SLIDE) {
+        /* until the slider is within half a step of the tapped place */
+        uint32_t raw = rd(J.list + 0x140u);
+        float t, v = rdf(J.list + 0x140u), half = rdf(J.list + 0x144u) * 0.5f;
+        memcpy(&t, &J.target, 4);
+        if (rd(J.list) != VT_SLIDER || !(half > 0.0f) ||
+            (J.dir == XINPUT_GAMEPAD_DPAD_RIGHT ? v >= t - half : v <= t + half)) {
+            printf("[tapmenu] slider: at %.2f\n", v);
+            J.kind = J_NONE;
+            return 0;
+        }
+        /* one press a step: let go as soon as the game has taken it (or after
+         * half a second and two frames without a change), press again two
+         * frames later */
+        if (J.held ? raw != J.last_cur ||
+                     (now - J.phase_t >= 500u && frames() - J.phase_f >= 2u)
+                   : J.polls >= 2 && frames() - J.phase_f >= 2u) {
+            if (raw != J.last_cur) {
+                J.deadline = now + 2500u;
+                J.step_t = now; J.step_f = frames();
+            }
+            J.last_cur = raw;
+            J.held = !J.held;
+            J.polls = 0; J.phase_t = now; J.phase_f = frames();
+        }
+        return J.held ? J.dir : 0;
+    }
     {
-        uint32_t cur = J.race == 3 ? rd(J.list - 0x12ECu + 0xE9Cu) :
+        uint32_t cur = J.race == 4 ? rd(V_OPT_CUR(J.list)) :
+                       J.race == 3 ? rd(J.list - 0x12ECu + 0xE9Cu) :
                        J.race == 2 ? rd(J.list - 0x10u) :
                        J.race ? (uint32_t)race_key_cur(J.list) :
                        J.kind == J_KEY ? rd(J.list + 0xF0u) : ptr(J.list + 0x120u);
-        int long_enough = J.polls >= HOLD_POLLS && now - J.phase_t >= HOLD_MS &&
+        int long_enough = J.polls >= (J.kind == J_KEY ? KEY_HOLD_POLLS : HOLD_POLLS) &&
+                          now - J.phase_t >= (J.kind == J_KEY ? KEY_HOLD_MS : HOLD_MS) &&
                           frames() - J.phase_f >= HOLD_FRAMES;
         if (J.held) {
             /* pressing, until the game takes the step (its current item changes) */
             if (cur != J.last_cur && long_enough) {
                 J.last_cur = cur;
                 J.held = 0; J.polls = 0; J.phase_t = now; J.phase_f = frames();
+                J.step_t = now; J.step_f = frames();
                 /* a step was taken: the deadline counts from here, so a long
                  * trip (DVD Content's row 0 to JUKEBOX, 7 rows of a slow
                  * list) is given up only when it stops moving */
@@ -983,18 +1425,27 @@ uint16_t ot_tapmenu_pad(uint32_t now)
                     J.kind = J_NONE;
                     if (J.then_list) {      /* across to the column: now its row (jukebox) */
                         uint32_t pg = J.page, tl = J.then_list, tt = J.then_target;
+                        int tp = J.then_press;
                         List C;
                         if (read_list(pg, tl, &C) && C.cur_i >= 0 && C.cur != tt) {
                             start(J_MOVE, pg, &C, tt, 0, now);
                             J.held = 0;     /* released first, as after any step */
+                            J.then_press = tp;
+                        } else if (tp && C.cur == tt) {
+                            start(J_PRESS, pg, &C, 0, XINPUT_GAMEPAD_A, now);
                         }
                     }
                 }
                 return 0;
             }
             if (J.kind == J_STEP) return J.dir;
-            if (J.kind == J_ROW) {         /* the short way round the 4 rows */
-                int d, n = J.race == 3 ? 5 : 4;
+            if ((J.kind == J_MOVE || J.kind == J_ROW) && now - J.phase_t >= RETRY_MS &&
+                frames() - J.phase_f >= RETRY_FRAMES) {
+                J.held = 0; J.polls = 0; J.phase_t = now; J.phase_f = frames();
+                return 0;
+            }
+            if (J.kind == J_ROW) {         /* the short way round the rows */
+                int d, n = J.race == 4 ? (int)rd(J.list - 0x12ECu + 0x1000u) : J.race == 3 ? 5 : 4;
                 if (cur >= (uint32_t)n) { J.kind = J_NONE; return 0; }
                 if (cur == J.target) return 0;
                 d = ((int)J.target - (int)cur + n) % n;
@@ -1008,10 +1459,16 @@ uint16_t ot_tapmenu_pad(uint32_t now)
             {
                 List L;
                 int ti = -1, i;
+                if (cur == J.target && J.then_press) {  /* there: let go, then Cross */
+                    J.last_cur = cur;
+                    J.held = 0; J.polls = 0; J.phase_t = now; J.phase_f = frames();
+                    return 0;
+                }
                 if (cur == J.target || !read_list(J.page, J.list, &L)) { J.kind = J_NONE; return 0; }
                 for (i = 0; i < L.n; i++) if (L.item[i] == J.target) ti = i;
                 if (ti < 0 || L.cur_i < 0) { J.kind = J_NONE; return 0; }
-                out = ti > L.cur_i ? XINPUT_GAMEPAD_DPAD_DOWN : XINPUT_GAMEPAD_DPAD_UP;
+                if (L.across) out = ti > L.cur_i ? XINPUT_GAMEPAD_DPAD_RIGHT : XINPUT_GAMEPAD_DPAD_LEFT;
+                else          out = ti > L.cur_i ? XINPUT_GAMEPAD_DPAD_DOWN : XINPUT_GAMEPAD_DPAD_UP;
             }
         } else if (long_enough) {           /* released long enough */
             if (cur == J.target) {
@@ -1020,20 +1477,25 @@ uint16_t ot_tapmenu_pad(uint32_t now)
                     start(J_PRESS, 0, NULL, 0, d, now);
                     return d;
                 }
-                if (J.kind == J_KEY) {          /* on the key: type it */
+                if ((J.kind == J_KEY && !J.mark_only) || (J.kind == J_MOVE && J.then_press)) {
+                    /* on the key: type it; on the clicked item: choose it */
                     uint32_t pg = J.page;
+                    int key = J.kind == J_KEY;
                     start(J_PRESS, pg, NULL, 0, XINPUT_GAMEPAD_A, now);
+                    J.key = key;
                     return XINPUT_GAMEPAD_A;
                 }
                 J.kind = J_NONE;
                 return 0;
             }
+            J.last_cur = cur;
             J.held = 1; J.polls = 0; J.phase_t = now; J.phase_f = frames();
         }
     }
     return out;
 }
 
+#ifdef OT_PHONE
 /* ── The research probe ─────────────────────────────────────────────── */
 static void *probe_thread(void *arg)
 {
@@ -1090,4 +1552,6 @@ __attribute__((constructor)) static void tapmenu_probe_start(void)
     if (pthread_create(&t, NULL, probe_starter, NULL) == 0) pthread_detach(t);
 }
 
-#endif /* __ANDROID__ && OT_PHONE */
+#endif /* OT_PHONE: the probe */
+
+#endif /* __ANDROID__ && (OT_PHONE || OT_XR) */

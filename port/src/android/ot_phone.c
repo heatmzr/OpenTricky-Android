@@ -48,6 +48,7 @@ int d3d8_VideoFrameNow(void);           /* d3d8_gl_device.c */
 #include "ot_padrumble.h"     /* one rumble state per controller */
 #include "ot_audio_mix.h"
 #include "ot_tapmenu.h"
+#include "ot_guide.h"         /* the controls guide, off unless OT_TOUCH_GUIDE */
 #include "../ot_racemenu.h"    /* is the pause menu open */
 
 /* ── Hints, before SDL starts (the library is loaded before SDL_main) ── */
@@ -439,6 +440,7 @@ void __wrap_SDL_GL_SwapWindow(SDL_Window *w)
         inited = 1;
         java_init();
         ot_touch_init(ot_android_base());
+        ot_guide_init(ot_android_base());
         SDL_AddEventWatch(on_event, NULL);
         printf("[phone] touch controls ready\n");
     }
@@ -451,6 +453,7 @@ void __wrap_SDL_GL_SwapWindow(SDL_Window *w)
     if (d3d8_VideoFrameNow()) ot_touch_video_frame();
     ot_touch_screen(dw, dh, ins[0], ins[1], ins[2], ins[3]);
     ot_touch_view(&v);
+    ot_guide_frame(&v, dw, dh);
     if (v.visible && dw > 0 && dh > 0) ot_touch_draw(&v, dw, dh);
     __real_SDL_GL_SwapWindow(w);
 }

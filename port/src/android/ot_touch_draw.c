@@ -14,6 +14,7 @@
 #include <string.h>
 #include <GLES3/gl3.h>
 #include "ot_touch.h"
+#include "ot_guide.h"
 
 enum { S_DISC, S_RING, S_CROSS, S_SQUARE, S_TRIANGLE, S_CIRCLE, S_ARROW, S_BOX, S_GLYPH, S_ARC };
 
@@ -391,6 +392,8 @@ void ot_touch_draw(const OtTouchView *v, int w, int h)
             th, 0, 0, 0, 0.55f);
         text(s_w / 2, y, th, v->ed_msg, 1.0f, 0.92f, 0.55f, 1.0f);
     }
+
+    { static const OtGuideDraw d = { box, text }; ot_guide_draw(&d); }   /* the guide, on top */
 
 restore:    /* the renderer's state back */
     glUseProgram((GLuint)prog);

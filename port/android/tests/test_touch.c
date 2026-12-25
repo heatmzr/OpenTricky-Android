@@ -505,6 +505,27 @@ int main(void)
     up(43); up(42);
     ot_touch_test_now += 300;
 
+    /* one finger owns the stick: a palm landing beside a steering thumb
+     * changes nothing, also when it moves or lifts first */
+    down(44, x2, y2); move(44, x2 + 1.0f * r2, y2);
+    { int lx0 = pad().lx;
+      down(45, x2 - 0.5f * r2, y2 - 1.2f * r2);
+      p = pad(); CHECK(p.lx == lx0, "palm beside the thumb: lx %d, was %d", p.lx, lx0);
+      move(45, x2 - 1.5f * r2, y2 - 1.2f * r2);
+      p = pad(); CHECK(p.lx == lx0, "palm moves: lx %d, was %d", p.lx, lx0);
+      up(45);
+      p = pad(); CHECK(p.lx == lx0, "palm lifts: lx %d, was %d", p.lx, lx0); }
+    up(44);
+    p = pad(); CHECK(p.lx == 0, "thumb lifts: lx %d", p.lx);
+    /* the palm first, resting: the thumb still gets the stick */
+    down(46, x2 - 0.5f * r2, y2 - 1.2f * r2);
+    down(47, x2, y2); move(47, x2 - 1.0f * r2, y2);
+    p = pad(); CHECK(p.lx < -8000, "thumb after a resting palm: lx %d", p.lx);
+    move(46, x2 + 0.5f * r2, y2 - 1.2f * r2);
+    p = pad(); CHECK(p.lx < -8000, "the palm rolls: lx %d", p.lx);
+    up(46); up(47);
+    ot_touch_test_now += 300;
+
     /* easy mode: bigger race controls, any grab press is a grab
      * (a different one each press), lighter flips in a jump's air only */
     {
@@ -625,8 +646,16 @@ int main(void)
     CHECK(v.cy[TC_BACK] < 0.2f * H && v.cx[TC_BACK] < 0.3f * W, "BACK top left");
     where(TC_BACK, &x, &y, &r);
     down(30, x, y);
-    p = pad(); CHECK(p.buttons & 0x2000, "BACK = circle, got %04x", p.buttons);
+    p = pad(); CHECK(!(p.buttons & 0x2000), "BACK held: no circle yet, got %04x", p.buttons);
     up(30);
+    /* lift-off: one Circle press of at least 6 reads, 250 ms and 4 frames */
+    for (c = 0, d = 0; c < 6; c++) { p = pad(); if (p.buttons & 0x2000) d++; }
+    CHECK(d == 6, "BACK lift-off: circle for the first 6 reads (%d)", d);
+    p = pad(); CHECK(p.buttons & 0x2000, "BACK: still circle before 250 ms");
+    ot_touch_test_now += 300;
+    p = pad(); CHECK(p.buttons & 0x2000, "BACK: still circle before 4 frames");
+    for (c = 0; c < 4; c++) ot_touch_screen(W, H, 80, 0, 0, 30);
+    p = pad(); CHECK(!(p.buttons & 0x2000), "BACK: released after the press, got %04x", p.buttons);
     ot_touch_test_now += 200;
     ot_touch_test_ready = 0;
     ot_touch_view(&v);

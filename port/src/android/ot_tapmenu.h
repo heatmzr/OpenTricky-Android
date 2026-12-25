@@ -46,4 +46,25 @@ int ot_tapmenu_race_menu_up(void);
  * 8th frame by ot_tapmenu_frame; no guest memory is read here. */
 int ot_tapmenu_on_item(float x, float y, int sw, int sh);
 
+/* ── A pointer (the Quest's controllers; quest/ot_vr_point.h) ──────────
+ * Places are in the menus' own 640 x 480 space. All on the game's thread, or
+ * under one lock with ot_tapmenu_pad. On the Quest everything here is off
+ * unless OT_VR_POINT=1 is set ("all": the untested screens too), and
+ * ot_tapmenu_frame must be called once per shown game frame. */
+enum {
+    OT_TMP_HOVER = 1,       /* resting there: marks a list row or a key, no more */
+    OT_TMP_CLICK = 2,       /* the trigger: marks and chooses; a value row is set */
+    OT_TMP_DRAG  = 3        /* moved with the trigger held: a bar follows */
+};
+void ot_tapmenu_point(float mx, float my, int kind);
+
+/* Drops the job under way and all that waits (the stick was used). */
+void ot_tapmenu_cancel(void);
+
+/* 1 while a screen is up that can be pointed at. Cached, as above. */
+int ot_tapmenu_can_point(void);
+
+/* 1 if there is something to choose at that place. Cached, as above. */
+int ot_tapmenu_on_item_at(float mx, float my);
+
 #endif
