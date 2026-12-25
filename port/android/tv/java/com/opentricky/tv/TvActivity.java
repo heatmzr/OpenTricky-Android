@@ -54,6 +54,7 @@ public class TvActivity extends PhoneActivity {
     protected void onCreate(Bundle savedInstanceState) {
         setenv("OT_FORM", "tv");        // before DeviceSetup, which sets it too
         setenv("OT_TOUCH", "off");
+        setenv("XBOX_XMAS_HATS", "0");  // extra drawing, not yet measured on a TV; a line in env.txt wins
         ignoreRemotes();
         discOnUsbDrive();
         super.onCreate(savedInstanceState);

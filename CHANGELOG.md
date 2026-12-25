@@ -8,7 +8,7 @@
   board and Rider Profile screens, and the pause menu. In a race the pause menu shows the D-pad, ✕ and ○ instead of
   the race buttons. A step the game misses is made again.
 - **Santa hats** on every rider in December, by the device's own date. *Santa hats* in the settings: *In December*,
-  *Always* or *Never*. Looks only.
+  *Always* or *Never*. Looks only. Off on a TV unless you add `XBOX_XMAS_HATS=auto` to `SSX Tricky env.txt`.
 - **Custom looks:** pick one of your own looks in the game's Options (`CustomLook=1`, off by default). You make the
   looks yourself, from your own disc ([custom riders](docs/custom-riders.md)); none come with the app.
 - **Custom mountains:** more than one pack in the picker, packs made of several routes, races on a pack

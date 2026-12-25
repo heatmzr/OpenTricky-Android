@@ -29,6 +29,9 @@ XBOX_SHOW_FPS=0
 #XBOX_PERF=1
 #XBOX_FPS_CAP=60
 #XBOX_DRAW_DISTANCE=original
+# Santa hats on the riders: off on a TV, because they are extra drawing.
+# auto: in December, by the device's date. 1: always.
+#XBOX_XMAS_HATS=auto
 
 # ── Sound ───────────────────────────────────────────────────────────
 #XBOX_AUDIO_QUEUE=8
