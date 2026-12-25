@@ -6,7 +6,7 @@
 
 - **Menus by tap, nearly everywhere (phone, tablet):** Options with its sliders, the Trick Book, name entry, outfit,
   board and Rider Profile screens, and the pause menu. In a race the pause menu shows the D-pad, ✕ and ○ instead of
-  the race buttons. A press the game misses is made again.
+  the race buttons. A step the game misses is made again.
 - **Santa hats** on every rider in December, by the device's own date. *Santa hats* in the settings: *In December*,
   *Always* or *Never*. Looks only.
 - **Custom looks:** pick one of your own looks in the game's Options (`CustomLook=1`, off by default). You make the
@@ -16,6 +16,8 @@
 - **Far mountains** for packs that carry them (`XBOX_FAR_LAND=1`), courses with more than 10,000 pieces of terrain,
   and room for twice as many objects (`XBOX_DRAW_POOL=1`). The first and last are off by default.
 - **A short controls guide** on phones (`OT_TOUCH_GUIDE=1`, off by default).
+- **HD texture packs on phones:** a phone uses a pack by itself when you copy one into the `hd` folder
+  ([guide](docs/android/TEXTURE-PACKS.md)); on a tablet it stays off until you turn it on. Not yet tried on a phone.
 - **Knockdown** (off by default, not yet played with these additions): KO and fall counts on screen, and results by
   knockdowns minus falls. That order is our own choice; the original's results use the normal race order.
 - Quest, off by default because they are not fully checked in a headset yet: a short controls guide (`OT_VR_GUIDE=1`),
@@ -36,7 +38,8 @@ the items. If you update from Alpha 1, your own settings stay as they are.
 
 - Touch: one finger owns the stick, so a palm on the glass no longer takes over the steering.
 - Music (phone, tablet): the game's music no longer comes up for a moment when your music app changes track; music you
-  stopped yourself stays stopped; a call or leaving the game no longer leaves your music turned down.
+  stopped yourself stays stopped; a call or leaving the game no longer leaves your music turned down. If your music
+  does not start again when the race begins, the game asks your music app once more.
 - The menus' on-screen buttons: a quick press is now long enough for every menu screen, and Back presses when the finger
   lifts. In a race nothing changes. Not yet tried on a device.
 - The logs of the last five starts are kept (`SSX Tricky.log.1` to `.5`).

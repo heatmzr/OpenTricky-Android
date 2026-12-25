@@ -18,7 +18,7 @@
  *   item   +0x0C next, +0x70 / +0x74   x, y in the menus' 640 x 480 space
  *   page children [page + 0x28 .. + 0x44]: the button legend (vtable
  *          0x197908, its items' +0x04 = the button: 2 select, 8 previous,
- *          0x2000 options)
+ *          0x2000 options, 0x8000 tutorial)
  *
  * The answer is pad presses, never a write: a burst of D-pad presses, each
  * held until the game's current item changes, then released, until the
@@ -190,6 +190,7 @@ static uint16_t legend_button(uint32_t page, float ux, float uy)
             if (id == 2u)      return XINPUT_GAMEPAD_A;
             if (id == 8u)      return XINPUT_GAMEPAD_B;
             if (id == 0x2000u) return XINPUT_GAMEPAD_X;
+            if (id == 0x8000u) return XINPUT_GAMEPAD_X;     /* the Trick Book's "tutorial" */
         }
     }
     return 0;

@@ -67,7 +67,7 @@ legend covers what its handler takes.
 | Customize Outfit (`0x198358`) | on | emulator | ← / →: arrows only |
 | Customize Board (`0x1986B0`) | on | emulator | ← / →: arrows only |
 | Rider Profile (`0x1982E8`) | on | emulator | changing tabs |
-| Trick Book (`0x198278`) | on | emulator: chapters, pictures, the big picture, previous | ← / → between the pictures |
+| Trick Book (`0x198278`) | on | emulator: chapters, pictures, the big picture, previous; "tutorial" only in a PC test | ← / → between the pictures |
 | Enter Your Name (`0x1984A8`) | on | emulator (delete and a letter) | |
 | Select Venue (`0x198438`) | on | S26, emulator (choosing) | ← / →: arrows only |
 | Lifts' mountain picker (off by default) | on | emulator | |
@@ -78,8 +78,8 @@ legend covers what its handler takes.
 | DVD and rank videos (`0x1965E8`) | not a menu | not checked | no legend: nothing says how to leave early; the state ends with the movie |
 | Fly-over before a race | not a menu | the ✕ button skips it (emulator) | no prompt: ✕ or Start skips a shot |
 | Uber card, pre-race info | ignored | the ✕ button goes on (emulator) | nothing: both show "continue" (✕), bottom right |
-| Pause menu | on (since 2026-12-23, that default not yet run in an app) | S26 and emulator, with every screen open | ✕ marker only. ○ does nothing on its first page: pick "continue" |
-| Pause menu's options | on (as above) | PC simulation only | ← / → on values |
+| Pause menu | on | S26 and emulator, with every screen open | ✕ marker only. ○ does nothing on its first page: pick "continue" |
+| Pause menu's options | on (as above) | emulator: marking a row, "back"; values only in the PC simulation | ← / → on values |
 | Pause menu's trick book | ignored | not checked | ← / → turn the pages |
 | Yes / no boxes in a race | on in the pause menu (as above) | emulator, pause menu only | |
 | Record-name keyboard, points screen | ignored | never tapped | |
@@ -116,7 +116,7 @@ The flow:
 1. `ot_touch.c` sees a finger lifted that started on no control, with the
    menu layout up and the layout editor closed. A short tap (under 600 ms,
    moved under 5 % of the screen) goes to `ot_tapmenu_tap`; a quick sideways
-   swipe (under 800 ms, more than 8 % of the screen across and 1.5× more
+   swipe (under 500 ms, more than 12 % of the screen across and 2× more
    across than down) goes to `ot_tapmenu_swipe`. Both only record it.
 2. On the game's thread, at the next pad read (`ot_touch_get_pad` →
    `ot_tapmenu_pad`), the tap is matched against the menu on top (below),
@@ -164,7 +164,7 @@ menus' 640×480 space, `+0xD4` its page.
 
 The **button legend** (vtable `0x197908`, items vtable `0x197FD0`, x = 595):
 item `+0x04` is the button (`2` select ✕, `8` previous ○, `0x2000` options
-□); the item's y sits a little above its drawn text.
+□, `0x8000` the Trick Book's tutorial □); the item's y sits a little above its drawn text.
 
 When every item has the same y the list is a **carousel** (Select Mode:
 World Circuit / Single Event / Freestyle; Character Select: 12 riders; the
@@ -431,9 +431,8 @@ overlay shows the D-pad, ✕ and ○ there. On by default since 2026-12-23: with
 race controls left up, a tap on a row did nothing. `OT_TAPMENU=0` turns both off.
 
 Pause menu taps are confirmed in play on a Galaxy S26 (reported 2026-12-23, from
-an earlier build with every screen open). The Options page was not confirmed
-separately: it still needs a run on the emulator or a device. The new default
-itself has not run in an app yet.
+an earlier build with every screen open). With the default settings the five rows, the
+question and the Options page (marking a row, "back") ran on the emulator on 2026-12-25.
 
 To check on a device:
 - whether H reads correctly (logged as "pitch");

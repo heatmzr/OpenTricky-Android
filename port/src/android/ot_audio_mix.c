@@ -76,6 +76,7 @@
 #include "ot_posix.h"
 #include "recomp/recomp_types.h"
 #include "ot_audio_mix.h"
+#include "ot_audio_resume.h"
 
 #define APP_GLOBAL   0x001E3C7Cu
 #define SND_MGR      0x001F82F4u
@@ -336,6 +337,7 @@ void ot_audio_mix_frame(void)
     static int seen = -1;                           /* the last answer, not yet steady ("others" is) */
     static unsigned frame;
     static Uint32 tricky_t, hold_until;
+    static ot_resume resume;                        /* is the music back after our "play"? */
     uint32_t mgr;
     int letters, mine, st, race, boost;
     float want_music, want_uber;
@@ -406,6 +408,7 @@ void ot_audio_mix_frame(void)
             menu_paused = 0;
             hold_until = SDL_GetTicks() + 10000u;   /* "mine" while it starts again (a
                                                      * streaming app can take seconds) */
+            ot_resume_sent(&resume, SDL_GetTicks());
             printf("[mix] race: your music plays again\n");
         }
         last_race = race;
@@ -433,9 +436,34 @@ void ot_audio_mix_frame(void)
     } else if (tricky && (letters != 6 || SDL_GetTicks() - tricky_t > s_duck_max)) {
         tricky = 0;
         if (ducked) { java_void(s_m_duck, 0); ducked = 0; }
-        if (paused) { java_void(s_m_key, 0); paused = 0; hold_until = SDL_GetTicks() + 10000u; }
+        if (paused) {
+            java_void(s_m_key, 0);
+            paused = 0;
+            hold_until = SDL_GetTicks() + 10000u;
+            ot_resume_sent(&resume, SDL_GetTicks());
+        }
     }
     last_letters = letters;
+
+    /* After our "play": did the music come back? (ot_audio_resume.h) "seen"
+     * is the latest answer, not yet steady, so music that starts at all, even
+     * for a moment, ends the watch: it is then the player's to stop. */
+    switch (ot_resume_step(&resume, SDL_GetTicks(), seen == 1, race)) {
+    case OT_RESUME_BACK:
+        if (resume.repeated) printf("[mix] your music is playing again (after the second play)\n");
+        break;
+    case OT_RESUME_REPEAT:
+        java_void(s_m_key, 0);
+        hold_until = SDL_GetTicks() + 10000u;
+        printf("[mix] your music did not start again within %u s: play sent once more\n", OT_RESUME_WAIT_MS / 1000u);
+        break;
+    case OT_RESUME_GAVE_UP:
+        printf("[mix] your music still did not start: left alone (start it in your music app); "
+               "the game's music comes back up in a few seconds\n");
+        break;
+    default:
+        break;
+    }
 
     /* our own pause holds "mine" in place: the paused app is not playing, but
      * it is the player's music, coming back after the Tricky run */

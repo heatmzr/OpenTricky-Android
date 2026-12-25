@@ -21,6 +21,7 @@ Code: `port/src/android/ot_audio_mix.c` (native, reads and sets the game's mixer
 | `OT_MUSIC_MENUS` | `pause` | In `auto` mode, your music app is paused once in each stretch of menus and course loading, and the game's menu music plays there. It plays again when the ride starts, but only if the game paused it. If you start it again by hand in a menu, it is left alone until the next ride. `play`: never paused. |
 | `OT_MUSIC_BOOST_DB` | `12` | The phone has one volume for both your music and the game. So in a race, while your music plays, the game's own sound (effects, speech, announcer) is raised toward a steady loudness, up to this many dB. It rises slowly and falls quickly, with a limiter so nothing clips. It goes back to exactly the game's sound between races or when your music stops. `0` turns it off. |
 | `OT_MUSIC_MODE=off` | | Turns all of this off: no audio focus, nothing written to the game, the Java side not even called. The game is exactly as before this feature. |
+| `OT_MUSIC_OWN` | unset | How the game tells its own player apart in Android's list of what is playing. Android hides which app each player belongs to, the game's own included. Unset: one listed player is taken to be the game's while it is in front. `newest`: the newest player at the start is taken to be the game's, which still notices your music if Android leaves the game's own player out of the list. Try `newest` only if the log shows `[mix] players: 1 media playing` while your music plays. |
 | `OT_MIX_TEST_TRICKY` | unset | For testing only. N gives a pretend Tricky moment N seconds after the start, 6 s long, so the duck can be checked without filling the meter. |
 
 The defaults need no setup. With no music app playing, the game sounds exactly as before.
@@ -141,6 +142,7 @@ Is a fixed delay offset worth adding?
 - **Leaving or quitting the game from a menu:** music the game paused stays paused. Press play in your music app.
 - **Headphones pulled out:** Android tells music apps to pause. In a ride, the game's own music comes back about 6 s later.
 - **No music app running:** nothing is paused or started.
+- **Your music doesn't start again after the game's "play"** (at the ride start, or after a Tricky pause): about 5 s later the game logs `[mix] your music did not start again within 5 s: play sent once more` and sends play once more. If it still doesn't start, the game logs `[mix] your music still did not start: left alone` and sends nothing more; press play in your music app. If your music shows up at all in that time, even for a moment, the game sends nothing more, so music you stop yourself stays stopped.
 
 ## Tested / not tested
 
@@ -163,6 +165,7 @@ Tested:
 Not tested (each needs the game running):
 
 - The menu pause and race resume with YouTube Music, and how the race boost sounds. The log lines are `[mix] menus: your music paused`, `[mix] race: your music plays again` and `[mix] the game's sound raised next to your music`.
+- The check after the game's "play" (one repeat at most) on a real phone. Its rule has a PC test (`port/tests/audio_resume_test.c`); the phone part has not run.
 
 - That channel 1 / 5 / 6 are the soundtrack, menu music and Tricky music as read from the code. Check by ear: `OT_MUSIC_MODE=mine` should silence the race and menu music and keep the effects and announcer.
 - That the Tricky letters reach 6 at "It's Tricky" and drop when the run ends. Watch for `[mix] It's Tricky` in the log.
@@ -176,3 +179,9 @@ Not tested (each needs the game running):
 2. Race and fill the Tricky meter. Your music should dip, and the game's Tricky music should play. When the run ends, your music comes back up.
 3. Pause Spotify mid-race. The game's music should fade back in.
 4. Set `OT_MUSIC_MODE=game` and start the game with Spotify playing. Spotify should pause.
+
+If the game doesn't notice your music, look for `[mix] players: N media playing, M the game's (how)` in `SSX Tricky.log`. It shows what Android lists, once per change, at most every 2 s:
+- `2 media playing, 1 the game's` while your music plays: noticed.
+- `1 media playing, 1 the game's` while your music plays: Android has left one player out. Try `OT_MUSIC_OWN=newest`.
+- `0 media playing`: Android lists neither, and the game can't tell from this list.
+- `(how)` is `assumed` (the default, on most phones), `by uid` (where Android shows which app owns each player) or `by newest id` (`OT_MUSIC_OWN=newest`).

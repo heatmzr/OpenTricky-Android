@@ -62,15 +62,15 @@ The path is the folder that holds `SSX Tricky` (or any folder down to `replaceme
 2. Connect the device by USB and pick *File transfer*. On the PC, open the device's internal storage, then `Android/data/com.opentricky.phone/files`. Since Android 11, the device's own file manager cannot write there, but a PC over USB can.
 3. Make a folder `hd` there, and copy the **contents** of `replacements` into it, all 3,968 files (1.4 GB). The game finds the files whether they sit directly in `hd` or in `hd/replacements`.
 4. Start the game: a phone uses the pack by itself. On a tablet, or if your `SSX Tricky env.txt` is from Alpha 1, remove the `#` before `OT_HD_AUTO=1` in that file first (it is in the same folder; add the line if it isn't there).
-5. Start the game. The first lines of `SSX Tricky.log` say `[HDTEX] on: ... budget 768 MB` (or 1024). In a race, `[HDTEX]` lines report what loaded.
+5. Check: the first lines of `SSX Tricky.log` say `[HDTEX] on: ... budget 768 MB` (or 1024). In a race, `[HDTEX]` lines report what loaded.
 
 The folder only exists after the game has run once. Run it once first, or make `Android/data/com.opentricky.phone/files` yourself.
 
-With the helper, do step 4 too: the helper copies the files but doesn't change env.txt.
+With the helper on a tablet, or with an env.txt from Alpha 1, do step 4 too: the helper copies the files but doesn't change env.txt.
 
 **To remove it,** set `OT_HD_AUTO=0`, or delete the `hd` folder.
 
 ## 4. Tested and not tested
 
 - Tested: the helper staged an extracted Bl4ckH4nd pack (1,807 files, 734 MB). The same loader and pack run on the Quest 3 (445 MB in a first race, 0 failures; research note).
-- Not tested on a phone or tablet: the pack in the game, its memory there, the load time, or the RAM detection on real devices.
+- Not tested on a phone or tablet: the pack in the game, its memory there, the load time, or the RAM detection on real devices. A phone turns the pack on by itself all the same; set `OT_HD_AUTO=0` if a race gets slow or the game closes.
