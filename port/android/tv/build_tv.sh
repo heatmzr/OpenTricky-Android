@@ -103,7 +103,8 @@ rm -rf "$PKG"
 mkdir -p "$PKG/assets/res" "$PKG/lib/$ABI" "$PKG/classes" "$PKG/dex" "$PKG/flat"
 # The game's own logo when build/app-icons exists (port/tools/make_app_icons.py,
 # made from your disc: it stays in build/, never in the repository); else
-# the drawn ones in port/android/tv/res.
+# the drawn ones: the banner in port/android/tv/res, the icon in
+# port/android/icon/res (port/tools/make_plain_icon.py).
 ICONS="$ROOT/build/app-icons"
 [ "${OT_RELEASE:-0}" = 1 ] && ICONS="$ROOT/build/no-app-icons-in-release"
 if [ -f "$ICONS/banner_320x180.png" ] && [ -d "$ICONS/res" ]; then
@@ -113,6 +114,7 @@ if [ -f "$ICONS/banner_320x180.png" ] && [ -d "$ICONS/res" ]; then
     echo "   icon and banner: the game's logo (build/app-icons)"
 else
     cp -r "$ROOT/$TV/res" "$PKG/res"
+    cp -r "$ROOT/port/android/icon/res/." "$PKG/res/"
     echo "   icon and banner: the drawn ones (no build/app-icons)"
 fi
 "$(exe "$BT/aapt2")" compile --dir "$(winpath "$PKG/res")" -o "$(winpath "$PKG/res.zip")"

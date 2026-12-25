@@ -6,6 +6,8 @@ Now built on OpenTricky 0.1.12 (Alpha 1 was on 0.1.7), plus fixes after two outs
 Alpha 1 and keeps your saves.
 
 - **New name: Tricky Unbound.** Before Alpha 2, this project was called OpenTricky-Android. It is the same app, now with that name under its icon (before: *SSX Tricky (OpenTricky)*): saves, game files and folders stay where they are.
+- **An app icon of its own** on phone, tablet and Quest (before: Android's standard one), drawn for this project. The
+  TV app has the same one.
 - OpenTricky's changes from 0.1.8 to 0.1.12 that reach these apps: for example, a trick's points fly to the score
   evenly on wide screens, and trick names are a little smaller so that their lines don't touch. Its launcher, its
   online play and its controller changes are for Windows and aren't in these apps.

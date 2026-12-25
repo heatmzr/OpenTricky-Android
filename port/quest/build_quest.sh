@@ -133,19 +133,18 @@ rm -f "$PKG/classes.jar"
 
 # The app icon: the game's logo, cut from your disc by
 # port/tools/make_app_icons.py into build/app-icons (never in the repo). Made
-# here when the disc was given; without it the app keeps the plain icon.
+# here when the disc was given; without it the app gets the drawn icon
+# (port/tools/make_plain_icon.py).
 # OT_RELEASE=1 (an APK to hand out): never use it, so nothing from the disc is in the APK.
 ICONS="$ROOT/build/app-icons"
 [ "${OT_RELEASE:-0}" = 1 ] && ICONS="$ROOT/build/no-app-icons-in-release"
 if [ "${OT_RELEASE:-0}" != 1 ] && [ ! -d "$ICONS/res" ] && [ -n "$ISO" ]; then "$PY" port/tools/make_app_icons.py "$ISO" "$ICONS" || true; fi
 MANIFEST="$ROOT/port/quest/AndroidManifest.xml"
-RES_ZIP=()
-if [ -d "$ICONS/res" ]; then
-    "$(exe "$BT/aapt2")" compile --dir "$(winpath "$ICONS/res")" -o "$(winpath "$PKG/icons.zip")"
-    sed 's|<application|<application android:icon="@mipmap/icon"|' "$MANIFEST" > "$PKG/AndroidManifest.xml"
-    MANIFEST="$PKG/AndroidManifest.xml"
-    RES_ZIP=("$(winpath "$PKG/icons.zip")")
-fi
+[ -d "$ICONS/res" ] || { ICONS="$ROOT/port/android/icon"; echo "   the drawn app icon"; }
+"$(exe "$BT/aapt2")" compile --dir "$(winpath "$ICONS/res")" -o "$(winpath "$PKG/icons.zip")"
+sed 's|<application|<application android:icon="@mipmap/icon"|' "$MANIFEST" > "$PKG/AndroidManifest.xml"
+MANIFEST="$PKG/AndroidManifest.xml"
+RES_ZIP=("$(winpath "$PKG/icons.zip")")
 # A release build can set the app version from its tag; otherwise the manifest's is used.
 VERSION=()
 [ -n "${OT_VERSION_CODE:-}" ] && VERSION+=(--version-code "$OT_VERSION_CODE" --replace-version)
