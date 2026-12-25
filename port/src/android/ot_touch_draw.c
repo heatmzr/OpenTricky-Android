@@ -381,8 +381,11 @@ void ot_touch_draw(const OtTouchView *v, int w, int h)
         }
         for (i = 0; i < v->ed_n; i++) {
             box(v->ed[i].x, v->ed[i].y, v->ed[i].w, v->ed[i].h, v->ed[i].h * 0.3f, 0.10f, 0.12f, 0.16f, 0.92f);
-            text(v->ed[i].x + v->ed[i].w / 2, v->ed[i].y + v->ed[i].h / 2, v->ed[i].h * 0.32f, v->ed[i].label,
-                 1, 1, 1, 1);
+            /* the label's cap height, smaller where it would run past its box
+             * (a narrow screen: STICK FLOAT, XBOX NAMES, HIDE/SHOW) */
+            float th = v->ed[i].h * 0.32f, n = (float)strlen(v->ed[i].label);
+            if (n > 0.0f && n * GW * th / 7.0f > 0.88f * v->ed[i].w) th = 0.88f * v->ed[i].w * 7.0f / (n * GW);
+            text(v->ed[i].x + v->ed[i].w / 2, v->ed[i].y + v->ed[i].h / 2, th, v->ed[i].label, 1, 1, 1, 1);
         }
     }
     if (v->ed_msg[0]) {
