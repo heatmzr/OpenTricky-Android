@@ -47,6 +47,10 @@ public final class AudioMix {
     private static volatile int sOthers;          // other apps' music players playing
     private static volatile int sOwn;             // ours among them (seen or assumed)
     private static boolean sUidShown;             // Android shows players' uids: no guessing
+    private static volatile int sMedia;           // media players in Android's list (ours included)
+    private static volatile int sHow;             // how ours was found: 0 assumed, 1 uid, 2 newest id
+    private static boolean sNewest;               // OT_MUSIC_OWN=newest: ours by its player id
+    private static int sOwnPiid = -1;             // that id, -1 = not known yet
     private static long sLastLog;                 // count(): its last log line (uptime ms)
     private static int sFlips;                    // count(): changes not logged since
     private static volatile int sOutput;          // 0 speaker/other, 1 wired/USB, 2 Bluetooth
@@ -60,12 +64,14 @@ public final class AudioMix {
 
     private AudioMix() {}
 
-    // ── From native: once, at the first frame. mode: 0 auto, 1 game, 2 mine ──
+    // ── From native: once, at the first frame. mode: 0 auto, 1 game, 2 mine;
+    // bit 0x10: OT_MUSIC_OWN=newest ──
     public static void init(final Activity act, final int mode) {
         if (sAm != null) return;
         sAm = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
         sMain = new Handler(Looper.getMainLooper());
-        sGameMode = mode == 1;
+        sGameMode = (mode & 0xF) == 1;
+        sNewest = (mode & 0x10) != 0;
         AudioAttributes game = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
@@ -92,17 +98,23 @@ public final class AudioMix {
     }
 
     // bit 0: another app plays music; bits 1-2: output (0 speaker, 1 wired,
-    // 2 Bluetooth); bits 8-23: measured output latency in ms + 1 (0 = unknown)
+    // 2 Bluetooth); bits 4-7: media players listed (up to 15); bits 8-23:
+    // measured output latency in ms + 1 (0 = unknown); bits 24-27: how many of
+    // them are the game's; bits 28-29: how ours was found (0 assumed, 1 uid,
+    // 2 newest id). The native side logs the counts in the game's own log.
     public static int state() {
         int lat = sLatencyMs < 0 ? 0 : Math.min(0xFFFE, sLatencyMs + 1);
-        return (sOthers > 0 ? 1 : 0) | (sOutput << 1) | (lat << 8);
+        return (sOthers > 0 ? 1 : 0) | (sOutput << 1) | (Math.min(15, sMedia) << 4) | (lat << 8)
+                | (Math.min(15, sOwn) << 24) | ((sHow & 3) << 28);
     }
 
     // The Tricky moment: on = ask Android to duck the music app; off = let it back up.
     public static void duck(final int on) {
         if (sMain == null) return;
         sMain.post(() -> {
-            if (on != 0 && !sDuckHeld) {
+            // (not once the game has left the front: its thread stops there,
+            // so nothing would give the focus back)
+            if (on != 0 && !sDuckHeld && sFront) {
                 int r = sAm.requestAudioFocus(sDuck);
                 sDuckHeld = r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
                 Log.i(TAG, "mix: Tricky -- music app ducked (" + (sDuckHeld ? "granted" : "refused " + r) + ")");
@@ -131,26 +143,33 @@ public final class AudioMix {
     // Android lists the active players of every app, anonymised (no uid) for
     // other apps. Music apps play with USAGE_MEDIA; so does the game itself
     // (SDL's OpenSL ES stream is a STREAM_MUSIC player). Ours are told apart
-    // by the uid that toString() shows where Android keeps it; where every
-    // entry is anonymised, the one SDL stream is assumed to be ours while the
-    // game is in front.
+    // by the uid that toString() shows where Android keeps it. A normal app
+    // gets every entry anonymised, its own too (uid -1, AOSP
+    // PlaybackActivityMonitor.anonymizeForPublicConsumption), and players
+    // Android counts as inactive are left out of the list. There, by default,
+    // the one SDL stream is assumed to be ours while the game is in front;
+    // with OT_MUSIC_OWN=newest, ours is the newest player id seen at the start
+    // (see judge()).
     private static void count(List<AudioPlaybackConfiguration> configs) {
         if (configs == null) return;
-        int media = 0, own = 0;
+        int media = 0, byUid = 0;
+        int[] piids = new int[configs.size()];
         String me = "u/pid:" + Process.myUid() + "/";
         for (AudioPlaybackConfiguration c : configs) {
             AudioAttributes a = c.getAudioAttributes();
             int u = a != null ? a.getUsage() : AudioAttributes.USAGE_UNKNOWN;
             if (u != AudioAttributes.USAGE_MEDIA && u != AudioAttributes.USAGE_UNKNOWN) continue;
-            media++;
             String d = String.valueOf(c);
-            if (d.contains(me)) { own++; sUidShown = true; }
+            piids[media++] = piidOf(d);
+            if (d.contains(me)) { byUid++; sUidShown = true; }
         }
-        // anonymised (no uid ever shown): SDL's stream is assumed to be one
-        // of them. Where uids show, never: the game's own player stops for a
-        // moment on an underrun, and the other app's would be taken for it.
-        if (!sUidShown && own == 0 && sFront && media > 0) own = 1;
-        int others = Math.max(0, media - own);
+        int[] r = judge(java.util.Arrays.copyOf(piids, media), byUid, sUidShown, sFront, sNewest, sOwnPiid);
+        int others = r[0], own = r[1];
+        if (r[2] != sOwnPiid && r[2] >= 0)
+            Log.i(TAG, "mix: the game's player taken as id " + r[2] + " (of " + media + " media)");
+        sOwnPiid = r[2];
+        sHow = sUidShown ? 1 : sNewest ? 2 : 0;
+        sMedia = media;
         // (the game's own player starts and stops many times a second on an
         // underrun: only a change of the others is worth a line)
         // A music app's player can also flip on and off many times a second
@@ -170,6 +189,41 @@ public final class AudioMix {
         sOthers = others;
     }
 
+    // "AudioPlaybackConfiguration piid:123 deviceIds:..." -> 123, or -1. The
+    // id survives Android's anonymising; its getter is a system API, the text
+    // is public.
+    static int piidOf(String d) {
+        int i = d.indexOf("piid:"), v = 0, n = 0;
+        if (i < 0) return -1;
+        for (i += 5; i < d.length() && Character.isDigit(d.charAt(i)); i++, n++) v = v * 10 + (d.charAt(i) - '0');
+        return n > 0 ? v : -1;
+    }
+
+    // The rule, kept apart so a host test can check it (port/tests/AudioMixJudgeTest.java).
+    // piids: the media players listed now; byUid: ours among them by uid.
+    // Returns { others, ours, our player id (or -1) }.
+    //  - uids shown: ours by uid.
+    //  - default, uids hidden: one of them is assumed ours while in front.
+    //  - newest: ours is the newest id seen while in front with no id known
+    //    (the game's stream starts after a music app that already plays). If
+    //    that id leaves the list and a newer one appears, the stream was made
+    //    again (a device change): the newer is ours. While ours is not listed
+    //    (an underrun), every listed player is someone else's.
+    static int[] judge(int[] piids, int byUid, boolean uidShown, boolean front, boolean newest, int ownPiid) {
+        int n = piids.length, own, max = -1;
+        boolean listed = false;
+        for (int p : piids) { if (p > max) max = p; if (p == ownPiid && p >= 0) listed = true; }
+        if (uidShown) {
+            own = byUid;
+        } else if (newest) {
+            if (front && n > 0 && (ownPiid < 0 || (!listed && max > ownPiid))) { ownPiid = max; listed = max >= 0; }
+            own = listed ? 1 : 0;
+        } else {
+            own = front && n > 0 ? 1 : 0;
+        }
+        return new int[] { Math.max(0, n - own), own, ownPiid };
+    }
+
     // ── Focus ────────────────────────────────────────────────────────────
     private static void gain(boolean on) {
         if (on && !sGainHeld) {
@@ -184,12 +238,16 @@ public final class AudioMix {
     // Another app took focus (a call, or music started by hand): the game's
     // sound keeps playing as SDL plays it -- nothing here pauses it -- and
     // the focus is not asked for again until the game comes back to front.
+    // A transient loss (a call) leaves our request waiting in Android's list,
+    // and Android hands the focus back afterwards. So it still counts as held,
+    // and is given up as usual; otherwise the music app would stay ducked.
     private static void onFocus(int change) {
-        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+        if (change == AudioManager.AUDIOFOCUS_LOSS) {
             sGainHeld = false;
             sDuckHeld = false;
-            Log.i(TAG, "mix: audio focus lost (" + change + ")");
         }
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            Log.i(TAG, "mix: audio focus lost (" + change + ")");
     }
 
     private static final class Lifecycle implements Application.ActivityLifecycleCallbacks {
@@ -222,8 +280,9 @@ public final class AudioMix {
             if (t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || t == AudioDeviceInfo.TYPE_WIRED_HEADSET
                     || t == AudioDeviceInfo.TYPE_USB_HEADSET) out = 1;
         }
-        if ((out != sOutput || sLatencyMs < 0) && !sMeasuring) {
-            sOutput = out;
+        boolean changed = out != sOutput;
+        sOutput = out;                  // at once, also while a probe runs
+        if ((changed || sLatencyMs < 0) && !sMeasuring) {
             sMeasuring = true;
             measure(out);
         }
@@ -268,6 +327,10 @@ public final class AudioMix {
             } finally {
                 if (t != null) t.release();
                 sMeasuring = false;
+                if (sOutput != out) {   // plugged in or pulled out meanwhile: measure that one
+                    sLatencyMs = -1;
+                    sMain.post(AudioMix::route);
+                }
             }
         }, "ot-latency").start();
     }

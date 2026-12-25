@@ -54,6 +54,12 @@
  *                      default 12; steered to a steady loudness, with a
  *                      limiter (xa2_output_hook in xboxrecomp apu_xaudio2.c).
  *                      0: the game's sound as it is.
+ *   OT_MUSIC_OWN       how the game's own player is told apart in Android's
+ *                      list, where every entry is anonymised: unset (default)
+ *                      assumes one of the listed players is the game's;
+ *                      newest takes the newest player id at the start as the
+ *                      game's (AudioMix.judge). Either way the game's log
+ *                      shows "[mix] players: N media playing, M the game's".
  *   OT_MIX_TEST_TRICKY for testing only: N = a pretend Tricky moment N seconds
  *                      after the start, 6 s long (the duck without a race).
  */
@@ -91,6 +97,7 @@ extern void (*xa2_output_hook)(int16_t *samples, int frames, int channels);
 
 static int   s_mode = MODE_AUTO, s_cue = CUE_DUCK;
 static int   s_menus_pause = 1;          /* OT_MUSIC_MENUS: pause (1, default) or play (0) */
+static int   s_own_newest = 0;           /* OT_MUSIC_OWN=newest: the game's player by its id */
 static volatile int s_boost_want;        /* raise the game's output (mix_output) */
 static float s_boost_max = 3.98f;        /* OT_MUSIC_BOOST_DB, default 12 dB */
 static float s_keep = 0.0f;              /* OT_MUSIC_GAME_LEVEL */
@@ -128,7 +135,8 @@ static void java_init(void)
         s_m_state = (*env)->GetStaticMethodID(env, s_cls, "state", "()I");
         s_m_duck  = (*env)->GetStaticMethodID(env, s_cls, "duck", "(I)V");
         s_m_key   = (*env)->GetStaticMethodID(env, s_cls, "mediaKey", "(I)V");
-        if (!(*env)->ExceptionCheck(env) && init) (*env)->CallStaticVoidMethod(env, s_cls, init, act, (jint)s_mode);
+        if (!(*env)->ExceptionCheck(env) && init)
+            (*env)->CallStaticVoidMethod(env, s_cls, init, act, (jint)(s_mode | (s_own_newest ? 0x10 : 0)));
     }
     if ((*env)->ExceptionCheck(env) || !s_m_state || !s_m_duck || !s_m_key) {
         (*env)->ExceptionClear(env);
@@ -180,6 +188,7 @@ static void read_settings(void)
         else if (!strcmp(e, "off")) s_cue = CUE_OFF;
     }
     if ((e = getenv("OT_MUSIC_MENUS")) && *e) s_menus_pause = strcmp(e, "play") != 0;
+    if ((e = getenv("OT_MUSIC_OWN")) && *e) s_own_newest = !strcmp(e, "newest");
     if ((e = getenv("OT_MUSIC_BOOST_DB")) && *e) {
         float db = (float)atof(e);
         if (db < 0.0f) db = 0.0f;
@@ -306,7 +315,9 @@ static void mix_output(int16_t *x, int frames, int ch)
         float peak = 0.0f, g;
         for (c = 0; c < ch; c++) { float v = fabsf((float)x[i * ch + c]); if (v > peak) peak = v; }
         peak *= s_gain;
-        if (peak * s_lim > ceiling) s_lim = ceiling / peak;    /* instant down */
+        /* (at gain 1 only the release: nothing can clip, and loud passages
+         * would hold the limiter on after the boost has ended) */
+        if (s_gain != 1.0f && peak * s_lim > ceiling) s_lim = ceiling / peak;    /* instant down */
         else s_lim += (1.0f - s_lim) * rel;
         if (s_lim > 0.9995f && s_gain == 1.0f) s_lim = 1.0f;
         g = s_gain * s_lim;
@@ -322,6 +333,7 @@ void ot_audio_mix_frame(void)
 {
     static int inited, others = -1, tricky, ducked, paused, last_letters = -1, last_mine = -1, out = -1;
     static int last_race = -1, menu_paused, menu_done, boost_shown = -1;
+    static int seen = -1;                           /* the last answer, not yet steady ("others" is) */
     static unsigned frame;
     static Uint32 tricky_t, hold_until;
     uint32_t mgr;
@@ -339,19 +351,43 @@ void ot_audio_mix_frame(void)
     if (s_mode == MODE_OFF) return;
     race = in_race(NULL);
     if (frame++ % 15u == 0u && s_m_state) {          /* four times a second */
-        static int seen = -1, same;
+        static Uint32 seen_t;
+        Uint32 steady;
         st = java_int(s_m_state);
-        /* the same answer four times running (a second) before it counts:
-         * a player's start or stop for a moment changes nothing */
-        if ((st & 1) == seen) same++; else { seen = st & 1; same = 1; }
-        if (same >= 4 && seen != others) {
+        /* the same answer for a while before it counts: a player's start or
+         * stop for a moment changes nothing. Music starting counts after 1 s.
+         * Music stopping counts after 1 s in the menus but 6 s while riding,
+         * so a music app changing tracks or buffering doesn't bring the
+         * game's music up under yours for a moment. */
+        if ((st & 1) != seen) { seen = st & 1; seen_t = SDL_GetTicks(); }
+        steady = SDL_GetTicks() - seen_t;
+        if (seen != others && steady >= (seen || !race ? 1000u : 6000u)) {
             others = seen;
             printf("[mix] another app's music: %s\n", others ? "playing" : "not playing");
+            /* started again by hand after our menu pause: it is the player's
+             * again, and no "play" is owed at the next ride (they may have
+             * stopped it themselves by then) */
+            if (others) menu_paused = 0;
         }
-        if (((st >> 1) & 3) != out && (st >> 8)) {
+        if (((st >> 1) & 3) != out && ((st >> 8) & 0xFFFF)) {
             out = (st >> 1) & 3;
             printf("[mix] output: %s, latency about %d ms\n",
-                   out == 2 ? "Bluetooth" : out == 1 ? "wired/USB" : "speaker", (st >> 8) - 1);
+                   out == 2 ? "Bluetooth" : out == 1 ? "wired/USB" : "speaker", ((st >> 8) & 0xFFFF) - 1);
+        }
+        /* what Android lists, in the game's own log (no logcat needed): the
+         * media players playing, how many are the game's, and how ours was
+         * found. Once per change, at most every 2 s. */
+        {
+            static int shown = -1;
+            static Uint32 shown_t;
+            int players = ((st >> 4) & 15) | (((st >> 24) & 15) << 4) | (((st >> 28) & 3) << 8);
+            if (players != shown && SDL_GetTicks() - shown_t >= 2000u) {
+                static const char *const how[4] = { "assumed", "by uid", "by newest id", "?" };
+                shown = players;
+                shown_t = SDL_GetTicks();
+                printf("[mix] players: %d media playing, %d the game's (%s)\n",
+                       (st >> 4) & 15, (st >> 24) & 15, how[(st >> 28) & 3]);
+            }
         }
     }
     mine = s_mode == MODE_MINE || (s_mode == MODE_AUTO && others == 1);
@@ -359,18 +395,22 @@ void ot_audio_mix_frame(void)
     /* Menus and races (auto, OT_MUSIC_MENUS=pause): your music app is paused
      * once in each stretch of menus, and the game's menu music plays there;
      * at the next race's countdown it plays again (only if we paused it).
-     * Started again by hand in a menu, it is left alone until the next race. */
+     * Started again by hand in a menu, it is left alone until the next race.
+     * "seen" too, not only "others": music the player stopped in the last
+     * seconds of a ride still counts as playing in "others", and pausing it
+     * here would start it again at the next ride. */
     if (race != last_race) {
         menu_done = 0;
         if (race && menu_paused) {
             java_void(s_m_key, 0);
             menu_paused = 0;
-            hold_until = SDL_GetTicks() + 3000u;    /* "mine" while it starts again */
+            hold_until = SDL_GetTicks() + 10000u;   /* "mine" while it starts again (a
+                                                     * streaming app can take seconds) */
             printf("[mix] race: your music plays again\n");
         }
         last_race = race;
     }
-    if (s_mode == MODE_AUTO && s_menus_pause && !race && !menu_done && others == 1 && !paused) {
+    if (s_mode == MODE_AUTO && s_menus_pause && !race && !menu_done && others == 1 && seen == 1 && !paused) {
         java_void(s_m_key, 1);
         menu_paused = 1;
         menu_done = 1;
@@ -389,11 +429,11 @@ void ot_audio_mix_frame(void)
         tricky_t = SDL_GetTicks();
         printf("[mix] It's Tricky\n");
         if (mine && s_cue == CUE_DUCK) { java_void(s_m_duck, 1); ducked = 1; }
-        if (mine && s_cue == CUE_PAUSE && others == 1) { java_void(s_m_key, 1); paused = 1; }
+        if (mine && s_cue == CUE_PAUSE && others == 1 && seen == 1) { java_void(s_m_key, 1); paused = 1; }
     } else if (tricky && (letters != 6 || SDL_GetTicks() - tricky_t > s_duck_max)) {
         tricky = 0;
         if (ducked) { java_void(s_m_duck, 0); ducked = 0; }
-        if (paused) { java_void(s_m_key, 0); paused = 0; hold_until = SDL_GetTicks() + 3000u; }
+        if (paused) { java_void(s_m_key, 0); paused = 0; hold_until = SDL_GetTicks() + 10000u; }
     }
     last_letters = letters;
 
