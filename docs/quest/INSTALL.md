@@ -1,6 +1,7 @@
 # Installing Tricky Unbound on Meta Quest
 
-**Alpha.** 3D screen and chase views; first-person in progress. You need your own copy of
+**Alpha.** The game on a big flat screen in your headset. The 3D views are not checked in this version: please leave them off
+([why](#3-play)). You need your own copy of
 *SSX Tricky* (USA, original Xbox). No game files come with the app.
 
 Alpha 1 was tested on Quest 3. Alpha 2 hasn't been tried in a headset yet.
@@ -26,7 +27,8 @@ Then connect the headset to a PC with a USB cable and allow USB debugging inside
 The app shows up in the headset under **Library → Unknown sources**.
 
 **Updating:** install the new APK the same way, over the old one. Don't uninstall first: that deletes your saves
-and the disc image.
+and the disc image. After an update from Alpha 1, the app's name in **Unknown sources** is **Tricky Unbound** instead of
+*SSX Tricky (OpenTricky)*.
 
 ## 2. Copy your disc image
 
@@ -51,15 +53,16 @@ instead of the `.iso` when both are there, so it must be complete.
 Start the app from **Unknown sources**. The first start unpacks a few files and takes a little longer.
 
 - **Controllers:** Touch controllers, or a Bluetooth pad paired with the headset.
-- **Views:** the game starts on a **flat screen** in front of you. To change the view, hold **Menu**
-  (left controller), push a stick, then let go of **Menu**: up for the flat screen, right for the
-  **3D screen**, down for **chase** (behind the rider, in 3D), left for **first person** (in progress). Or hold **both sticks** in for one
-  second to go to the next view.
+- **View:** the game starts on a **flat screen** in front of you. Please stay on it.
+- **Don't use the 3D views in this version** (3D screen, chase, first person). Nobody has checked yet that the pictures
+  for your two eyes line up. In an early build they didn't, and that can make you feel sick within seconds.
+  You could switch by accident: holding **both sticks** in for one second goes to the next view, and holding **Menu** (left
+  controller) opens the view picker. If the picture turns 3D, close your eyes or take the headset off. To go back, hold
+  **Menu**, push a stick **up**, then let go of **Menu**.
 - **Menus:** press **A** to skip the fly-over before a race. To leave the pause menu, choose
   **Continue**: **B** does not close it.
 - **Recentre:** hold the Meta button on the right controller.
-- **First person (POV)** is in progress and may not feel right yet. If you feel any discomfort, take
-  the headset off, and use chase or the screen view.
+- If you feel any discomfort, stop and take the headset off.
 
 Play standing or seated in a clear space. Don't jump or lean with the rider.
 

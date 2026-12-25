@@ -50,7 +50,7 @@ Still missing: rail spins (D-pad only). Shove versus right-stick tricks share th
 
 ## 4. Adaptive design
 
-The game starts on a flat screen ([INSTALL.md](INSTALL.md) says how to change the view). Three more view modes, one control language:
+The game starts on a flat screen ([INSTALL.md](INSTALL.md) says how to get back to it). There are three more view modes with the same controls. **They are not checked in this version, so please leave them off:**
 
 - **3D screen:** the same screen, with depth.
 - **Chase view (3D):** the game's camera behind the rider, in stereo. Your head looks around; the camera does not turn with your head.

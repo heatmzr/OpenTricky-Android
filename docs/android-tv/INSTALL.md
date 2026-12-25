@@ -35,6 +35,7 @@ You need:
 **Updating from an older release:** connect adb (section 1), then only the install command in step 3. The game
 folder and your saves stay on the TV. An APK signed with a different key (for
 example one you built yourself) does not install over it: uninstalling first deletes the saves.
+After an update from Alpha 1, the app is called **Tricky Unbound** instead of *SSX Tricky (OpenTricky)* in the apps row.
 
 Expect about 9-12 frames per second in races on a Chromecast with Google TV: playable, not smooth. Problems:
 see [Help and bugs](../../README.md#help-and-bugs) in the README, and give your device model;

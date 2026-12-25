@@ -19,6 +19,10 @@ No game files come with the app.
 
 The release lists each APK's SHA-256 checksum, if you want to check your download.
 
+**Updating from Alpha 1:** download the new APK and open it the same way; Android installs it over the old one. Don't
+uninstall first: that deletes your saves and the disc image. Afterwards the app is called **Tricky Unbound** instead of
+*SSX Tricky (OpenTricky)*. It is the same app, with the same folder.
+
 ## 2. Copy your disc image to the phone
 
 Copy the disc image into the app's folder:

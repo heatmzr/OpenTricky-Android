@@ -9,7 +9,7 @@
 > **This is not the official OpenTricky.** It is made separately, and the OpenTricky team doesn't support it.
 > For the PC game or online play, go to [OpenTricky](https://github.com/GiZcesi/OpenTricky) and ask there.
 > For these Android and Quest apps, ask [here](#help-and-bugs).
-> This project was called OpenTricky-Android until Alpha 2.
+> Before Alpha 2, this project was called OpenTricky-Android.
 
 > [!WARNING]
 > **Alpha.** This is early, work-in-progress code shared so that people can try it and help. Expect
@@ -35,7 +35,7 @@ Please don't share your own builds: point people to the Releases page instead.
 |---|---|---|
 | **Android phone** (touch controls, or a pad such as a DualSense) | plays races, menus and saves | [Install](docs/android/INSTALL.md) · [touch controls](docs/android/TOUCH-CONTROLS.md) · [build](docs/android/BUILDING.md) |
 | Android tablet | as the phone, with a tablet layout | [Install](docs/android/INSTALL.md) · [tablet notes](docs/android/TABLET.md) |
-| Meta Quest (VR) | a big 3D screen or a chase camera; first-person in progress | [Install](docs/quest/INSTALL.md) · [controls](docs/quest/CONTROLS.md) · [build](docs/quest/BUILDING.md) |
+| Meta Quest | on a big flat screen; the 3D views are not checked in this version, please leave them off | [Install](docs/quest/INSTALL.md) · [controls](docs/quest/CONTROLS.md) · [build](docs/quest/BUILDING.md) |
 | Android TV / Chromecast | runs on a Chromecast with Google TV at about 9–12 fps in races; speed work ongoing | [Install and build](docs/android-tv/INSTALL.md) |
 
 This repo is for Android and Quest. For the PC game, use [OpenTricky](https://github.com/GiZcesi/OpenTricky);
@@ -63,7 +63,7 @@ What this fork adds to OpenTricky. ✅ works · 🟡 works, still being tuned or
 | **Tablet layout** | 🟡 | The same app detects a tablet and uses a layout for holding it by its sides. Played on a Galaxy Tab S6 (60 fps in races); the latest control tweaks are not yet tried on it. [Guide](docs/android/TABLET.md) |
 | **Play your own music** | 🔧 | In races, your music app keeps playing over the game: the game's own music steps aside, and its effects and voices are raised over your music, with a dip at "It's Tricky". In the menus your music is paused, unless you choose otherwise. Fixed but not yet tested in a race on a real phone. [Guide](docs/android/MUSIC-MIXING.md) |
 | **Full-width menus** | 🔧 | With `Menus=Wide` (on by default on Quest only), the menus' 3D fills wide screens; text and panels stay 4:3 in the centre. Wide replacements for full-screen menu pictures are supported but none has been seen on screen yet. [Guide](docs/WIDE-MENUS.md) |
-| **Meta Quest VR** | 🟡 | Native VR on Quest 3 with Touch controllers or a pad: a big 3D screen in front of you, or a chase camera around the rider. A first-person view is in progress. [Guide](docs/quest/INSTALL.md), [controls](docs/quest/CONTROLS.md) |
+| **Meta Quest VR** | 🟡 | On Quest 3 with Touch controllers or a pad: the game on a big flat screen in front of you. It also has 3D views (a 3D screen, a chase camera, first person in progress), but they are **not checked in this version**: please [leave them off](docs/quest/INSTALL.md#3-play). [Guide](docs/quest/INSTALL.md), [controls](docs/quest/CONTROLS.md) |
 | **Android TV / Chromecast** | 🟡 | Tested on a Chromecast with Google TV 4K (32-bit build): menus with the remote, races at about 9–12 fps, so playable but not smooth. A Bluetooth pad and 2-player split screen are not yet tested there. [Guide](docs/android-tv/INSTALL.md) |
 | **Local multiplayer** | 🔧 | Race each other on the same Wi-Fi, across devices. Off by default; so far tested only between Windows copies on one computer (up to 6 players), not yet on phones, Quest or TV. [Plan](docs/netplay/PLAN.md) |
 | **Load your own tracks** | 🟡 | Load a track pack you built yourself; off by default (set in settings.ini). Works on Windows and Android; the newly generic settings are still being tested. No tracks or pack-making tools are included. [Guide](docs/custom-tracks.md) |

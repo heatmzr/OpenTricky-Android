@@ -5,11 +5,12 @@
 Now built on OpenTricky 0.1.12 (Alpha 1 was on 0.1.7), plus fixes after two outside reviews. Installs over
 Alpha 1 and keeps your saves.
 
-- **New name: Tricky Unbound.** This project was called OpenTricky-Android until Alpha 2. It is the same app, now with that name under its icon: saves, game files and folders stay where they are.
+- **New name: Tricky Unbound.** Before Alpha 2, this project was called OpenTricky-Android. It is the same app, now with that name under its icon (before: *SSX Tricky (OpenTricky)*): saves, game files and folders stay where they are.
 - OpenTricky's changes from 0.1.8 to 0.1.12 that reach these apps: for example, a trick's points fly to the score
   evenly on wide screens, and trick names are a little smaller so that their lines don't touch. Its launcher, its
   online play and its controller changes are for Windows and aren't in these apps.
 - OpenTricky 0.1.12's console-exact maths also runs on ARM.
+- Quest: **play on the flat screen**, where the game starts. The 3D views have not been checked in a headset in this version.
 - Quest: the race pauses when the headset comes off or the system menu opens. Not yet tried in a headset.
 - Quest: no button presses by themselves after about 25 days without a headset restart.
 - Quest: tilt-grab and tilt-brake work on their own (both are off by default).
