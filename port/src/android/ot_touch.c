@@ -1074,6 +1074,19 @@ void ot_touch_tilt(float deg, int valid)
 
 int ot_touch_tilt_on(void) { return s_tilt_on; }
 
+/* From the game's Options (extras.c): the same switch as the editor's TILT, kept
+ * in the same layout file. */
+void ot_touch_set_tilt(int on)
+{
+    LOCK();
+    if (s_tilt_on != !!on) {
+        s_tilt_on = !!on;
+        s_tilt_recenter = 1;
+        layout_save();
+    }
+    UNLOCK();
+}
+
 /* The title is playing a movie (ot_phone.c, once per shown movie frame). */
 void ot_touch_video_frame(void)
 {

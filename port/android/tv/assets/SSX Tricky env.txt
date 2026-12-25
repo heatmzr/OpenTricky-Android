@@ -23,7 +23,7 @@ OT_TOUCH=off
 
 # ── Speed (docs/android-tv/FEASIBILITY.md) ─────────────────────────
 # 1: the frame rate in the top-left corner of the picture.
-XBOX_SHOW_FPS=0
+#XBOX_SHOW_FPS=1
 # 1: a timing summary in the log every 2 seconds (the game thread's ms
 # per step: under 16.7 ms is full speed).
 #XBOX_PERF=1

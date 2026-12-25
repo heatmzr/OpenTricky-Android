@@ -1224,9 +1224,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
          * .ini, so a test run never rewrites the player's settings. */
         hostui_install(NULL, FALSE);
     }
-    {   /* XBOX_SHOW_FPS=1/0 wins over ShowFrameRate (the Switch's env.txt) */
+    {   /* XBOX_SHOW_FPS=1 wins over ShowFrameRate. 0 doesn't: Alpha 1's env files have
+         * that line, and the switch in the game's Options must still work with them. */
         const char *sf = getenv("XBOX_SHOW_FPS");
-        if (sf && sf[0]) d3d8_SetShowFps(sf[0] == '1');
+        if (sf && sf[0] == '1') d3d8_SetShowFps(1);
     }
 
     /* The fork options of the launcher ([Fork] in the .ini) become

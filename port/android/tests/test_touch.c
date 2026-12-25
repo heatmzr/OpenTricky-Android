@@ -356,6 +356,9 @@ int main(void)
     ot_touch_view(&v);
     down(12, v.ed[5].x + 5, v.ed[5].y + 5); up(12);      /* TILT on */
     ot_touch_view(&v); CHECK(!strcmp(v.ed[5].label, "TILT ON"), "tilt switched on");
+    ot_touch_set_tilt(0); ot_touch_view(&v);             /* the game's Options have the same switch */
+    CHECK(!ot_touch_tilt_on() && !strcmp(v.ed[5].label, "TILT OFF"), "tilt off from Options");
+    ot_touch_set_tilt(1); CHECK(ot_touch_tilt_on(), "tilt on from Options");
     down(12, v.ed[6].x + 5, v.ed[6].y + 5); up(12);      /* EASY on */
     ot_touch_view(&v); CHECK(!strcmp(v.ed[6].label, "EASY ON"), "easy switched on");
     { float re; where(TC_CROSS, &x2, &y2, &re); CHECK(re > 1.14f * r2, "easy: bigger at once"); }

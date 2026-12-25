@@ -44,7 +44,7 @@ OT_TOUCH_MENU_BUTTONS=auto
 
 # ── Troubleshooting ─────────────────────────────────────────────────
 # 1: the frame rate in the top-left corner of the picture.
-XBOX_SHOW_FPS=0
+#XBOX_SHOW_FPS=1
 # 1: logs every change of what player 1's pad sends ([PAD] lines).
 #OT_PAD_TRACE=1
 # The race HUD's pieces and where they are, every N-th frame (to check

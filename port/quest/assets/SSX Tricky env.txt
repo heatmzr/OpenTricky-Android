@@ -57,8 +57,8 @@ OT_XR_MODE=screen
 #OT_VR_PAUSE_ON_FOCUS_LOSS=1
 
 # ── Speed and troubleshooting ───────────────────────────────────────
-# 1: the frame rate in the top-left corner of the picture; 0 hides it.
-XBOX_SHOW_FPS=0
+# 1: the frame rate in the top-left corner of the picture.
+#XBOX_SHOW_FPS=1
 # 1: a timing summary in the log every 2 seconds.
 #XBOX_PERF=1
 # 1: report OpenGL errors in the log.

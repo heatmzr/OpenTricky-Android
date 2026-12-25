@@ -205,6 +205,9 @@ static void read_settings(void)
            s_menus_pause ? "paused" : "plays", 20.0 * log10((double)s_boost_max));
 }
 
+void ot_audio_mix_set_menus_play(int play) { s_menus_pause = !play; }
+int  ot_audio_mix_menus_play(void) { return !s_menus_pause; }
+
 /* ── The game's mixer ───────────────────────────────────────────────── */
 /* Channel c's level = the game's level x f. Writes only when it changes. */
 static void set_channel(uint32_t mgr, int c, float f)
@@ -412,6 +415,14 @@ void ot_audio_mix_frame(void)
             printf("[mix] race: your music plays again\n");
         }
         last_race = race;
+    }
+    if (menu_paused && !s_menus_pause && !race) {   /* "play" chosen in the game's Options just now */
+        java_void(s_m_key, 0);
+        menu_paused = 0;
+        menu_done = 0;                              /* "pause" chosen again pauses it again */
+        hold_until = SDL_GetTicks() + 10000u;
+        ot_resume_sent(&resume, SDL_GetTicks());
+        printf("[mix] menus: your music plays again\n");
     }
     if (s_mode == MODE_AUTO && s_menus_pause && !race && !menu_done && others == 1 && seen == 1 && !paused) {
         java_void(s_m_key, 1);
