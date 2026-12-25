@@ -89,7 +89,11 @@ void ot_guide_frame(const OtTouchView *v, int w, int h)
                 s_up = 1;
             }
         }
-        if (shown && !s_up && s_hints) s_hint = ot_guide_hint(v->labels ? "A" : "X");
+        if (shown && !s_up && s_hints) {
+            s_hint = ot_guide_hint(v->labels ? "A" : "X");
+            /* by touch, Options takes taps and may show no D-pad (ot_tapmenu.c) */
+            if (s_hint && ot_guide_fe_page() == 0x199918u) s_hint = "TAP LEFT OR RIGHT OF A VALUE TO CHANGE IT";
+        }
     }
     pthread_mutex_unlock(&s_mx);
 }

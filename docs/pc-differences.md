@@ -34,6 +34,7 @@ The log also has a few more lines, mostly about disc files that can't be read.
 | **Distance fog** ([notes](perf/README.md)) | `XBOX_DIST_FOG=1` | `distfog.c` |
 | **Your own tracks** ([guide](custom-tracks.md)) | `AltTracks` in `settings.ini` | `alttracks.c` |
 | **Your own rider models** ([guide](custom-riders.md)) | `XBOX_RIDER_FILES=<folder>` | `riderfiles.c` |
+| **Custom Look**: a list of your own looks in the game's Options ([guide](custom-riders.md#custom-look-pick-a-look-in-the-game)) | `CustomLook=1` in `settings.ini` | `customlook.c` |
 | **Local multiplayer** ([plan](netplay/PLAN.md)) | `XBOX_NET=host` or `XBOX_NET=join`; or `XBOX_NET_MENU=1` for a Multiplayer item on the title screen | `netplay/np_net.c`, `netplay/np_menu.c` |
 | **Knockdown races**: the game's own unused knockdown rules in a Single Event race | `XBOX_KNOCKDOWN=1` | `knockdown.c` |
 | **Spins and flips on the left stick** as well as the D-pad | `XBOX_CTL_STICK_TRICKS=1` | `ctlscheme.c` |
@@ -83,6 +84,7 @@ call in `main.c`. Every new source file also needs its line in `port/CMakeLists.
 | Distance fog | `distfog.*` | Hook, placed before the draw-distance hook; `hook_chains.txt` | `XBOX_DIST_FOG` (off) | No | – |
 | Your own rider textures | `xboxrecomp/src/nv2a/nv2a_designs.*` | `nv2a_pgraph_d3d11.c` (texture load), `main.c` | `designs` folder (off without it) | No | – |
 | Your own rider models | `riderfiles.*` | Start-up call | `XBOX_RIDER_FILES` (off) | Not intended; not measured | The larger file hook (`kernel_file.c`, `xbox_file_hook.h`) |
+| Custom Look | `customlook.*` | Hooks on Options and the player-count screen, `nv2a_designs.*`, one settings row | `CustomLook` (off) | No, unless a look holds changed models: not measured | Your own rider textures and models |
 | More rider model memory (test) | `riderarena.*` | Hook | `XBOX_RIDER_ARENA_EXTRA` (off) | No | – |
 | Your own tracks | `alttracks.*` | Hook on the race tick, `launcher.c`, three settings rows | `AltTracks` (off) | **Yes**: another course | The larger file hook |
 | Local multiplayer | `netplay/np_net.*` | Hook | `XBOX_NET` (off) | **Yes**: other players in the race | The lookup cache reset in `recomp_manual.c` |

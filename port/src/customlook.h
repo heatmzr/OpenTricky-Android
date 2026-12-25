@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 heatmzr
  *
- * customlook.h -- a "Custom Look" row on SETUP CHARACTER; see customlook.c. */
+ * customlook.h -- a "Custom Look" item in the game's Options; see customlook.c. */
 #ifndef CUSTOMLOOK_H
 #define CUSTOMLOOK_H
 /* The hook for xbox_va, or 0. next = the hook another module would hand out

@@ -316,7 +316,7 @@ static const SettingDef k_reg[SETTINGS_COUNT] = {
         "With a track pack that has lifts, in Freeride: the venue carousel lists the pack's lifts (pick one to start at its top), and riding into a lift's bottom station takes you to the top of that lift (lifts\\lifts.txt in the pack). Off: Freeride's venues and the pack's run.",
         BOOL_("0"), "XBOX_ALTTRACKS_LIFTRIDE", SETTING_PC | SETTING_HIDDEN, NOP },
     [S_CUSTOM_LOOK] = { "Game", "CustomLook", T_NONE, NULL, "Custom looks",
-        "A \"Custom Look\" item in the game's Options (open it with the Options button, e.g. on the rider select): pick one of your own looks from the looks folder beside the game, or Original. A look is a folder with rider files (data\\char) and pictures (designs) you made from your own disc; it shows from the next race. Off: the game's Options.",
+        "A \"Custom Look\" item in the game's Options (open it with the Options button, e.g. on the rider select): pick one of your own looks from the looks folder beside the game, or Original. A look is a folder with rider files (data\\char) and pictures (designs) you made from your own disc. Pictures show from the next race, changed models after a restart (see docs/custom-riders.md). Off: the game's Options.",
         BOOL_("0"), "XBOX_CUSTOM_LOOK", SETTING_PC | SETTING_HIDDEN, NOP },
     [S_XMAS_HATS] = { "Game", "SantaHats", T_GAME, "HOLIDAYS", "Santa hats",
         "A Santa hat on every rider, in the menus and on the course. In December: on for the whole of December by this device's date, off the rest of the year. Looks only; the riding is the same.",

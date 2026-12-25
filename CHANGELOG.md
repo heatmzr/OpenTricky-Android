@@ -16,14 +16,20 @@
 - **Far mountains** for packs that carry them (`XBOX_FAR_LAND=1`), courses with more than 10,000 pieces of terrain,
   and room for twice as many objects (`XBOX_DRAW_POOL=1`). The first and last are off by default.
 - **A short controls guide** on phones (`OT_TOUCH_GUIDE=1`, off by default).
-- **Knockdown** (off by default) shows its KO and fall counts, and the results go by knockdowns.
-- Quest, off by default because no one has checked them in a headset yet: pointing at the menus (`OT_VR_POINT=1`),
+- **Knockdown** (off by default, not yet played with these additions): KO and fall counts on screen, and results by
+  knockdowns minus falls. That order is our own choice; the original's results use the normal race order.
+- Quest, off by default because they are not fully checked in a headset yet: a short controls guide (`OT_VR_GUIDE=1`),
+  pointing at the menus (`OT_VR_POINT=1`),
   also in the jukebox and on the name keyboards, and the controllers drawn with lettered buttons
   (`OT_VR_SHOW_PADS=1`).
-- Local multiplayer (off by default): a guest can ride its own rider (`XBOX_NET_OWN=1`).
-- TV: sound files can be packed smaller (`trim_game.py`). The phone app says so if it is given such a folder.
+- Local multiplayer (off by default): a setting for a guest to ride its own rider (`XBOX_NET_OWN=1` on the guest). Not
+  tested yet: the guest has to start loading the race before the host, else it counts from the next race.
+- Multiplayer doesn't check which custom mountain each device picked. Race the built-in courses together.
+- TV: the app also reads sound files packed smaller by hand with `otpack.py --lzma`. They are slower to unpack, and not
+  yet tried on a TV; `trim_game.py` packs as before. The phone app says so if it is given a folder with packed sound.
 
-A new install on a phone or tablet starts with full-width menus, and with the menu buttons hidden where you can tap
+A new install on a phone or tablet starts with the 3D scenes behind the menus filling the screen (the menus
+themselves stay in the centre), and with the menu buttons hidden where you can tap
 the items. If you update from Alpha 1, your own settings stay as they are.
 
 ### Fixes and changes
@@ -31,8 +37,13 @@ the items. If you update from Alpha 1, your own settings stay as they are.
 - Touch: one finger owns the stick, so a palm on the glass no longer takes over the steering.
 - Music (phone, tablet): the game's music no longer comes up for a moment when your music app changes track; music you
   stopped yourself stays stopped; a call or leaving the game no longer leaves your music turned down.
+- The menus' on-screen buttons: a quick press is now long enough for every menu screen, and Back presses when the finger
+  lifts. In a race nothing changes. Not yet tried on a device.
+- The logs of the last five starts are kept (`SSX Tricky.log.1` to `.5`).
+- `SantaHats` and `CustomLook` in `settings.ini` work.
 - Lamps on the course glow as bright as on the PC (before: about twice as bright).
-- Custom mountains: a reset after *Restart* goes back to the course, not to the lift ridden last.
+- Custom mountains: a reset after *Restart* goes back to the course, not to the lift ridden last; and after you quit
+  a ride and pick another lift, a reset no longer goes to a lift of the ride before.
 
 Now built on OpenTricky 0.1.12 (Alpha 1 was on 0.1.7), plus fixes after two outside reviews. Installs over
 Alpha 1 and keeps your saves.
@@ -48,7 +59,7 @@ Alpha 1 and keeps your saves.
 - Quest: the race pauses when the headset comes off or the system menu opens. Not yet tried in a headset.
 - Quest: no button presses by themselves after about 25 days without a headset restart.
 - Quest: tilt-grab and tilt-brake work on their own (both are off by default).
-- Tablet: with `OT_TOUCH_MENU_BUTTONS=auto` (not the default), the menus have their Back button again.
+- Tablet: with `OT_TOUCH_MENU_BUTTONS=auto`, the menus have their Back button again.
 - Disc images named `.xiso` are found, also on a TV's USB drive.
 - Phone, tablet and TV: a `game` folder without `data/fonts/title.ffn` gives way to a disc image beside it.
 - Rumble: the game's rumble now reaches the controller, the phone's motor and the Quest controllers (not

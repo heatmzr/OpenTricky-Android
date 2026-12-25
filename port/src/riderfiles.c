@@ -16,7 +16,7 @@
  * on the player's own machine from their own disc by port/tools (mxf.py,
  * rider_designs.py); nothing of the game is shipped. Textures alone are
  * simpler as designs (nv2a_designs.c); this is for changed meshes.
- * See docs/characters/PLAN.md.
+ * See docs/custom-riders.md.
  */
 #include <ctype.h>
 #include <stdio.h>
@@ -81,8 +81,9 @@ static void *rewrite(const char *xbox_path, const void *data, uint32_t size, uin
 }
 
 /* customlook.c: rider files from <root>/data/char from now on ("" = the disc's
- * again). Takes effect at the next open of a rider file (the next race or
- * rider screen). Installs the file hook the first time it is asked. */
+ * again). Takes effect at the next open of a rider file; the game opens
+ * mdlxbx.big once, at start, so call this before that or restart. Installs
+ * the file hook the first time it is asked. */
 void riderfiles_set_root(const char *root)
 {
     static int hooked;
@@ -103,7 +104,6 @@ void riderfiles_set_root(const char *root)
 void riderfiles_init(void)
 {
     const char *e = getenv("XBOX_RIDER_FILES");
-    size_t i;
     if (!e || !e[0] || !strcmp(e, "0") || !strcmp(e, "off") || !strcmp(e, "OFF")) return;
     if (!strcmp(e, "1")) {
 #ifdef _WIN32
@@ -119,6 +119,5 @@ void riderfiles_init(void)
     } else {
         snprintf(s_root, sizeof s_root, "%s", e);
     }
-    (void)i;
     riderfiles_set_root(s_root);
 }

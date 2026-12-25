@@ -3,20 +3,21 @@
  *
  * customlook.c -- "Custom Look" in the game's Options (customlook.h).
  *
- * docs/re/notes/native-screens.md, sections 1.3 and 1.4 (B). Off by default:
- * with XBOX_CUSTOM_LOOK unset no hook is handed out and Options is the game's
+ * How to make a look: docs/custom-riders.md. Off by default: with
+ * XBOX_CUSTOM_LOOK unset no hook is handed out and Options is the game's
  * own five items. With XBOX_CUSTOM_LOOK=1 (looks in <game folder>/looks) or
  * =<folder>, Options (opened from the rider select, or anywhere it opens)
  * gets a 6th item, "Custom Look". It opens a native list: "Original" and one
  * row per look folder,
  *
  *     <looks>/<Name>/data/char/...     rider files (riderfiles.c), e.g. mdlxbx.big
- *     <looks>/<Name>/designs/*.png     textures by key (nv2a_designs.c)
+ *     <looks>/<Name>/designs/<key>_<w>x<h>.png  textures by key (nv2a_designs.c)
  *
  * Picking a row makes that look the active one (rider files and pictures),
- * remembered in <looks>/active.txt, and goes back to Options. The
- * look shows from the next time the game loads the rider (the race); one
- * look at a time, for every rider whose files or pictures it holds.
+ * remembered in <looks>/active.txt, and goes back to Options. Its pictures
+ * show from the next time the game loads the rider (the race). Its models
+ * need a restart: the game opens mdlxbx.big once, at start. One look at a
+ * time, for every rider whose files or pictures it holds.
  * Looks are made on the player's own machine from their own disc
  * (port/tools: mxf.py, rider_designs.py); nothing of the game is shipped.
  *
@@ -80,7 +81,6 @@ void sub_000BE480(void);            /* text block: append UTF-16 text, thiscall 
 #define ROW_VEC   0x1D0u            /* a 16-aligned vec4 scratch from here (MoveBy argument) */
 #define ROW_SIZE  0x1F0u
 #define ROW_HELP_TEXT "Pick a custom look for the riders."
-
 
 static int  s_state = -1;           /* -1 not read, 0 off, 1 on */
 static char s_dir[1024];            /* the looks folder */
@@ -217,7 +217,8 @@ static int on(void)
         char exe[MAX_PATH], *slash;
         DWORD n = GetModuleFileNameA(NULL, exe, (DWORD)sizeof exe);
         if (!n || n >= sizeof exe) return 0;
-        if ((slash = strrchr(exe, '\\')) != NULL) *slash = 0;
+        for (slash = exe; *slash; slash++) if (*slash == '\\') *slash = '/';     /* '/' already on Android */
+        if ((slash = strrchr(exe, '/')) != NULL) *slash = 0;
         snprintf(s_dir, sizeof s_dir, "%s/looks", exe);
     } else {
         snprintf(s_dir, sizeof s_dir, "%s", e);

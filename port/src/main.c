@@ -1009,7 +1009,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                 }
 #if !defined(OT_PACKED_FILES)
                 /* A "game" folder made for the TV build (trim_game.py without
-                 * --no-pack) holds packed sound archives ("OTPK1"), which this
+                 * --no-pack) holds packed sound archives ("OTPK1", or "OTPK2"
+                 * from otpack.py --lzma), which this
                  * build cannot read: it would crash a few seconds in. A disc
                  * image beside it wins; without one, say so on screen. */
                 if (use_config_folder) {
@@ -1023,7 +1024,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                         unsigned char sig[5];
                         resolve_from_exe(packed_probe[pk], probe, sizeof probe);
                         if ((f = fopen(probe, "rb")) != NULL) {
-                            is_packed = fread(sig, 1, 5, f) == 5 && !memcmp(sig, "OTPK1", 5);
+                            is_packed = fread(sig, 1, 5, f) == 5 && !memcmp(sig, "OTPK", 4)
+                                        && (sig[4] == '1' || sig[4] == '2');
                             fclose(f);
                         }
                     }
@@ -1321,7 +1323,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* TV-only race-tick savings (OT_TV_CRT / OT_TV_THIN, off by default; see
      * tvthin.h): the Chromecast's env.txt turns them on. */
     tvthin_init();
-    /* Your designs (xboxrecomp/src/nv2a/nv2a_designs.c, docs/characters/):
+    /* Your designs (xboxrecomp/src/nv2a/nv2a_designs.c, docs/custom-riders.md):
      * custom rider outfits, faces and colours from the "designs" folder
      * beside the executable, when there is one (XBOX_DESIGNS names another;
      * "0" = off). Nothing is read without the folder. Android sets it

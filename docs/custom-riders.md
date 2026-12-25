@@ -8,6 +8,7 @@ You can give the riders your own textures and colours, and change the shape of t
 |---|---|---|
 | **Re-skins** | Your own pictures on a rider: face, hair or hat, outfit, boots and goggles, board. The model, animation and stats stay the rider's. | A designs folder (below) |
 | **Recolours** | A rider's outfit in other colours, or tinted towards one colour | `rider_designs.py recolour`, or `colours.txt` |
+| **Looks to pick in the game** | Several sets of the above, chosen from a list in Options | [Custom Look](#custom-look-pick-a-look-in-the-game) |
 | **Reshaped models** | A rider's meshes with their vertices moved (a different face shape, a bigger hat) | `mxf.py` and the rider files setting (below) |
 
 Not possible yet: mixing outfits, and imported models with a different vertex count or skeleton.
@@ -29,11 +30,11 @@ The tool finds the keys for you, by rider and outfit:
 
 ```
 python port/tools/rider_designs.py list     --disc "<your iso>"
-python port/tools/rider_designs.py export   --disc "<your iso>" --rider mac --outfit 1 --out mac1
-#   edit mac1/suit.png (or head, helm, boot, bord) in any paint program
-python port/tools/rider_designs.py recolour --from mac1 --part suit --hue 140
-python port/tools/rider_designs.py install  --from mac1 --designs "<designs folder>"
-python port/tools/rider_designs.py uninstall --from mac1 --designs "<designs folder>"
+python port/tools/rider_designs.py export   --disc "<your iso>" --rider eddie --outfit 1 --out eddie1
+#   edit eddie1/suit.png (or head, helm, boot, bord) in any paint program
+python port/tools/rider_designs.py recolour --from eddie1 --part suit --hue 140
+python port/tools/rider_designs.py install  --from eddie1 --designs "<designs folder>"
+python port/tools/rider_designs.py uninstall --from eddie1 --designs "<designs folder>"
 ```
 
 `install` writes every part you changed, and makes the far-model copy from your edit. For Android builds, copy the installed PNGs to the device's designs folder, for example `adb push <folder>/. /sdcard/Android/data/<package>/files/designs/`.
@@ -53,11 +54,11 @@ Each part's bank holds the colour picture (suits 512×512, the rest 256×256, th
 The rider models are `.mxf` files in `char/mdlxbx.big`; each rider's head is its own file (`<rider>_head.mxf`). `mxf.py` reads them and writes them back with moved vertices:
 
 ```
-python port/tools/mxf.py list   --disc "<your iso>" [--model mac_head]
-python port/tools/mxf.py obj    --disc "<your iso>" --model mac_head --out edit
+python port/tools/mxf.py list   --disc "<your iso>" [--model eddie_head]
+python port/tools/mxf.py obj    --disc "<your iso>" --model eddie_head --out edit
 #   move vertices in edit/<mesh>.obj (keep their count and order; no new faces)
-python port/tools/mxf.py setpos --disc "<your iso>" --model mac_head --objs edit --out mac_head.mxf
-python port/tools/mxf.py pack   --disc "<your iso>" --mxf mac_head.mxf --out riders
+python port/tools/mxf.py setpos --disc "<your iso>" --model eddie_head --objs edit --out eddie_head.mxf
+python port/tools/mxf.py pack   --disc "<your iso>" --mxf eddie_head.mxf --out riders
 ```
 
 - `setpos` recomputes the normals and keeps everything else: UVs, skin weights, expression morphs and bones.
@@ -73,6 +74,44 @@ Limits, from reading the game's loader:
 - Stay within the rider's memory, about 885 KB in a race. The game doesn't check it.
 
 `port/tools/char_render.py` renders a head's OBJs with their textures through Blender's Python module (`bpy`), so you can look at an edit outside the game.
+
+## Custom Look: pick a look in the game
+
+A look is a folder with a name, holding pictures, changed models, or both. With Custom Look on, the game's own Options get a sixth item, **Custom Look**. It lists *Original* and your looks.
+
+```
+looks/
+  Blue Eddie/
+    designs/                  pictures, as in the designs folder
+    data/char/mdlxbx.big      changed models (optional), from mxf.py pack
+```
+
+| Build | Turn it on | Looks folder |
+|---|---|---|
+| Windows | `CustomLook=1` under `[Game]` in `settings.ini`, or `XBOX_CUSTOM_LOOK=1` | `looks` beside `SSX Tricky.exe` |
+| Any | `XBOX_CUSTOM_LOOK=<full path to a looks folder>` (on Android, a line in `SSX Tricky env.txt`) | the folder you name |
+
+### Example: a blue Eddie
+
+This makes a look from your own disc by turning the colours of Eddie's first outfit and board:
+
+```
+python port/tools/rider_designs.py export   --disc "<your iso>" --rider eddie --outfit 1 --out eddie1
+python port/tools/rider_designs.py recolour --from eddie1 --part suit --hue 180
+python port/tools/rider_designs.py recolour --from eddie1 --part bord --hue 120
+python port/tools/rider_designs.py install  --from eddie1 --designs "looks/Blue Eddie/designs"
+```
+
+Put the `looks` folder beside the game, turn Custom Look on, open Options (for example on the rider select), choose Custom Look, then *Blue Eddie*. To draw your own instead, edit `eddie1/suit.png` in a paint program before `install`.
+
+- Pictures show from the next time the game loads the rider: the next race. **Changed models need a restart**, also when you go back to *Original*: the game opens its model file once, at start.
+- The game remembers the look in `looks/active.txt` and puts it on again at the next start.
+- One look is on at a time. It changes every rider and outfit it holds pictures or models for, for all players.
+- Where a look and the designs folder both hold a picture for the same texture, the look's is drawn.
+- The list shows up to 15 looks. Use names of up to 31 plain letters, digits and spaces.
+- Looks contain parts of the game's own pictures and models. Don't share a look made from exported game art.
+
+Tested on Windows only.
 
 ## Credits
 

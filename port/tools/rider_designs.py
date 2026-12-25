@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 heatmzr
 """Custom riders: export a rider's textures from your disc, edit them, install
-them as designs (docs/characters/PLAN.md, nv2a_designs.c).
+them as designs (docs/custom-riders.md, nv2a_designs.c).
 
 The game draws a PNG from the designs folder instead of a texture when the
 PNG is named by that texture's key (FNV-1a 64 of its level-0 bytes, the HD
@@ -17,15 +17,15 @@ Each rider texture bank of char/texxbx.big holds three pictures:
 Boards (bord) hold 0 = colour, 1 = its far copy.
 
   python port/tools/rider_designs.py list --disc <iso>
-  python port/tools/rider_designs.py export --disc <iso> --rider mac --outfit 1 --out build/characters/mac1
+  python port/tools/rider_designs.py export --disc <iso> --rider eddie --outfit 1 --out build/characters/eddie1
       writes <part>.png (head, helm = hair, suit, boot, bord) to edit, plus
       .orig/ and parts.json (keys); --outfit 0 = head and hair only
-  python port/tools/rider_designs.py recolour --from build/characters/mac1 --part suit --hue 120 [--sat 1.0] [--val 1.0]
+  python port/tools/rider_designs.py recolour --from build/characters/eddie1 --part suit --hue 120 [--sat 1.0] [--val 1.0]
       edits <part>.png in place: hue turned by degrees, saturation and value scaled
-  python port/tools/rider_designs.py install --from build/characters/mac1 --designs <designs folder>
+  python port/tools/rider_designs.py install --from build/characters/eddie1 --designs <designs folder>
       every part whose PNG differs from the original goes to the designs
       folder as <key>_<w>x<h>.png (its far copy too); --all installs all
-  python port/tools/rider_designs.py uninstall --from build/characters/mac1 --designs <designs folder>
+  python port/tools/rider_designs.py uninstall --from build/characters/eddie1 --designs <designs folder>
 
 The designs folder: "designs" beside SSX Tricky.exe on Windows,
 Android/data/<package>/files/designs on Quest, phone and TV.

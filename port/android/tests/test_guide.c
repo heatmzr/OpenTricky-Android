@@ -116,7 +116,7 @@ int main(void)
     /* the hints */
     setting("hints"); front(0x1993B8);
     CHECK(!*frames(60), "hints only: no pages");
-    front(0x199918); CHECK(says("CHANGES A SETTING"), "Options");
+    front(0x199918); CHECK(says("OF A VALUE TO CHANGE IT"), "Options");
     race(1, 5); CHECK(says("PRESS X TO SKIP"), "fly-over");
     v.labels = 1; CHECK(says("PRESS A TO SKIP"), "fly-over, Xbox names"); v.labels = 0;
     race(1, 0xE); CHECK(!*frames(1), "between shots");

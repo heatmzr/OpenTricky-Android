@@ -93,3 +93,14 @@ OT_HD_AUTO=1
 #XBOX_NET=join
 # Or show a Multiplayer item (Off, Host, Join) on the title screen:
 #XBOX_NET_MENU=1
+
+# ── Extras (remove the # to turn one on) ────────────────────────────
+# Santa hats on the riders: auto (in December), on or off.
+#XBOX_XMAS_HATS=auto
+# A short guide to the touch controls on Select Mode, and hints where the game gives none.
+#OT_TOUCH_GUIDE=1
+# Your own looks, in a "looks" folder beside this file: Options gets a Custom Look item.
+#XBOX_CUSTOM_LOOK=1
+# For your own mountain packs: far mountains, and room for twice as many objects.
+#XBOX_FAR_LAND=1
+#XBOX_DRAW_POOL=1

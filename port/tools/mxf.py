@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 heatmzr
 """Read SSX Tricky's Xbox rider models (.mxf in char/mdlxbx.big) and export
-them to OBJ (docs/characters/PLAN.md).
+them to OBJ (docs/custom-riders.md).
 
 The layout follows the open-source SSX-Library by GlitcherOG
 (FileHandlers/Models/SSXTricky/TrickyXboxMXF.cs, commit 2284c86): credit to it.
@@ -20,10 +20,10 @@ The layout follows the open-source SSX-Library by GlitcherOG
   vertex 0x40 B: pos[3] f, normal[3] f, tangent[3] f (each + a float), uv[2], u32, u32 weight index
   (the vertex block is stored twice; faces use the first)
 
-  python port/tools/mxf.py list  --disc <iso> [--model mac_head]
-  python port/tools/mxf.py obj   --disc <iso> --model mac_head --out <dir>
+  python port/tools/mxf.py list  --disc <iso> [--model eddie_head]
+  python port/tools/mxf.py obj   --disc <iso> --model eddie_head --out <dir>
       one OBJ per mesh (<mesh>.obj, faces grouped by material texture name)
-  python port/tools/mxf.py setpos --disc <iso> --model mac_head --objs <dir> --out <file.mxf>
+  python port/tools/mxf.py setpos --disc <iso> --model eddie_head --objs <dir> --out <file.mxf>
       the model with new vertex positions from <dir>/<mesh>.obj (edited exports:
       same vertex count and order); normals are recomputed, all else is kept
   python port/tools/mxf.py pack  --disc <iso> --mxf <file.mxf> [...] --out <folder>
@@ -218,7 +218,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('cmd', choices=('list', 'obj', 'setpos', 'pack'))
     ap.add_argument('--disc', required=True)
-    ap.add_argument('--model', help='e.g. mac_head')
+    ap.add_argument('--model', help='e.g. eddie_head')
     ap.add_argument('--out')
     ap.add_argument('--objs', help='setpos: folder of <mesh>.obj')
     ap.add_argument('--mxf', nargs='+', help='pack: replacement models (<model>.mxf)')

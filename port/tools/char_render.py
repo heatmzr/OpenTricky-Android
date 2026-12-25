@@ -2,7 +2,7 @@
 # Copyright (c) 2026 heatmzr
 """Render a rider head (OBJ meshes from mxf.py + its textures) with Blender
 as a Python module (bpy), for checking designs and head meshes outside the
-game (docs/characters/PLAN.md).
+game (docs/custom-riders.md).
 
   python char_render.py --objs <dir with Face3000.obj ...> --tex head=<png> [--tex helm=<png> ...]
          --out <png> [--views front,left,threequarter] [--size 512]

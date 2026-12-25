@@ -3,7 +3,7 @@
 # The touch guide (phone and tablet)
 
 Two small helps for someone who has never used the touch controls. **Off by default**. Seen working on the
-Android Emulator (2026-12-22): the four pages and all four hints, each on its own screen and gone from the next.
+Android Emulator (2026-12-22, before the pause menu took taps): the four pages and all four hints, each on its own screen and gone from the next.
 Not on a phone in hand yet. The moves themselves are taught by
 the game's own Trick Tutorial.
 
@@ -28,7 +28,7 @@ says too little:
 | the fly-over before a race | PRESS X TO SKIP |
 | the pre-race info page, the Uber card | PRESS X TO CONTINUE |
 | the pause menu's first page (○ does nothing there) | CHOOSE CONTINUE TO GO BACK TO THE RACE |
-| Options | LEFT / RIGHT CHANGES A SETTING |
+| Options | TAP LEFT OR RIGHT OF A VALUE TO CHANGE IT |
 
 With Xbox or GameCube names on the touch buttons, X becomes A.
 
