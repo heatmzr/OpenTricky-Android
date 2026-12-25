@@ -23,6 +23,9 @@ OT_PHONE_REFRESH=60
 # auto: hidden while a controller is connected (touch the screen to bring
 # them back; using the controller hides them again). on: always. off: never.
 OT_TOUCH=auto
+# The buttons in the menus: auto hides them on the screens where you can tap the
+# items themselves (Back and Edit stay), on shows them everywhere.
+OT_TOUCH_MENU_BUTTONS=auto
 # How solid the buttons are, 0.1 .. 1 (the EDIT button at the top changes it).
 #OT_TOUCH_OPACITY=0.5
 # A tap on the tablet for each button press. 0: none.

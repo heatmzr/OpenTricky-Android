@@ -15,7 +15,7 @@
 # of its 3,968 files (the rest match nothing on the Xbox disc), about half
 # the space. Then, with a device connected (adb devices), they are pushed to
 #   /sdcard/Android/data/com.opentricky.phone/files/hd
-# Then OT_HD_AUTO=1 in env.txt turns it on (off by default). ADB=... names adb,
+# OT_HD_AUTO=1 in env.txt turns it on (a new phone install has it, a tablet doesn't). ADB=... names adb,
 # SERIAL=... (or ANDROID_SERIAL) the device: it pushes only to a named one;
 # NO_PUSH=1 only fills the staging folder (default: build/android-hd).
 set -euo pipefail
@@ -59,4 +59,4 @@ export MSYS_NO_PATHCONV=1
 LSTAGE="$(cygpath -m "$STAGE" 2>/dev/null || echo "$STAGE")"
 a shell mkdir -p "$DEST"
 a push "$LSTAGE/." "$DEST/"
-echo "Done. Turn it on: OT_HD_AUTO=1 in SSX Tricky env.txt (remove its #), then start the game (SSX Tricky.log: [HDTEX] on ...)."
+echo "Done. Check that SSX Tricky env.txt has OT_HD_AUTO=1 without a # before it, then start the game (SSX Tricky.log: [HDTEX] on ...)."

@@ -2,6 +2,38 @@
 
 ## Alpha 2 (android-alpha.2)
 
+### New features
+
+- **Menus by tap, nearly everywhere (phone, tablet):** Options with its sliders, the Trick Book, name entry, outfit,
+  board and Rider Profile screens, and the pause menu. In a race the pause menu shows the D-pad, ✕ and ○ instead of
+  the race buttons. A press the game misses is made again.
+- **Santa hats** on every rider in December, by the device's own date. *Santa hats* in the settings: *In December*,
+  *Always* or *Never*. Looks only.
+- **Custom looks:** pick one of your own looks in the game's Options (`CustomLook=1`, off by default). You make the
+  looks yourself, from your own disc ([custom riders](docs/custom-riders.md)); none come with the app.
+- **Custom mountains:** more than one pack in the picker, packs made of several routes, races on a pack
+  (`XBOX_ALTTRACKS_RACE=1`) and moving lift chairs (`XBOX_ALTTRACKS_CHAIRS=1`). None come with the app.
+- **Far mountains** for packs that carry them (`XBOX_FAR_LAND=1`), courses with more than 10,000 pieces of terrain,
+  and room for twice as many objects (`XBOX_DRAW_POOL=1`). The first and last are off by default.
+- **A short controls guide** on phones (`OT_TOUCH_GUIDE=1`, off by default).
+- **Knockdown** (off by default) shows its KO and fall counts, and the results go by knockdowns.
+- Quest, off by default because no one has checked them in a headset yet: pointing at the menus (`OT_VR_POINT=1`),
+  also in the jukebox and on the name keyboards, and the controllers drawn with lettered buttons
+  (`OT_VR_SHOW_PADS=1`).
+- Local multiplayer (off by default): a guest can ride its own rider (`XBOX_NET_OWN=1`).
+- TV: sound files can be packed smaller (`trim_game.py`). The phone app says so if it is given such a folder.
+
+A new install on a phone or tablet starts with full-width menus, and with the menu buttons hidden where you can tap
+the items. If you update from Alpha 1, your own settings stay as they are.
+
+### Fixes and changes
+
+- Touch: one finger owns the stick, so a palm on the glass no longer takes over the steering.
+- Music (phone, tablet): the game's music no longer comes up for a moment when your music app changes track; music you
+  stopped yourself stays stopped; a call or leaving the game no longer leaves your music turned down.
+- Lamps on the course glow as bright as on the PC (before: about twice as bright).
+- Custom mountains: a reset after *Restart* goes back to the course, not to the lift ridden last.
+
 Now built on OpenTricky 0.1.12 (Alpha 1 was on 0.1.7), plus fixes after two outside reviews. Installs over
 Alpha 1 and keeps your saves.
 

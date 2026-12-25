@@ -15,6 +15,9 @@ OT_PHONE_REFRESH=60
 # auto: hidden while a controller is connected (touch the screen to bring
 # them back; using the controller hides them again). on: always. off: never.
 OT_TOUCH=auto
+# The buttons in the menus: auto hides them on the screens where you can tap the
+# items themselves (Back and Edit stay), on shows them everywhere.
+OT_TOUCH_MENU_BUTTONS=auto
 # How solid the buttons are, 0.1 .. 1 (the EDIT button at the top changes it).
 #OT_TOUCH_OPACITY=0.5
 # A tap on the phone for each button press. 0: none.
@@ -65,19 +68,19 @@ XBOX_SHOW_FPS=0
 # Going Tricky: duck (your music turns down for the Tricky run), pause, or off.
 #OT_TRICKY_MUSIC=duck
 #OT_TRICKY_DUCK_MAX=12
-# Your music in the menus: play (keeps playing) or pause (paused in the menus,
-# where the game's menu music plays; it plays again at the next race).
-#OT_MUSIC_MENUS=play
+# Your music in the menus and while a course loads: pause (the game's menu
+# music plays meanwhile; yours plays again when the ride starts) or play.
+#OT_MUSIC_MENUS=pause
 # How far the game's effects, speech and announcer may be raised in a race
 # while your music plays (one phone volume for both), 0 .. 18 dB; 0 = never.
 #OT_MUSIC_BOOST_DB=12
 
 # ── HD textures (your own copy of a pack) ───────────────────────────
-# Put the pack's files in an "hd" folder beside this file, then remove the
-# # before OT_HD_AUTO (off by default: not yet tried on a real phone). The
+# Put the pack's files in an "hd" folder beside this file and it is used from
+# the next start (OT_HD_AUTO=0: not used). Without that folder nothing changes. The
 # memory for it is chosen from the phone's RAM (1024 MB with 9 GB or more);
 # XBOX_HD_TEXTURES_MB sets it yourself (docs/android/TEXTURE-PACKS.md).
-#OT_HD_AUTO=1
+OT_HD_AUTO=1
 #XBOX_HD_TEXTURES_MB=1024
 # Each texture at most this wide (0: the pack's own size; set to 512 under 9 GB of RAM).
 #XBOX_HD_TEXTURES_MAXDIM=0

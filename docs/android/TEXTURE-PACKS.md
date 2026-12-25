@@ -61,14 +61,14 @@ The path is the folder that holds `SSX Tricky` (or any folder down to `replaceme
 1. On the PC, open the extracted pack down to `SSX Tricky/SLUS-20326/replacements`.
 2. Connect the device by USB and pick *File transfer*. On the PC, open the device's internal storage, then `Android/data/com.opentricky.phone/files`. Since Android 11, the device's own file manager cannot write there, but a PC over USB can.
 3. Make a folder `hd` there, and copy the **contents** of `replacements` into it, all 3,968 files (1.4 GB). The game finds the files whether they sit directly in `hd` or in `hd/replacements`.
-4. In `SSX Tricky env.txt` in the same folder, remove the `#` before `OT_HD_AUTO=1`. If your env.txt is older and has no such line, add it.
+4. Start the game: a phone uses the pack by itself. On a tablet, or if your `SSX Tricky env.txt` is from Alpha 1, remove the `#` before `OT_HD_AUTO=1` in that file first (it is in the same folder; add the line if it isn't there).
 5. Start the game. The first lines of `SSX Tricky.log` say `[HDTEX] on: ... budget 768 MB` (or 1024). In a race, `[HDTEX]` lines report what loaded.
 
 The folder only exists after the game has run once. Run it once first, or make `Android/data/com.opentricky.phone/files` yourself.
 
 With the helper, do step 4 too: the helper copies the files but doesn't change env.txt.
 
-**To remove it,** put the `#` back before `OT_HD_AUTO=1`, or delete the `hd` folder.
+**To remove it,** set `OT_HD_AUTO=0`, or delete the `hd` folder.
 
 ## 4. Tested and not tested
 
