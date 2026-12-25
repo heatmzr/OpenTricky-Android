@@ -381,16 +381,13 @@ void ot_touch_draw(const OtTouchView *v, int w, int h)
         }
         for (i = 0; i < v->ed_n; i++) {
             box(v->ed[i].x, v->ed[i].y, v->ed[i].w, v->ed[i].h, v->ed[i].h * 0.3f, 0.10f, 0.12f, 0.16f, 0.92f);
-            /* the label's cap height, smaller where it would run past its box
-             * (a narrow screen: STICK FLOAT, XBOX NAMES, HIDE/SHOW) */
-            float th = v->ed[i].h * 0.32f, n = (float)strlen(v->ed[i].label);
-            if (n > 0.0f && n * GW * th / 7.0f > 0.88f * v->ed[i].w) th = 0.88f * v->ed[i].w * 7.0f / (n * GW);
-            text(v->ed[i].x + v->ed[i].w / 2, v->ed[i].y + v->ed[i].h / 2, th, v->ed[i].label, 1, 1, 1, 1);
+            text(v->ed[i].x + v->ed[i].w / 2, v->ed[i].y + v->ed[i].h / 2,
+                 ot_touch_label_h(v->ed[i].w, v->ed[i].h, v->ed[i].label), v->ed[i].label, 1, 1, 1, 1);
         }
     }
     if (v->ed_msg[0]) {
         float th = s_h * 0.035f;
-        float y = v->editing && v->ed_n ? v->ed[0].y + v->ed[0].h + th * 1.6f : s_h * 0.30f;
+        float y = v->editing && v->ed_n ? v->ed[v->ed_n - 1].y + v->ed[v->ed_n - 1].h + th * 1.6f : s_h * 0.30f;   /* under the last row */
         box(s_w / 2 - th * 0.86f * (float)strlen(v->ed_msg) / 2 - th, y - th, th * 0.86f * (float)strlen(v->ed_msg) + 2 * th, 2 * th,
             th, 0, 0, 0, 0.55f);
         text(s_w / 2, y, th, v->ed_msg, 1.0f, 0.92f, 0.55f, 1.0f);

@@ -539,16 +539,32 @@ static const char *ed_label(int i)
     }
 }
 
+/* The editor's buttons in rows, so every label has room: 6 a row on a
+ * screen held sideways (two rows), 4 on one held upright (three rows). The
+ * last row is centred. */
 static void ed_rect(int i, float *x, float *y, float *w, float *h)
 {
     float u = U(), bw = 0.30f * u, gap = 0.02f * u, total;
     float pw = (float)(s_w - s_il - s_ir);
-    total = ED_COUNT * bw + (ED_COUNT - 1) * gap;
-    if (total > pw * 0.96f) { bw = (pw * 0.96f - (ED_COUNT - 1) * gap) / ED_COUNT; total = pw * 0.96f; }
+    int cols = s_w >= s_h ? 6 : 4;
+    int row = i / cols, col = i % cols, rows = (ED_COUNT + cols - 1) / cols;
+    int n = row == rows - 1 ? ED_COUNT - row * cols : cols;
+    total = cols * bw + (cols - 1) * gap;
+    if (total > pw * 0.96f) bw = (pw * 0.96f - (cols - 1) * gap) / cols;
     *w = bw;
     *h = 0.10f * u;
-    *x = (float)s_il + 0.5f * (pw - total) + (float)i * (bw + gap);
-    *y = (float)s_it + 0.16f * u;
+    if (*h > 0.6f * bw) *h = 0.6f * bw;             /* upright: no tall square buttons */
+    *x = (float)s_il + 0.5f * (pw - (n * bw + (n - 1) * gap)) + (float)col * (bw + gap);
+    *y = (float)s_it + 0.16f * u + (float)row * (*h + gap);
+}
+
+/* A label's cap height in a box w x h: 0.32 h, smaller where the text
+ * (6 px cells of h/7, ot_touch_draw.c) would be wider than 0.92 w. */
+float ot_touch_label_h(float w, float h, const char *s)
+{
+    float th = 0.32f * h, n = s ? (float)strlen(s) : 0.0f;
+    if (n > 0.0f && 0.92f * w * 7.0f / (6.0f * n) < th) th = 0.92f * w * 7.0f / (6.0f * n);
+    return th;
 }
 
 static void say(const char *m) { snprintf(s_msg, sizeof s_msg, "%s", m); s_msg_until = now_ms() + 2500; }

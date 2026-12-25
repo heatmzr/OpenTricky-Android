@@ -80,6 +80,7 @@ void ot_touch_set_paused(int paused);
 void ot_touch_set_rider_event(int ev);          /* the rider's event state R+0x458 in a race, -1 otherwise */
 int  ot_touch_get_pad(OtTouchPad *p);           /* 1 when the touch controls are in use */
 void ot_touch_view(OtTouchView *v);
+float ot_touch_label_h(float w, float h, const char *s);   /* an editor label's cap height in its box */
 int  ot_touch_active(void);
 void ot_touch_pad_used(void);                   /* the controller was used: hide again */
 void ot_touch_tilt(float deg, int valid);       /* the phone's roll, degrees */

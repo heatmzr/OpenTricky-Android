@@ -366,6 +366,37 @@ int main(void)
     down(12, v.ed[7].x + 5, v.ed[7].y + 5); up(12);
     down(12, v.ed[7].x + 5, v.ed[7].y + 5); up(12);      /* -> GameCube -> PS */
     ot_touch_view(&v); CHECK(v.labels == 0, "names cycle back");
+    /* every label fits its box, in two rows that don't overlap, on the
+     * phone and on a tablet held upright */
+    {
+        static const char *const all[] = { "SIZE -", "SIZE +", "FADE -", "FADE +", "STICK FLOAT", "STICK FIXED",
+            "TILT ON", "TILT OFF", "EASY ON", "EASY OFF", "XBOX NAMES", "GC NAMES", "PS NAMES", "HIDE/SHOW", "RESET", "DONE" };
+        static const int size[2][2] = { { W, H }, { 1600, 2560 } };
+        int s, i, j, k;
+        for (s = 0; s < 2; s++) {
+            ot_touch_screen(size[s][0], size[s][1], 0, 0, 0, 0);
+            ot_touch_view(&v);
+            for (i = 0; i < v.ed_n; i++) {
+                CHECK(v.ed[i].x >= 0 && v.ed[i].x + v.ed[i].w <= size[s][0], "%dx%d: button %d off screen", size[s][0], size[s][1], i);
+                for (j = i + 1; j < v.ed_n; j++)
+                    CHECK(v.ed[j].x >= v.ed[i].x + v.ed[i].w || v.ed[i].x >= v.ed[j].x + v.ed[j].w ||
+                          v.ed[j].y >= v.ed[i].y + v.ed[i].h || v.ed[i].y >= v.ed[j].y + v.ed[j].h,
+                          "%dx%d: buttons %d and %d overlap", size[s][0], size[s][1], i, j);
+                for (k = 0; k < (int)(sizeof all / sizeof all[0]); k++) {
+                    float th = ot_touch_label_h(v.ed[i].w, v.ed[i].h, all[k]);
+                    CHECK(strlen(all[k]) * 6.0f * th / 7.0f <= 0.92f * v.ed[i].w + 0.01f, "%dx%d: \"%s\" wider than its box",
+                          size[s][0], size[s][1], all[k]);
+                    /* readable: a cap height of at least 1/60 of the short side (18 px on a 1080p phone) */
+                    CHECK(th >= (size[s][0] < size[s][1] ? size[s][0] : size[s][1]) / 60.0f,
+                          "%dx%d: \"%s\" too small (%.1f px)", size[s][0], size[s][1], all[k], th);
+                }
+            }
+            CHECK(v.ed_n == 11 && v.ed[10].y > v.ed[0].y, "%dx%d: more than one row", size[s][0], size[s][1]);
+            CHECK(v.ed[10].y + v.ed[10].h < 0.45f * size[s][1], "%dx%d: the rows stay in the top part", size[s][0], size[s][1]);
+        }
+        ot_touch_screen(W, H, 80, 0, 0, 30);
+        ot_touch_view(&v);
+    }
     down(12, v.ed[10].x + 5, v.ed[10].y + 5); up(12);     /* DONE */
     ot_touch_view(&v); CHECK(!v.editing, "editor closed");
 
