@@ -1361,6 +1361,13 @@ static void test_save_line(const char *root)
     line_case(p, "[Meta]\nVersion=1\n[ game ]\n santahats = on\nSantaHats=on\n[Other]\nSantaHats=on\n", S_XMAS_HATS, "off",
                  "[Meta]\nVersion=1\n[ game ]\n santahats = on\nSantaHats=off\n[Other]\nSantaHats=on\n");      /* the last one counts */
     line_case(p, "[Meta]\nVersion=1\n[Game]", S_DRAW_POOL, "1", "[Meta]\nVersion=1\n[Game]\nMoreObjects=1\n");
+    /* the phone's and the track packs' rows of Extras */
+    line_case(p, "[Meta]\nVersion=1\n[Display]\n; note\nRenderScale=100\nMenus=Wide\n", S_RENDER_SCALE, "125",
+                 "[Meta]\nVersion=1\n[Display]\n; note\nRenderScale=125\nMenus=Wide\n");
+    line_case(p, "[Meta]\nVersion=1\n[Advanced]\n", S_SHOW_FPS, "1", "[Meta]\nVersion=1\n[Advanced]\nShowFrameRate=1\n");
+    line_case(p, "[Meta]\nVersion=1\n[Game]\n", S_MUSIC_MENUS, "play", "[Meta]\nVersion=1\n[Game]\nMusicInMenus=play\n");
+    line_case(p, "[Meta]\nVersion=1\n[Game]\n", S_PACK_RACES, "1", "[Meta]\nVersion=1\n[Game]\nPackRaces=1\n");
+    line_case(p, "[Meta]\nVersion=1\n[Game]\n", S_PACK_CHAIRS, "1", "[Meta]\nVersion=1\n[Game]\nMovingChairs=1\n");
     line_case(p, "[Game]\nSantaHats=on\n", S_XMAS_HATS, "off", NULL);                /* an old file: left alone */
     line_case(p, "[Meta]\nVersion=1\n", S_XMAS_HATS, "maybe", NULL);                 /* not a value of it */
     line_case(p, "[Meta]\nVersion=1\n", S_XMAS_HATS, "on", "[Meta]\nVersion=1\n\n[Game]\nSantaHats=on\n");
