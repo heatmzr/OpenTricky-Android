@@ -120,11 +120,13 @@ enum {
     S_ALT_TRACKS,                       /* hidden: alternate tracks (alttracks.h) */
     S_ALT_TRACKS_LIFT,                  /* hidden: track pack, the lift the run starts from (alttracks.h) */
     S_ALT_TRACKS_LIFTRIDE,              /* hidden: track pack, lift to lift at the bottom stations (alttracks.h) */
+    S_CUSTOM_LOOK,                      /* hidden: "Custom Look" in the game's Options (customlook.h) */
     S_VIDEOS,                           /* DISPLAY: movies without the game's black border (d3d8_video_fit.h) */
     S_CINEMA_BARS,                      /* DISPLAY: race intro letterbox: original or full screen (aspect_set_cinema) */
     S_MENU_ZOOMOUT,                     /* DISPLAY: Menus=Wide 3D view angle x k (aspect_set_menu_zoomout) */
     S_MENU_2D_SIZE,                     /* DISPLAY: Menus=Wide 2D size, percent (aspect_set_menu_2d) */
     S_LOADING_BARS,                     /* DISPLAY: Menus=Wide loading screen bars to the edges (aspect_set_loading_bars) */
+    S_XMAS_HATS,                        /* GAME: Santa hats on the riders (xmashats.h) */
     SETTINGS_COUNT
 };
 

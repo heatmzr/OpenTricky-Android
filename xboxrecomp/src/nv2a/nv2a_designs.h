@@ -23,6 +23,10 @@
 /* 1 when XBOX_DESIGNS names a folder (read once). */
 int designs_on(void);
 
+/* A look: <dir>/<key>_<w>x<h>.png drawn before the designs folder, from the
+ * next load of that texture on; NULL or "" = no look (customlook.c). */
+void designs_set_look(const char *dir);
+
 /* After a texture-cache miss (pump thread): the design's texture for the
  * guest texture whose level-0 bytes are given, or NULL (none: the game's).
  * dec: its level 0 decoded to BGRA (w x h), or NULL for DXT (xfmt names

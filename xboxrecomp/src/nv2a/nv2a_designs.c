@@ -137,7 +137,7 @@ static void read_colours(void)
     fclose(f);
 }
 
-int designs_on(void)
+static int designs_base_on(void)
 {
     const char *v;
     DIR *dir;
@@ -299,6 +299,73 @@ static IDirect3DTexture8 *make_texture(uint8_t *rgba, uint32_t W, uint32_t H, ui
     return tex;
 }
 
+/* A look (customlook.c): a second folder of <key>_<w>x<h>.png, looked at
+ * before the designs folder, switched at run time from the game thread. The
+ * pump thread reads g_look; a table is never freed once handed over (a few
+ * per session at most), so a reader never sees freed memory. */
+typedef struct { char dir[1024]; int n; uint64_t *key; char **png; } Look;
+static Look *volatile g_look;
+
+void designs_set_look(const char *dir)
+{
+    Look *l = NULL;
+    DIR *d;
+    struct dirent *de;
+    if (dir && dir[0] && (d = opendir(dir)) != NULL) {
+        int cap = 0;
+        l = (Look *)calloc(1, sizeof *l);
+        if (l) snprintf(l->dir, sizeof l->dir, "%s", dir);
+        while (l && (de = readdir(d)) != NULL) {
+            uint64_t key;
+            size_t n = strlen(de->d_name);
+            if (n < 20 || strcasecmp(de->d_name + n - 4, ".png") || !parse_key(de->d_name, &key)) continue;
+            if (de->d_name[16] != '.' && de->d_name[16] != '_') continue;
+            if (l->n == cap) {
+                int c = cap ? cap * 2 : 16;
+                uint64_t *k = (uint64_t *)realloc(l->key, (size_t)c * sizeof *k);
+                char **pn = k ? (char **)realloc(l->png, (size_t)c * sizeof *pn) : NULL;
+                if (k) l->key = k;
+                if (!pn) break;
+                l->png = pn;
+                cap = c;
+            }
+            l->key[l->n] = key;
+            l->png[l->n++] = strdup(de->d_name);
+        }
+        closedir(d);
+    }
+    g_look = l;
+    fprintf(stderr, "[DESIGNS] look: %s (%d picture(s))\n", l ? l->dir : "none", l ? l->n : 0);
+}
+
+/* The texture path asks this first: the designs folder or a look. */
+int designs_on(void)
+{
+    return designs_base_on() || g_look != NULL;
+}
+
+static uint8_t *look_rgba(uint64_t key, uint32_t *W, uint32_t *H)
+{
+    Look *l = g_look;
+    char path[1200];
+    uint8_t *file, *rgba;
+    size_t len = 0;
+    int i, iw = 0, ih = 0, ch = 0;
+    if (!l) return NULL;
+    for (i = 0; i < l->n && l->key[i] != key; i++) ;
+    if (i == l->n) return NULL;
+    snprintf(path, sizeof path, "%s/%s", l->dir, l->png[i]);
+    if (!(file = read_all(path, &len))) return NULL;
+    rgba = stbi_load_from_memory(file, (int)len, &iw, &ih, &ch, 4);
+    free(file);
+    if (!rgba || iw < 1 || ih < 1 || iw > 4096 || ih > 4096) {
+        if (rgba) stbi_image_free(rgba);
+        return NULL;
+    }
+    *W = (uint32_t)iw; *H = (uint32_t)ih;
+    return rgba;
+}
+
 IDirect3DTexture8 *designs_texture(const uint8_t *level0, uint32_t n0, uint32_t w, uint32_t h,
                                    uint32_t levels, uint32_t xfmt, const uint8_t *dec)
 {
@@ -307,7 +374,19 @@ IDirect3DTexture8 *designs_texture(const uint8_t *level0, uint32_t n0, uint32_t 
     uint8_t *rgba = NULL;
     uint32_t W = w, H = h;
     IDirect3DTexture8 *tex;
-    if (!designs_on() || !level0 || !n0) return NULL;
+    if (!level0 || !n0) return NULL;
+    if (g_look) {
+        uint32_t lw = 0, lh = 0;
+        key = hdtex_key(level0, n0);
+        if ((rgba = look_rgba(key, &lw, &lh)) != NULL) {
+            tex = make_texture(rgba, lw, lh, levels);
+            stbi_image_free(rgba);
+            if (tex && g_used++ < 200)
+                fprintf(stderr, "[DESIGNS] %016llx: from the look\n", (unsigned long long)key);
+            return tex;
+        }
+    }
+    if (!designs_base_on()) return NULL;
     key = hdtex_key(level0, n0);
     d = design_get(key, 0);
     if (g_export || (d && !d->png)) {

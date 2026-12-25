@@ -52,6 +52,8 @@
 #include "netplay/np_menu.h"
 #include "tvthin.h"
 #include "alttracks.h"
+#include "customlook.h"
+#include "xmashats.h"
 #include "../../xboxrecomp/src/kernel/xbox_perf.h"
 #include "../../xboxrecomp/src/kernel/xbox_memory_layout.h"
 extern void (*perf_lookup(unsigned int xbox_va))(void);
@@ -211,6 +213,14 @@ void hook_kick_0016B440(void)
 
 recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 {
+    /* A remembered "Custom Look" (customlook.h) goes on at the first lookup, before the
+     * title loads its riders; Options would only ask for it after that. Off: nothing. */
+    static int looks_read;
+    if (!looks_read) {
+        looks_read = 1;
+        customlook_lookup(0x000A3260u, 0);
+    }
+
     /* The push-buffer kick -- see the note above. */
     if (xbox_va == 0x0016B440u) return hook_kick_0016B440;
 
@@ -263,6 +273,13 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
      * handed out, and the routed direct calls pass straight through. */
     {
         recomp_func_t fn = knockdown_lookup(xbox_va);
+        if (fn) return fn;
+    }
+
+    /* Santa hats on the riders in December (XBOX_XMAS_HATS, see xmashats.h);
+     * before the fades: its strip draw goes on to theirs. */
+    {
+        recomp_func_t fn = xmashats_lookup(xbox_va);
         if (fn) return fn;
     }
 
@@ -377,6 +394,12 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
         if (xbox_va == 0x000AD4A0u && g_perf_on) next = perf_lookup(xbox_va);
         if (xbox_va == 0x000AD4A0u && !next && g_fps_cap_on) next = fps_cap_lookup(xbox_va);
         fn = alttracks_lookup(xbox_va, next);
+        /* "Custom Look" in Options (XBOX_CUSTOM_LOOK, customlook.h): its hooks
+         * take only its own objects and hand every other to fn (or the game's). */
+        {
+            recomp_func_t cl = customlook_lookup(xbox_va, fn);
+            if (cl) return cl;
+        }
         if (fn) return fn;
     }
 

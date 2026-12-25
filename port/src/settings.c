@@ -109,6 +109,9 @@ static const SettingChoice k_snow_look[] = {
 };
 /* XBOX_WEATHER (weather.h): the original game's snowfall fog, or the
  * snowfall without it, as in the PS2 version. */
+static const SettingChoice k_xmas_hats[] = {
+    { "auto", "In December" }, { "on", "Always" }, { "off", "Never" },
+};
 static const SettingChoice k_weather[] = {
     { "original", "Original" }, { "ps2", "PS2" },
 };
@@ -312,6 +315,12 @@ static const SettingDef k_reg[SETTINGS_COUNT] = {
     [S_ALT_TRACKS_LIFTRIDE] = { "Game", "AltTracksLiftRide", T_NONE, NULL, "Track pack lifts",
         "With a track pack that has lifts, in Freeride: the venue carousel lists the pack's lifts (pick one to start at its top), and riding into a lift's bottom station takes you to the top of that lift (lifts\\lifts.txt in the pack). Off: Freeride's venues and the pack's run.",
         BOOL_("0"), "XBOX_ALTTRACKS_LIFTRIDE", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_CUSTOM_LOOK] = { "Game", "CustomLook", T_NONE, NULL, "Custom looks",
+        "A \"Custom Look\" item in the game's Options (open it with the Options button, e.g. on the rider select): pick one of your own looks from the looks folder beside the game, or Original. A look is a folder with rider files (data\\char) and pictures (designs) you made from your own disc; it shows from the next race. Off: the game's Options.",
+        BOOL_("0"), "XBOX_CUSTOM_LOOK", SETTING_PC | SETTING_HIDDEN, NOP },
+    [S_XMAS_HATS] = { "Game", "SantaHats", T_GAME, "HOLIDAYS", "Santa hats",
+        "A Santa hat on every rider, in the menus and on the course. In December: on for the whole of December by this device's date, off the rest of the year. Looks only; the riding is the same.",
+        CHOICE(k_xmas_hats, "auto"), "XBOX_XMAS_HATS", SETTING_PC, NOP },
     [S_VIDEOS] = { "Display", "Videos", T_DISPLAY, "WIDE SCREENS", "Movies",
         "The intro and the other movies. Fill the screen shows the picture as large as your screen allows, without the black border the game draws round it; Original shows it as on a 4:3 TV.",
         CHOICE(k_videos, "fit"), "XBOX_VIDEO_FIT", 0, NOP },

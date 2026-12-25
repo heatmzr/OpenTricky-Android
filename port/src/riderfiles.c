@@ -80,6 +80,26 @@ static void *rewrite(const char *xbox_path, const void *data, uint32_t size, uin
     return buf;
 }
 
+/* customlook.c: rider files from <root>/data/char from now on ("" = the disc's
+ * again). Takes effect at the next open of a rider file (the next race or
+ * rider screen). Installs the file hook the first time it is asked. */
+void riderfiles_set_root(const char *root)
+{
+    static int hooked;
+    size_t i;
+    char tmp[sizeof s_root];
+    snprintf(tmp, sizeof tmp, "%s", root ? root : "");
+    memcpy(s_root, tmp, sizeof s_root);
+    for (i = 0; s_root[i]; i++) if (s_root[i] == '\\') s_root[i] = '/';
+    while (i > 1 && s_root[i - 1] == '/') s_root[--i] = 0;
+    if (s_root[0] && !hooked) {
+        hooked = 1;
+        xbox_file_add_hook_large(match, rewrite);
+    }
+    if (s_root[0]) printf("RiderFiles: rider files from %s/data/char\n", s_root);
+    else printf("RiderFiles: rider files from the disc\n");
+}
+
 void riderfiles_init(void)
 {
     const char *e = getenv("XBOX_RIDER_FILES");
@@ -99,8 +119,6 @@ void riderfiles_init(void)
     } else {
         snprintf(s_root, sizeof s_root, "%s", e);
     }
-    for (i = 0; s_root[i]; i++) if (s_root[i] == '\\') s_root[i] = '/';
-    while (i > 1 && s_root[i - 1] == '/') s_root[--i] = 0;
-    xbox_file_add_hook_large(match, rewrite);
-    printf("RiderFiles: rider files from %s/data/char\n", s_root);
+    (void)i;
+    riderfiles_set_root(s_root);
 }
