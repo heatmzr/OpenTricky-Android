@@ -11,14 +11,15 @@
 - **Menus by tap, nearly everywhere (phone, tablet):** Options with its sliders, the Trick Book, name entry, outfit,
   board and Rider Profile screens, and the pause menu. In a race the pause menu shows the D-pad, ✕ and ○ instead of
   the race buttons. A step the game misses is made again.
-- **Santa hats** on every rider in December, by the device's own date. *Santa hats* in the settings: *In December*,
+- **Santa hats** on every rider in December, by the device's own date. In Options → Extras: *In December*,
   *Always* or *Never*. Looks only. Off on a TV unless you add `XBOX_XMAS_HATS=auto` to `SSX Tricky env.txt`.
 - **Custom looks:** pick one of your own looks in Options → Extras. You make the
   looks yourself, from your own disc ([custom riders](docs/custom-riders.md)); none come with the app.
 - **Custom mountains:** more than one pack in the picker, packs made of several routes, races on a pack
   and moving lift chairs (both off until you turn them on in Options → Extras → Mountain packs). None come with the app.
-- **Far mountains** for packs that carry them (`XBOX_FAR_LAND=1`), courses with more than 10,000 pieces of terrain,
-  and room for twice as many objects (`XBOX_DRAW_POOL=1`). The first and last are off by default.
+- **Far mountains** for packs that carry them, courses with more than 10,000 pieces of terrain, and room for twice
+  as many objects. Far mountains and more objects are off by default: Options → Extras, or `XBOX_FAR_LAND=1` and
+  `XBOX_DRAW_POOL=1`.
 - **A short controls guide** on phones and tablets, in Options → Extras (off by default).
 - **HD texture packs on phones:** a phone uses a pack by itself when you copy one into the `hd` folder
   ([guide](docs/android/TEXTURE-PACKS.md)); on a tablet it stays off until you turn it on. Not yet tried on a phone.

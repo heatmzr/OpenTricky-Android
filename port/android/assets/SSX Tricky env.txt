@@ -30,9 +30,9 @@ OT_TOUCH_MENU_BUTTONS=auto
 # The stick also presses the D-pad when pushed past half way (prewind, late
 # and rail spins read the D-pad only). 0: off.
 #OT_TOUCH_STICK_DPAD=1
-# Tilt steering: turn the phone like a wheel to steer (centres at each
-# race start; the stick wins). 1: on from the start. The EDIT button's
-# TILT ON/OFF switches it too, and remembers.
+# Tilt steering: easier in the game, in Options, Extras, or with the EDIT
+# button's TILT ON/OFF; both remember. Turn the phone like a wheel to steer
+# (centres at each race start; the stick wins). 1: on from the start.
 #OT_TOUCH_TILT=0
 # The touch buttons' names: ps (✕ ○ □ △, L1 R1 L2 R2), xbox (A B X Y, LB RB
 # LT RT) or gc (GameCube: A jump, B boost, L R Z). The EDIT button's NAMES
@@ -43,7 +43,7 @@ OT_TOUCH_MENU_BUTTONS=auto
 #XBOX_CTL_STICK_TRICKS=1
 
 # ── Troubleshooting ─────────────────────────────────────────────────
-# 1: the frame rate in the top-left corner of the picture.
+# 1: the frame rate in the top-left corner of the picture (or Options, Extras).
 #XBOX_SHOW_FPS=1
 # 1: logs every change of what player 1's pad sends ([PAD] lines).
 #OT_PAD_TRACE=1
@@ -68,7 +68,8 @@ OT_TOUCH_MENU_BUTTONS=auto
 # Going Tricky: duck (your music turns down for the Tricky run), pause, or off.
 #OT_TRICKY_MUSIC=duck
 #OT_TRICKY_DUCK_MAX=12
-# Your music in the menus and while a course loads: pause (the game's menu
+# Your music in the menus (or Options, Extras, Music in menus) and while a
+# course loads: pause (the game's menu
 # music plays meanwhile; yours plays again when the ride starts) or play.
 #OT_MUSIC_MENUS=pause
 # How far the game's effects, speech and announcer may be raised in a race

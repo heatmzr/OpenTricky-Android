@@ -104,7 +104,7 @@ This all comes from reading the translated code, not from running it. See "Not t
   - **Limiter:** a peak limiter with a ceiling of −1 dBFS and about 150 ms release.
   - **When it runs:** only in a race, while your music plays, outside a Tricky duck or pause.
   - **Holding steady:** your music counts as playing after 1 s. While riding, it counts as stopped only after 6 s (1 s in the menus), so a track change or buffering in your music app doesn't bring the game's music up for a moment. After the game starts your music again (at the ride's start, or after a Tricky pause), the game's music stays down for 10 s while your app gets going.
-- Your music app is paused in the menus and while a course loads (`OT_MUSIC_MENUS`), and plays again when the ride starts, so menus get the game's own music. `OT_MUSIC_MENUS=play` keeps it playing there.
+- Your music app is paused in the menus and while a course loads (`OT_MUSIC_MENUS`), and plays again when the ride starts, so menus get the game's own music. **Options → Extras → Music in menus: Plays on** (or `OT_MUSIC_MENUS=play`) keeps it playing there.
 
 ### 5. Bluetooth headphones
 

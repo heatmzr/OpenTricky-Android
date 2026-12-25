@@ -75,7 +75,7 @@ Sources were checked on 2026-12-18. Items marked *unverified* came from player r
 
 ### Tilt steering (optional, off by default)
 
-Turn the phone like a steering wheel to steer left and right. It is off at first, and the editor's **TILT ON / OFF** button switches it, with the choice saved. That way whoever is holding the phone can try it without touching a file. `OT_TOUCH_TILT=1` in env.txt turns it on from the start.
+Turn the phone like a steering wheel to steer left and right. It is off at first. Switch it in the game's **Options → Extras → Tilt steering**, or with the editor's **TILT ON / OFF** button; both are the same switch, and the choice is saved. That way whoever is holding the phone can try it without touching a file. `OT_TOUCH_TILT=1` in env.txt turns it on from the start.
 
 - **Centring**: it centres on however you hold the phone when a race starts, and when you switch it on. There is no fixed "flat" position to learn.
 - **Feel**: 2.5° of play in the middle, and full lock at 25°. It is lightly smoothed against shaky hands. Lying flat, it does nothing.

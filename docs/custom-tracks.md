@@ -32,8 +32,8 @@ the Quest as lines in `SSX Tricky env.txt`:
 | Variable | Default | What it does |
 |---|---|---|
 | `XBOX_ALTTRACKS_PACKS=<file>` | `alttracks/packs.txt` | The list of further packs for the picker ([below](#several-packs-packstxt)) |
-| `XBOX_ALTTRACKS_RACE=1` | off | Races and Showoff on a pack ([below](#races-on-a-pack)) |
-| `XBOX_ALTTRACKS_CHAIRS=1` | off | Moving lift chairs ([below](#moving-lift-chairs)) |
+| `XBOX_ALTTRACKS_RACE=1` | off | Races and Showoff on a pack ([below](#races-on-a-pack)); also Options → Extras → Mountain packs |
+| `XBOX_ALTTRACKS_CHAIRS=1` | off | Moving lift chairs ([below](#moving-lift-chairs)); also Options → Extras → Mountain packs |
 | `XBOX_ALTTRACKS_CHAIRS_SPEED=<m/s>` | 2.5 | Their speed, above 0 and below 20 |
 
 The folder name may contain only letters, digits, `-` and `_`. A relative pack folder is
@@ -117,7 +117,8 @@ alttracks/eastbowl/
 
 ## Races on a pack
 
-The game offers Untracked in Freeride only. With `XBOX_ALTTRACKS_RACE=1`, it can also be
+The game offers Untracked in Freeride only. With **Races on the pack** in Options → Extras → Mountain packs (from the next
+start), or `XBOX_ALTTRACKS_RACE=1`, it can also be
 picked in the race and Showoff modes while a pack is the chosen mountain. That is the
 `AltTracks` pack at first, then the one you last picked under SELECT MOUNTAIN. After
 *Built-in tracks*, Untracked is closed there again.
@@ -130,7 +131,8 @@ picked in the race and Showoff modes while a pack is the chosen mountain. That i
 
 ## Moving lift chairs
 
-With `XBOX_ALTTRACKS_CHAIRS=1`, the chairs that a pack has placed along its lifts move. This
+With the moving chairs on in **Options → Extras → Mountain packs** (from the next start), or `XBOX_ALTTRACKS_CHAIRS=1`, the chairs
+that a pack has placed along its lifts move. This
 works in every mode, with or without lift riding.
 
 - Only copies of the game's own chair (the one on Snowdream) are recognised, up to 2,048.
@@ -157,5 +159,5 @@ crashes or freezes. Keep a pack course within:
 - 4,000 models;
 - 65,535 course vertices.
 
-Per frame, the game draws at most 1,700 objects (3,400 with `XBOX_DRAW_POOL=1`) and 2,560
+Per frame, the game draws at most 1,700 objects (3,400 with **More objects** in Options → Extras → Mountain packs, or `XBOX_DRAW_POOL=1`) and 2,560
 terrain patch nodes.

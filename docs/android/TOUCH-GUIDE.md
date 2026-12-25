@@ -7,12 +7,16 @@ Android Emulator (2026-12-22, before the pause menu took taps): the four pages a
 Not on a phone in hand yet. The moves themselves are taught by
 the game's own Trick Tutorial.
 
-| `OT_TOUCH_GUIDE` in `SSX Tricky env.txt` | Pages | Hints |
-|---|---|---|
-| `0` or not set | no | no |
-| `1` | once, then never again | yes |
-| `again` | once every start | yes |
-| `hints` | no | yes |
+Switch it in the game's **Options → Extras → Controls guide**: *Off*, *Once*, *Every start* or *Hints only*. It
+takes effect at once; the pages come up the next time you are on Select Mode. The same choice as a line in
+`SSX Tricky env.txt` (a line there wins over the menu):
+
+| Options → Extras | `OT_TOUCH_GUIDE` in `SSX Tricky env.txt` | Pages | Hints |
+|---|---|---|---|
+| Off | `0` or not set | no | no |
+| Once | `1` | once, then never again | yes |
+| Every start | `again` | once every start | yes |
+| Hints only | `hints` | no | yes |
 
 **The pages** are four still screens over Select Mode: how to hold the phone, steering, jumping and grabbing, and
 the extras (cancel a jump, shove, reset, moving the buttons). A tap turns the page. SKIP, top right, or the system
