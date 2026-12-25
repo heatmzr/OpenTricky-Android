@@ -23,7 +23,7 @@
  *   OT_XR_SCREEN_WIDTH=2.8   metres
  *   OT_XR_SCREEN_Y=0.0       metres above eye height at the last recentre
  *   OT_VR_PAUSE_ON_FOCUS_LOSS=1  press Start once when the session loses focus
- *   OT_XR_MODE=chase         screen | screen3d | chase | pov (ot_xr.h; the game's
+ *   OT_XR_MODE=screen        screen | screen3d | chase | pov (ot_xr.h; the game's
  *                            side is port/src/vr_stereo.c). Both sticks held 1 s:
  *                            the next mode.
  *   OT_XR_PREDICT=1          eyes for the game located this many refreshes ahead
@@ -310,7 +310,7 @@ int ot_xr_mode(void)
 {
     if (s_mode < 0) {
         const char *e = getenv("OT_XR_MODE");
-        int m = OT_XR_MODE_CHASE, i;
+        int m = OT_XR_MODE_SCREEN, i;    /* no line: the flat screen */
         if (e && *e) for (i = 0; i < OT_XR_MODE_COUNT; i++) if (!strcasecmp(e, k_mode_name[i])) m = i;
         s_mode = m;
         LOG("view mode %s (OT_XR_MODE; Menu held: the picker; both sticks held 1 s: next mode)", k_mode_name[m]);
