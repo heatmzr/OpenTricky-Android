@@ -18,8 +18,8 @@
 - **A short controls guide** on phones (`OT_TOUCH_GUIDE=1`, off by default).
 - **HD texture packs on phones:** a phone uses a pack by itself when you copy one into the `hd` folder
   ([guide](docs/android/TEXTURE-PACKS.md)); on a tablet it stays off until you turn it on. Not yet tried on a phone.
-- **Knockdown** (off by default, not yet played with these additions): KO and fall counts on screen, and results by
-  knockdowns minus falls. That order is our own choice; the original's results use the normal race order.
+- **Knockdown** (`XBOX_KNOCKDOWN=1`, off by default): KO and fall counts on screen. Not tested yet. The results screen
+  keeps the normal race order.
 - Quest, off by default because they are not fully checked in a headset yet: a short controls guide (`OT_VR_GUIDE=1`),
   pointing at the menus (`OT_VR_POINT=1`),
   also in the jukebox and on the name keyboards, and the controllers drawn with lettered buttons
@@ -44,7 +44,6 @@ the items. If you update from Alpha 1, your own settings stay as they are.
   lifts. In a race nothing changes. Not yet tried on a device.
 - The logs of the last five starts are kept (`SSX Tricky.log.1` to `.5`).
 - `SantaHats` and `CustomLook` in `settings.ini` work.
-- Lamps on the course glow as bright as on the PC (before: about twice as bright).
 - Custom mountains: a reset after *Restart* goes back to the course, not to the lift ridden last; and after you quit
   a ride and pick another lift, a reset no longer goes to a lift of the ride before.
 

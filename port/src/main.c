@@ -123,7 +123,6 @@ void fork_riderlist_note(uint32_t kind, uint32_t race, uint32_t tick, uint32_t r
 #include "strmwalk.h"
 #include "chantfix.h"
 #include "riderlod.h"
-#include "knockdown.h"
 #include "tvthin.h"
 #include "rider_solid.h"
 #include "weather.h"

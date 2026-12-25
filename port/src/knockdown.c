@@ -62,24 +62,18 @@ KD_HOOK(0006C9A0, RecordRaceResult)
 
 unsigned long long knockdown_calls(void) { return s_calls; }
 
-/* ---- What the cut knockdown screens would have shown ---------------------- */
+/* ---- The count the cut knockdown HUD would have shown --------------------- */
 
 #define APP             0x001E3C7Cu     /* app: +0x60 the HUD font, +0x72C the level */
 #define APP_FONT        0x60u
 #define APP_LEVEL       0x72Cu
-#define LEVEL_RACE      0x1Cu
-#define RACE_COUNT      0x88u           /* riders in the race */
-#define RACE_RIDERS     0xC4u           /* rider pointers by slot */
-#define R_PLACE         0x140u
 #define R_DEALT         0x56DCu         /* knockdowns dealt */
 #define R_FALLS         0x56E0u         /* falls */
-#define RESULT_ORDER    0x001DF3F8u     /* final order: place -> rider slot */
 #define TEXT_COLOUR     0x001BAF70u     /* 4 floats read by the text draw */
 #define KD_TEXT_SCALE   0.8f
 
 void sub_000C6730(void);    /* HUD_DrawRaceOverlay (thiscall HUD, (rider, y, x, w, h), ret 20) */
 void sub_000C3110(void);    /* Text_DrawRight (thiscall font, (scale, x, y, str), ret 16) */
-void sub_0002E2D0(void);    /* Race_BuildResults (thiscall race, (arg), ret 4) */
 
 static int kd_active(void)
 {
@@ -95,13 +89,6 @@ static uint32_t kd_rider(uint32_t a0)
     if (a0 < 4u && ok_ptr(app) && ok_ptr(lvl = MEM32(app + APP_LEVEL)))
         return MEM32(lvl + (a0 << 7) + 0xA4u);          /* a player index */
     return 0;
-}
-
-static int kd_score(uint32_t rider)
-{
-    int d = (int)MEM32(rider + R_DEALT), f = (int)MEM32(rider + R_FALLS);
-    if (d < 0 || d > 9999 || f < 0 || f > 9999) return 0;
-    return d - f;
 }
 
 /* One line of text at (x, y), right-aligned, with the game's HUD font. */
@@ -148,34 +135,6 @@ void knockdown_hud_body(void)
     kd_text_right(x + w - 24.0f, y + 50.0f, buf);
 }
 
-/* The final order: the game sorts a race by its race key; a knockdown race
- * is won on knockdowns dealt minus falls, ties kept in the race order. */
-void hook_knockdown_0002E2D0(void)
-{
-    uint32_t race = g_ecx, arg = MEM32(g_esp + 4u), n, i, j, slot[16];
-    int key[16];
-    if (!kd_active()) { sub_0002E2D0(); return; }
-    sub_0002E2D0();
-    if (!ok_ptr(race) || (n = MEM32(race + RACE_COUNT)) < 2u || n > 16u) return;
-    for (i = 0; i < n; i++) {
-        uint32_t r;
-        slot[i] = MEM32(RESULT_ORDER + 4u * i);
-        if (slot[i] >= n || !ok_ptr(r = MEM32(race + RACE_RIDERS + 4u * slot[i]))) return;
-        key[i] = kd_score(r);
-    }
-    for (i = 1; i < n; i++)                         /* stable: insertion sort */
-        for (j = i; j > 0 && key[j - 1] < key[j]; j--) {
-            int k = key[j]; uint32_t s = slot[j];
-            key[j] = key[j - 1]; slot[j] = slot[j - 1];
-            key[j - 1] = k; slot[j - 1] = s;
-        }
-    for (i = 0; i < n; i++) {
-        MEM32(RESULT_ORDER + 4u * i) = slot[i];
-        if ((int32_t)arg >= 0) MEM32(MEM32(race + RACE_RIDERS + 4u * slot[i]) + R_PLACE) = i;
-    }
-    fprintf(stderr, "[KNOCKDOWN] results by knockdowns: winner slot %u (%d)\n", slot[0], key[0]);
-}
-
 void knockdown_init(void)
 {
     const char *e = getenv("XBOX_KNOCKDOWN");
@@ -196,6 +155,5 @@ void (*knockdown_lookup(unsigned int xbox_va))(void)
     if (xbox_va == 0x00047C40u) return hook_knockdown_00047C40;
     if (xbox_va == 0x00047C90u) return hook_knockdown_00047C90;
     if (xbox_va == 0x0006C9A0u) return hook_knockdown_0006C9A0;
-    if (xbox_va == 0x0002E2D0u) return hook_knockdown_0002E2D0;
     return 0;
 }

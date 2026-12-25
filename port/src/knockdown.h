@@ -8,8 +8,9 @@
  * hits, falls counted, every AI a rival. Its menus, HUD, loading art and
  * results page were cut, so a race run in mode 0 ends on a results screen
  * that never appears. Here a Single Event race (mode 2) stays mode 2 for all
- * its screens, and only the knockdown rule functions run in mode 0 (see
- * docs/re/notes/knockdown-mode.md). Off: every hook calls straight through.
+ * its screens, and only the knockdown rule functions run in mode 0. The results
+ * screen keeps the race's own order: the game has no results order for
+ * knockdowns. Off: every hook calls straight through.
  */
 #ifndef KNOCKDOWN_H
 #define KNOCKDOWN_H
