@@ -233,6 +233,7 @@ static void nn_mlock_release(void) {}
 #define NN_ROSTER_VA  0x001DE900u
 #define NN_ROSTER_N   0x001DE8FCu
 #define NN_STRIDE     0x98u
+#define NN_LOOK       0x7Du         /* desc +0x00..+0x7C: name, character, outfit, board (not the pad port +0x7D) */
 #define NN_RNG_A_VA   0x001FAD70u
 #define NN_RNG_B_VA   0x001FAD88u
 #define NN_MAXR       16u
@@ -260,6 +261,10 @@ typedef struct { uint32_t magic; uint8_t type, proto; uint16_t load; uint8_t pid
 typedef struct { char name[20]; uint32_t value; } nn_set_ent;
 typedef struct { uint32_t mem_ok, n; uint32_t mem[NN_NMEM]; nn_set_ent e[NN_NSET]; } nn_settings;
 typedef struct { nn_hdr h; nn_settings set; } nn_hello;            /* HELLO, REFUSE */
+/* REQ_SETUP from a guest with XBOX_NET_OWN=1: its own rider's descriptor
+ * bytes, which the host writes into that guest's slot (a plain REQ_SETUP is
+ * just the header). */
+typedef struct { nn_hdr h; uint8_t look[NN_LOOK]; uint8_t pad[3]; } nn_req_look;
 typedef struct {
     nn_hdr   h;
     uint32_t track, mode, seed9c, nroster, human;
@@ -305,6 +310,8 @@ static struct {
     int32_t  pace;              /* max lead (ticks) over the others, 0 = off */
     uint32_t track_req;         /* host, test: XBOX_NET_TRACK */
     uint32_t max_players;       /* XBOX_NET_PLAYERS (host) */
+    int      own;               /* XBOX_NET_OWN=1 (guest): ride my own character, outfit and board */
+    int      test_pos;          /* XBOX_NET_TEST_POS=1: every rider's position every 10 s (compare copies) */
 } s_cfg;
 #define NN_UNSET 0xFFFFFFFFu
 
@@ -321,6 +328,7 @@ typedef struct {
     int32_t  latest_k;
     int32_t  ck[NN_RING]; uint32_t cv[NN_RING];
     int32_t  sk[NN_SNAPS]; uint8_t sv[NN_SNAPS][NN_SNAP_SZ];
+    uint8_t  look[NN_LOOK]; int look_ok;  /* host: this guest's own rider (XBOX_NET_OWN) */
 } nn_peer;
 
 static nn_sock_t s_sock = NN_BADSOCK;
@@ -603,6 +611,7 @@ static int nn_host_pid_locked(const struct sockaddr_in *from, int type)
                 continue;       /* just lost in the current race: keep its id a little */
             memset(&g->addr, 0, sizeof g->addr);
             g->addr = *from; g->used = 1; g->connected = 0; g->bye = 0; g->last_rx_ms = 0;
+            g->look_ok = 0;                 /* a new player in this place */
             nn_peer_reset_race(g);
             return (int)i;
         }
@@ -635,6 +644,27 @@ static void nn_store_tick(nn_peer *g, const nn_tick *t, int len)
         g->sk[at] = t->snap_k;
         memcpy(g->sv[at], t->snap, NN_SNAP_SZ);
     }
+}
+
+/* Host: a guest's own rider (XBOX_NET_OWN). Only the character id is checked
+ * (it indexes the game's tables); the rest comes from the same game's own
+ * descriptor builder on the guest. */
+static void nn_take_look_locked(nn_peer *g, int pid, const uint8_t *look)
+{
+    uint32_t ch, model, j;
+    int named = 0;
+    memcpy(&ch, look + 0x50, 4); memcpy(&model, look + 0x54, 4);
+    if (ch > 11u || model > 11u) {
+        if (g->look_ok != -1) fprintf(stderr, "[NET] player %d: own rider with character %u/%u: ignored\n", pid, ch, model);
+        g->look_ok = -1;
+        return;
+    }
+    for (j = 0x04; j < 0x1E; j++) if (!look[j]) { named = 1; break; }
+    if (g->look_ok != 1 || memcmp(g->look, look, NN_LOOK) != 0)
+        fprintf(stderr, "[NET] player %d rides its own character %u (%.26s)\n", pid, ch, named ? (const char *)look + 4 : "?");
+    memcpy(g->look, look, NN_LOOK);
+    if (!named) g->look[0x1D] = 0;
+    g->look_ok = 1;
 }
 
 /* Receives a packet (network thread), lock held. An answer goes into
@@ -693,6 +723,7 @@ static int nn_rx_locked(uint8_t *b, int len, const struct sockaddr_in *from, uin
         case T_HB: g->connected = 1; g->bye = 0; break;
         case T_REQ_SETUP: {
             /* load = the last race this guest played (0xFFFF: none) */
+            if (len >= (int)sizeof(nn_req_look)) nn_take_look_locked(g, pid, ((const nn_req_look *)b)->look);
             int ok = s_n.setup_load >= 0 && s_n.setup_load != (int)h->load
                      && s_n.setup.slot_of[pid] != NN_UNSET
                      && (s_n.go_load != s_n.setup_load || (s_n.go.active & NN_BIT(pid)));
@@ -1009,7 +1040,33 @@ static int c_setup(void)
     }
     return r;
 }
-static void q_setup(void) { nn_send_small(T_REQ_SETUP, s_r.last_race >= 0 ? s_r.last_race : 0xFFFF); }
+static uint8_t s_mylook[NN_LOOK];
+static int s_mylook_ok;
+static void q_setup(void)
+{
+    int last = s_r.last_race >= 0 ? s_r.last_race : 0xFFFF;
+    if (s_cfg.own && s_mylook_ok) {
+        nn_req_look q;
+        memset(&q, 0, sizeof q);
+        nn_hdr_set(&q.h, T_REQ_SETUP, last);
+        memcpy(q.look, s_mylook, NN_LOOK);
+        nn_send(&q, sizeof q);
+    } else nn_send_small(T_REQ_SETUP, last);
+}
+/* Guest, XBOX_NET_OWN: my rider as my own menus built it (the human entry of
+ * my roster, before the host's roster is copied over it). */
+static void nn_capture_look(void)
+{
+    uint32_t n = MEM32(NN_ROSTER_N), i, j;
+    if (n > NN_MAXR) n = NN_MAXR;
+    for (i = 0; i < n; i++)
+        if ((int8_t)MEM8(NN_ROSTER_VA + i * NN_STRIDE + 0x7Du) >= 0) {
+            for (j = 0; j < NN_LOOK; j++) s_mylook[j] = MEM8(NN_ROSTER_VA + i * NN_STRIDE + j);
+            if (!s_mylook_ok) fprintf(stderr, "[NET] own rider: character %u, sent to the host\n", MEM32(NN_ROSTER_VA + i * NN_STRIDE + 0x50u));
+            s_mylook_ok = 1;
+            return;
+        }
+}
 
 static void nn_load_host(void)
 {
@@ -1051,6 +1108,15 @@ static void nn_load_host(void)
     s->slot_of[0] = h;
     for (i = 1; i < NN_MAXP; i++) s->slot_of[i] = (i - 1u < nc && i < s_cfg.max_players) ? cand[i - 1u] : NN_UNSET;
     memcpy(s_r.slot_of, s->slot_of, sizeof s_r.slot_of);
+    for (i = 1; i < NN_MAXP; i++) {
+        /* guests' own riders (XBOX_NET_OWN), before the original loads the race */
+        uint32_t k = s->slot_of[i], j, was;
+        if (k == NN_UNSET || k >= n || s_n.p[i].look_ok != 1 || !s_n.p[i].connected || s_n.p[i].bye) continue;
+        was = MEM32(NN_ROSTER_VA + k * NN_STRIDE + 0x50u);
+        for (j = 0; j < NN_LOOK; j++) MEM8(NN_ROSTER_VA + k * NN_STRIDE + j) = s_n.p[i].look[j];
+        fprintf(stderr, "[NET] load %d (host): player %u's own rider in slot %u: character %u (was %u)\n", s_r.load, i,
+                k, MEM32(NN_ROSTER_VA + k * NN_STRIDE + 0x50u), was);
+    }
     memset(s->roster, 0, sizeof s->roster);
     for (i = 0; i < n * NN_STRIDE; i++) s->roster[i] = MEM8(NN_ROSTER_VA + i);
     s_n.setup_load = s_r.load;
@@ -1064,6 +1130,7 @@ static void nn_load_guest(void)
     nn_setup s;
     uint32_t i, track = MEM32(0x001DEC90u), me;
     int pid;
+    if (s_cfg.own) nn_capture_look();
     if (!nn_wait(c_setup, q_setup, "host roster")) { s_r.solo = 1; return; }
     nn_lock(); s = s_n.r_setup; pid = s_n.my_pid; nn_unlock();
     nn_settings_capture();
@@ -1736,6 +1803,20 @@ static void nn_player_after(uint32_t rider, uint32_t pcmd)
         nn_send(&t, NN_TICK_NOSNAP);
     }
     if (k > 0 && k % 1200 == 0) nn_stats("summary");
+    if (s_cfg.test_pos && k > 0 && k % 600 == 0) {
+        /* test: the same tick on every copy; AI riders should agree (players
+         * are corrected by their owner's snapshots anyway) */
+        char line[512];
+        int o = snprintf(line, sizeof line, "[NET] test pos k=%d:", k);
+        uint32_t n = MEM32(race + 0x88u), j;
+        for (j = 0; j < n && j < NN_MAXR && o < (int)sizeof line - 48; j++) {
+            uint32_t r = MEM32(race + 0xC4u + 4u * j);
+            if (r) o += snprintf(line + o, sizeof line - (size_t)o, " s%u %.0f,%.0f,%.0f f%d", j,
+                                 MEMF(r + 0x170u), MEMF(r + 0x174u), MEMF(r + 0x178u),
+                                 (int)(int32_t)MEM32(r + 0x448u));   /* finish time, -1 racing */
+        }
+        fprintf(stderr, "%s\n", line);
+    }
     for (i = 0; i < (uint32_t)s_cfg.n_test_reset; i++)
         if (k == s_cfg.test_reset[i]) {
             /* test: a reset the other copies cannot see coming (not in the command) */
@@ -1852,6 +1933,8 @@ static void nn_start(const char *e)
         return;
     }
     if (s_cfg.port <= 0 || s_cfg.port > 65535) { fprintf(stderr, "[NET] port %d invalid: off\n", s_cfg.port); return; }
+    v = getenv("XBOX_NET_OWN");     s_cfg.own = v && atoi(v) != 0;
+    v = getenv("XBOX_NET_TEST_POS"); s_cfg.test_pos = v && atoi(v) != 0;
     v = getenv("XBOX_NET_SLOT");    s_cfg.slot_req = (v && *v) ? (uint32_t)atoi(v) : NN_UNSET;
     v = getenv("XBOX_NET_HZ");      s_cfg.period = (v && atoi(v) > 0 && atoi(v) <= 60) ? 60u / (uint32_t)atoi(v) : 3u;
     v = getenv("XBOX_NET_TIMEOUT"); s_cfg.timeout_ms = 1000.0 * ((v && atof(v) > 0) ? atof(v) : 3.0);
