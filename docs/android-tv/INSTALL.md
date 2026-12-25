@@ -10,8 +10,8 @@ Never share or upload the game files. Please don't share your own builds either:
 ## Install a release
 
 You need:
-- a **Chromecast with Google TV** (the release APK is the 32-bit build it needs; it also runs on 64-bit
-  Android TV devices), Android 10 or later;
+- a **Chromecast with Google TV** (the release APK is the 32-bit build it needs; other Android TV
+  devices need 32-bit app support, and none has been tried), Android 10 or later;
 - a disc image (`.iso` or `.xiso`; Alpha 1 finds only `.iso`) of your own *SSX Tricky* Xbox disc, USA
   release; no game files come with the app;
 - a computer on the same network with **adb** (Android's
@@ -34,10 +34,12 @@ You need:
 
 **Updating from an older release:** connect adb (section 1), then only the install command in step 3. The game
 folder and your saves stay on the TV. An APK signed with a different key (for
-example one you built yourself) does not install over it: uninstalling first deletes the saves.
+example one you built yourself) does not install over it: uninstalling first deletes the saves
+and the game folder. Only one of the two can be on a TV: they are the same app to Android.
 After an update from Alpha 1, the app is called **Tricky Unbound** instead of *SSX Tricky (OpenTricky)* in the apps row.
 
-Expect about 9-12 frames per second in races on a Chromecast with Google TV: playable, not smooth. Problems:
+Expect about 9-12 frames per second in races on a Chromecast with Google TV (measured before Alpha 2), and races
+that run in slow motion: about 84 % of real speed on one course. Alpha 2 itself has not been run on a TV yet. Problems:
 see [Help and bugs](../../README.md#help-and-bugs) in the README, and give your device model;
 please don't attach game files or builds.
 
@@ -137,6 +139,7 @@ D=/sdcard/Android/data/com.opentricky.tv/files
 S=<tv-address>:<port>
 MSYS_NO_PATHCONV=1 adb -s $S shell "mkdir -p $(cd build/tv-game && find game -type d | sed "s|^|$D/|" | tr '\n' ' ')"
 MSYS_NO_PATHCONV=1 adb -s $S push build/tv-game/game $D/
+MSYS_NO_PATHCONV=1 adb -s $S shell chmod -R a+rwX $D/game
 ```
 
 About 5-10 minutes over Wi-Fi.
@@ -183,8 +186,10 @@ adb -s <tv-address>:<port> pull /sdcard/Android/data/com.opentricky.tv/files/Sav
 adb -s <tv-address>:<port> uninstall com.opentricky.tv
 ```
 
-## Status (Alpha 1, 2026-12-20)
+## Status
 
-On a Chromecast with Google TV 4K (32-bit build): installs, the remote works in menus, and races run at
-about 9-12 frames per second (the game's logic is kept at full rate; the picture is what drops). A Bluetooth
-controller has not been tested on a TV yet. Speed work continues; see [FEASIBILITY.md](FEASIBILITY.md).
+**Alpha 2 has not been run on a TV yet.** Earlier 32-bit builds of this code, on a Chromecast with Google TV 4K:
+they install, the remote works in menus, and races run at about 9-12 frames per second and in slow motion (about
+84 % of real speed on Garibaldi, measured on a later test build). Never tried on a TV: a Bluetooth controller,
+two-player split screen, a disc image on a USB drive, and any other TV device. Local multiplayer can't work in
+the TV app: it has no network permission. Speed work continues; see [FEASIBILITY.md](FEASIBILITY.md).

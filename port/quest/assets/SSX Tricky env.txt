@@ -96,4 +96,12 @@ XBOX_SHOW_FPS=0
 # Button pictures in menus, lessons and trick text: the Touch controller's
 # button that does each thing (quest), or modern / playstation / ps2.
 XBOX_BUTTON_ICONS=quest
-OT_HD_AUTO=1
+
+# ── In-room multiplayer (docs/netplay/) ─────────────────────────────
+# Every player on the same Wi-Fi, with the same version. One device hosts, the
+# others join; remove the # on one line. join finds the host by itself;
+# join:<IP> names it. Not yet tried on a Quest.
+#XBOX_NET=host
+#XBOX_NET=join
+# Or show a Multiplayer item (Off, Host, Join) on the title screen:
+#XBOX_NET_MENU=1

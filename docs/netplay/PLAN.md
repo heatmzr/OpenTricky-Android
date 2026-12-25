@@ -159,9 +159,15 @@ Netplay switches on or off at once: no restart is needed.
     or several network adapters may send out on the wrong one, and a phone
     with mobile data on may not send over a Wi-Fi without internet. Use
     `join:IP`, or make that device the host.
-  - After a refusal the title says "Multiplayer: settings differ" on both
-    devices, once, before the game starts alone; the log says which setting.
-    A copy from before 0.1.12 shows nothing. Not yet tested.
+  - After a refusal, and only with `XBOX_NET_MENU=1`, the first Start Game
+    shows "Multiplayer: settings differ" on the title instead of starting;
+    the next one starts the game. The refused player races alone; a host
+    still races with the guests it accepted. With only `XBOX_NET` set, or if
+    Start Game was chosen before the refusal, nothing is shown: see the log.
+    Alpha 1 never shows it. Seen on Windows only.
+  - Windows Firewall can block a Windows host without a message in the game:
+    the guests then never find it. If Windows asks, allow the game on private
+    networks.
 - The guest takes the character of the host's roster entry for its slot.
   Which roster bytes pick the character and board: see Next steps, item 2.
 - The remote rider shows as "CPU" in HUD and results; pause is not shared;
@@ -178,8 +184,8 @@ Netplay switches on or off at once: no restart is needed.
   also takes a lock in PhoneActivity.java; two locks are harmless. Without
   the lock a host still works if guests use `join:IP`. Untested on a device.
 - Quest: same code; nothing VR-specific in v1.
-- Different builds must not mix: packets carry a protocol number, and a
-  mismatch is logged and ignored.
+- Use the same version on every device. Another protocol number is logged and
+  ignored; another game version is refused.
 - Shared code touched (additive, inert when off): `port/CMakeLists.txt`,
   `port/posix.cmake`, `port/src/main.c` (init), `port/src/recomp_manual.c`
   (lookup).
@@ -214,7 +220,7 @@ raced over 100 s with no peer loss, at about 5.2-5.5 KB/s each way.
   12). Pacing waits are about 1 ms per tick. Bandwidth is about 5.2 KB/s each
   way.
 - Pacing waited about 6 ms on most host ticks: two copies on one 6-core
-  laptop. On separate devices this should mostly vanish.
+  PC. On separate devices this should mostly vanish.
 
 
 **Dec 19-20, protocol 4, three and four Windows copies on one computer**

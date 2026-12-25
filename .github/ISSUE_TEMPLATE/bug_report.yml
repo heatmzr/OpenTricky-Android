@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: The release name (for example Alpha 1), or the commit you built from.
+      description: The release name (for example Alpha 2), or the commit you built from.
     validations:
       required: true
   - type: textarea

@@ -170,7 +170,7 @@ item positions too, so the feature reads those instead.
 | all of the above | D-pad and ✕ ○ on the overlay | still work |
 
 The emulator ran the game at 1–5 frames a second (other builds were running
-on the laptop), and each screen change took 30–60 s. At that rate a 250 ms
+on a slow PC), and each screen change took 30–60 s. At that rate a 250 ms
 press was sometimes missed, which is why presses now also count shown
 frames; a real phone runs far faster, so this only adds margin there. The
 course select comes after Setup Character and was not reached before the

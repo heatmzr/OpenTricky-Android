@@ -1,6 +1,6 @@
 # Tricky Unbound for Meta Quest: build and install
 
-A native Quest app (Android ARM64, OpenXR, OpenGL ES 3.2) built from **your own** SSX Tricky (USA) Xbox disc. As with every OpenTricky build, the APK contains code translated from your copy of the game: keep it to yourself. Status and limits: [DESIGN-STATUS.md](DESIGN-STATUS.md).
+A native Quest app (Android ARM64, OpenXR, OpenGL ES 3.2) built from **your own** SSX Tricky (USA) Xbox disc. As with every OpenTricky build, the APK contains code translated from your copy of the game: keep it to yourself. What works and what is untested: [INSTALL.md](INSTALL.md). An early work log, kept as history: [DESIGN-STATUS.md](DESIGN-STATUS.md).
 
 ## What you need (Windows)
 

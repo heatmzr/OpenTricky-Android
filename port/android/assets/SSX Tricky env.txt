@@ -88,3 +88,5 @@ XBOX_SHOW_FPS=0
 # Not yet tried on a phone.
 #XBOX_NET=host
 #XBOX_NET=join
+# Or show a Multiplayer item (Off, Host, Join) on the title screen:
+#XBOX_NET_MENU=1

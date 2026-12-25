@@ -37,7 +37,10 @@ Alpha 1 and keeps your saves.
   air keeps going. What you still hold when the view picker closes no longer reaches the game. Not yet tried in a
   headset in this version.
 - Local multiplayer (off by default): Alpha 1 and Alpha 2 refuse to race each other, because they calculate
-  differently and would drift apart. The title screen then says "Multiplayer: settings differ". Not yet tested.
+  differently and would drift apart. With the title's Multiplayer item on (`XBOX_NET_MENU=1`), Alpha 2 then
+  shows "Multiplayer: settings differ" when you choose Start Game; choose it again to play without that player.
+  Alpha 1 shows nothing and races alone. Tested between two Windows copies of a development build with the same
+  check; not yet with Alpha 1 itself, nor on a phone or Quest. Multiplayer is not available on TV in Alpha 2.
 - TV: a half-copied `game` folder no longer hides a disc image on a USB drive.
 - An update replaces every bundled file that changed, and a full disk no longer leaves half a file.
 - The licence texts of the code in the apps are inside them, in `assets/LICENSES.txt`.
