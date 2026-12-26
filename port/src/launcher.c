@@ -841,6 +841,79 @@ static char s_settings_line[SETTINGS_VALUE_MAX + 160];
 static char s_settings_ignored[SETTINGS_IGNORED_MAX + 64];
 static char s_settings_deck[320];
 
+#ifdef _WIN32
+/* The save puts the file on the disk before it replaces the old one: up to 0.4 s,
+ * and a menu whose thread waits for that is shown half drawn. So a thread of its
+ * own saves, oldest choice first; the game's end waits for it (save_finish). */
+#define SAVES_MAX 16
+void d3d8_SetHostExitHook(void (*fn)(void));        /* d3d8_device.c */
+static SRWLOCK s_save_lock = SRWLOCK_INIT;
+static struct { int id; char value[64]; } s_saves[SAVES_MAX];
+static int s_saves_n, s_saving;
+
+static DWORD WINAPI save_thread(LPVOID arg)
+{
+    (void)arg;
+    for (;;) {
+        char value[64];
+        int id, ok;
+        AcquireSRWLockExclusive(&s_save_lock);
+        if (!s_saves_n) {
+            s_saving = 0;
+            ReleaseSRWLockExclusive(&s_save_lock);
+            return 0;
+        }
+        id = s_saves[0].id;
+        memcpy(value, s_saves[0].value, sizeof value);
+        memmove(s_saves, s_saves + 1, (size_t)--s_saves_n * sizeof s_saves[0]);
+        ReleaseSRWLockExclusive(&s_save_lock);
+        ok = settings_save_line(s_ini_u8, id, value);
+        printf("Settings:  %s=%s %s\n", settings_def(id)->key, value, ok ? "saved" : "could NOT be saved");
+        fflush(stdout);
+    }
+}
+
+static void save_finish(void)
+{
+    int i, busy = 1;
+    for (i = 0; i < 300 && busy; i++) {
+        AcquireSRWLockShared(&s_save_lock);
+        busy = s_saving;
+        ReleaseSRWLockShared(&s_save_lock);
+        if (busy) Sleep(10);
+    }
+}
+
+/* 1: the thread saves it; 0: save it here; -1: the file can't be written */
+static int save_later(int id, const char *value)
+{
+    static int hooked;
+    WCHAR w[MAX_PATH];
+    HANDLE h;
+    int i, ok = 0, start = 0;
+    if (strlen(value) >= sizeof s_saves[0].value || !MultiByteToWideChar(CP_UTF8, 0, s_ini_u8, -1, w, MAX_PATH)) return 0;
+    h = CreateFileW(w, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_ACCESS_DENIED ? -1 : 0;
+    CloseHandle(h);
+    if (!hooked) { hooked = 1; d3d8_SetHostExitHook(save_finish); }
+    AcquireSRWLockExclusive(&s_save_lock);
+    for (i = 0; i < s_saves_n && s_saves[i].id != id; i++) {}      /* waiting already: the new value */
+    if (i < SAVES_MAX) {
+        s_saves[i].id = id;
+        snprintf(s_saves[i].value, sizeof s_saves[i].value, "%s", value);
+        if (i == s_saves_n) s_saves_n++;
+        if (!s_saving) start = s_saving = 1;
+        ok = 1;
+    }
+    ReleaseSRWLockExclusive(&s_save_lock);
+    if (start) {
+        if ((h = CreateThread(NULL, 0, save_thread, NULL, 0, NULL)) != NULL) CloseHandle(h);
+        else save_thread(NULL);
+    }
+    return ok;
+}
+#endif
+
 int launcher_save_setting(int id, const char *value)
 {
     int ok = 0;
@@ -851,6 +924,12 @@ int launcher_save_setting(int id, const char *value)
              settings_set(&s_settings, id, value) && settings_save(&s_settings, u8);
         if (ok) { snprintf(s_ini_u8, sizeof s_ini_u8, "%s", u8); s_ini_missing = 0; }
     } else {
+#ifdef _WIN32
+        int later = save_later(id, value);
+        if (later > 0) return 1;
+        if (later < 0) printf("Settings:  the file can't be written\n");
+        else
+#endif
         ok = settings_save_line(s_ini_u8, id, value);
     }
     printf("Settings:  %s=%s %s\n", settings_def(id)->key, value, ok ? "saved" : "could NOT be saved");
