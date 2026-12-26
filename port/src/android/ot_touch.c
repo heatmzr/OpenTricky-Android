@@ -227,7 +227,7 @@ static uint32_t s_l3_cross;
  * length. Dropped if nobody reads it within PULSE_DROP_MS. */
 typedef struct { uint32_t armed, first, len; } Pulse;
 #define PULSE_DROP_MS 1000u
-static Pulse s_l3_p, s_start_p, s_circle_p, s_shove_p;
+static Pulse s_l3_p, s_start_p, s_shove_p;
 static void pulse_arm(Pulse *p, uint32_t now, uint32_t len)
 {
     p->armed = now ? now : 1;
@@ -270,45 +270,53 @@ static int16_t s_shove_x, s_shove_y;
 #define MENU_MS     250u
 #define MENU_FRAMES 4u
 static uint32_t s_reads;                 /* pad reads so far */
-/* Pause in a race (the PAUSE button, the phone's Back): one press of Start,
- * held until the game must have taken it. The game keeps its last 8 pad reads
- * (0.13 s) and drops the older ones when a frame takes longer, so a press that
- * ended during a slow frame never opened the menu. Held for PAUSE_READS reads,
- * PAUSE_MS and PAUSE_FRAMES shown frames from the first read that had it; over
- * at once when a menu is up (Start there is "yes"). It is one press without a
- * gap, and the game opens the menu on a new press only. */
-#define PAUSE_READS   3u
+/* One press the port makes, held until the game must have taken it: pause in a
+ * race (the PAUSE button, the phone's Back: Start) and the phone's Back in a
+ * menu (Circle). The game keeps its last 8 pad reads (0.13 s) and drops the
+ * older ones when a frame takes longer, so a press that ended during a slow
+ * frame did nothing. Held for HOLD_READS reads, `ms` and HOLD_FRAMES shown
+ * frames from the first read that had it. It is one press without a gap, and
+ * the game acts on a new press only. */
+#define HOLD_READS    3u
+#define HOLD_FRAMES   4u
+#define HOLD_MAX_MS   8000u              /* never longer than this */
 #define PAUSE_MS      100u
-#define PAUSE_FRAMES  4u
-#define PAUSE_MAX_MS  8000u              /* never longer than this */
 #define PAUSE_WAIT_MS 3000u              /* nobody read it for this long: dropped */
-static int      s_pause_on, s_pause_seen;
-static uint32_t s_pause_t, s_pause_f, s_pause_r;
-static int      s_paused;                /* the race's pause menu or a replay's is up */
-static int pause_now(uint32_t t)
+#define BACK_MS       120u
+#define BACK_WAIT_MS  1000u
+typedef struct { int on, seen; uint32_t t, f, r; } Hold;
+static Hold s_pause_h, s_circle_h;
+static int  s_paused;                    /* the race's pause menu or a replay's is up */
+static int hold_now(Hold *h, uint32_t t, uint32_t ms, uint32_t wait)
 {
-    if (!s_pause_on) return 0;
-    if (s_paused) { s_pause_on = 0; return 0; }
-    if (!s_pause_seen) {
-        if (t - s_pause_t > PAUSE_WAIT_MS) { s_pause_on = 0; return 0; }
-        s_pause_seen = 1; s_pause_t = t; s_pause_f = s_frames; s_pause_r = s_reads;
+    if (!h->on) return 0;
+    if (!h->seen) {
+        if (t - h->t > wait) { h->on = 0; return 0; }
+        h->seen = 1; h->t = t; h->f = s_frames; h->r = s_reads;
         return 1;
     }
-    if (t - s_pause_t < PAUSE_MAX_MS && (s_reads - s_pause_r < PAUSE_READS || t - s_pause_t < PAUSE_MS ||
-                                         s_frames - s_pause_f < PAUSE_FRAMES)) return 1;
-    s_pause_on = 0;
+    if (t - h->t < HOLD_MAX_MS &&
+        (s_reads - h->r < HOLD_READS || t - h->t < ms || s_frames - h->f < HOLD_FRAMES)) return 1;
+    h->on = 0;
     return 0;
 }
 /* f: the finger whose press goes on, or NULL (Back) */
-static void pause_arm(uint32_t now, const Finger *f)
+static void hold_arm(Hold *h, uint32_t now, const Finger *f)
 {
-    if (s_pause_on) return;              /* still the same press */
-    s_pause_on = 1;
-    s_pause_seen = f && f->seen;
-    s_pause_t = s_pause_seen ? f->seen_t : now;
-    s_pause_f = s_pause_seen ? f->seen_f : 0;
-    s_pause_r = s_pause_seen ? f->seen_r : 0;
+    if (h->on) { if (!h->seen) h->t = now; return; }    /* still the same press */
+    h->on = 1;
+    h->seen = f && f->seen;
+    h->t = h->seen ? f->seen_t : now;
+    h->f = h->seen ? f->seen_f : 0;
+    h->r = h->seen ? f->seen_r : 0;
 }
+/* Start in a race: over at once when a menu is up (Start there is "yes"). */
+static int pause_now(uint32_t t)
+{
+    if (s_paused) s_pause_h.on = 0;
+    return hold_now(&s_pause_h, t, PAUSE_MS, PAUSE_WAIT_MS);
+}
+static int circle_now(uint32_t t) { return hold_now(&s_circle_h, t, BACK_MS, BACK_WAIT_MS); }
 typedef struct {
     uint32_t lift;                       /* when it was stored, or its turn came */
     uint32_t up;                         /* the last lift of its fingers */
@@ -926,7 +934,7 @@ static int finger_up(Finger *f, float x, float y)
         f->cancel = dist(x, y, cx, cy) > 2.2f * r;
     }
     if (f->kind == F_CTL && f->ctl == TC_START && s_layout == TL_RACE && !s_paused && !s_editing) {
-        pause_arm((uint32_t)now_ms(), f);
+        hold_arm(&s_pause_h, (uint32_t)now_ms(), f);
     } else if (!s_editing) {
         /* down and up between two reads, or a chord that gained a button
          * since the last read: keep it (a chord: all of it) for the next read.
@@ -1007,8 +1015,8 @@ void ot_touch_finger(int down, int up, long long id, float nx, float ny)
     if (id == -1) {                         /* everything up (the app left the screen) */
         memset(s_f, 0, sizeof s_f);
         s_quick_n = 0;
-        s_l3_p.armed = s_start_p.armed = s_circle_p.armed = s_shove_p.armed = 0;
-        s_back_on = s_pause_on = 0;         /* the menus' BACK and a race's PAUSE too */
+        s_l3_p.armed = s_start_p.armed = s_shove_p.armed = 0;
+        s_back_on = 0; s_pause_h.on = s_circle_h.on = 0;     /* the menus' BACK, a race's PAUSE, Back */
         s_l3_cross = 0;
         UNLOCK();
         return;
@@ -1037,7 +1045,7 @@ void ot_touch_set_paused(int paused)
 {
     LOCK();
     s_paused = paused;
-    if (paused) s_pause_on = 0;
+    if (paused) s_pause_h.on = 0;
     UNLOCK();
 }
 
@@ -1048,8 +1056,8 @@ void ot_touch_back(void)
 #endif
     LOCK();
     if (s_editing) { s_editing = 0; s_sel = -1; layout_save(); say("layout saved"); }
-    else if (s_layout == TL_RACE && !s_paused) pause_arm((uint32_t)now_ms(), NULL);   /* pause */
-    else pulse_arm(&s_circle_p, now_ms(), 120);                          /* back out of a menu */
+    else if (s_layout == TL_RACE && !s_paused) hold_arm(&s_pause_h, (uint32_t)now_ms(), NULL);    /* pause */
+    else hold_arm(&s_circle_h, (uint32_t)now_ms(), NULL);     /* back out of a menu */
     UNLOCK();
 }
 
@@ -1069,7 +1077,8 @@ void ot_touch_set_context(int race, int on_ground)
     if (lay != s_layout && !s_editing) {
         s_layout = lay;
         s_quick_n = 0;                      /* a press for the screen before this one */
-        s_pause_on = 0;
+        s_pause_h.on = 0;
+        if (lay == TL_RACE && s_circle_h.seen) s_circle_h.on = 0;   /* taken: not into the ride */
         s_l3_p.armed = s_start_p.armed = s_shove_p.armed = 0;   /* so are these; Back's Circle may be the change */
         s_l3_cross = 0;
         if (lay == TL_RACE) s_tilt_recenter = 1;    /* tilt: centred as you hold the phone now */
@@ -1291,7 +1300,7 @@ int ot_touch_get_pad(OtTouchPad *p)
         /* hidden (a controller plays): the phone's Back still pauses or backs
          * out; only that, and it does not bring the controls back */
         if (pulse_on(&s_start_p, t) | pause_now(t)) p->buttons |= XINPUT_GAMEPAD_START;
-        if (pulse_on(&s_circle_p, t)) p->buttons |= XINPUT_GAMEPAD_B;
+        if (circle_now(t)) p->buttons |= XINPUT_GAMEPAD_B;
         UNLOCK();
         return p->buttons != 0;
     }
@@ -1361,7 +1370,7 @@ int ot_touch_get_pad(OtTouchPad *p)
         if (s_l3_cross) p->buttons |= XINPUT_GAMEPAD_A;
     } else s_l3_cross = 0;
     if (pulse_on(&s_start_p, t) | pause_now(t)) p->buttons |= XINPUT_GAMEPAD_START;
-    if (pulse_on(&s_circle_p, t)) p->buttons |= XINPUT_GAMEPAD_B;
+    if (circle_now(t)) p->buttons |= XINPUT_GAMEPAD_B;
     if (s_back_on) {
         if (++s_back_polls <= 6u || (uint32_t)t - s_back_t < 250u || s_frames - s_back_f < 4u)
             p->buttons |= XINPUT_GAMEPAD_B;

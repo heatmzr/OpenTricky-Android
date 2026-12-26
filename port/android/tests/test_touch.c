@@ -30,8 +30,8 @@ static void up_at(long long id, float x, float y) { ot_touch_finger(0, 1, id, x 
 static void up(long long id) { up_at(id, s_lx[id & 63], s_ly[id & 63]); }
 static OtTouchPad pad(void) { OtTouchPad p; CHECK(ot_touch_get_pad(&p), "pad not active"); return p; }
 
-/* the game shows frames until the port's Start (a pause in a race) is over */
-static void start_over(void)
+/* the game shows frames until the port's press (pause in a race, Back) is over */
+static void press_over(void)
 {
     OtTouchPad p;
     int i;
@@ -40,7 +40,7 @@ static void start_over(void)
         ot_touch_test_now += 16;
         (void)ot_touch_get_pad(&p);
     }
-    CHECK(!(p.buttons & 0x0010), "the pause press ends, got %04x", p.buttons);
+    CHECK(!(p.buttons & 0x2010), "the port's press ends, got %04x", p.buttons);
 }
 
 static void where(int c, float *x, float *y, float *r);
@@ -48,7 +48,9 @@ static void where(int c, float *x, float *y, float *r);
  * that are still there (count modulo 8) (with none it waits for one) and acts on a new Start only: riding
  * it opens the pause menu, in the menu it is "continue". frame_ms: how long a
  * frame takes. The finger is on PAUSE from t0 to t1 (t1 < 0: Back instead).
- * menu: the touch layer is told that the menu is up. Counts opens, closes. */
+ * menu: the touch layer is told that the menu is up. Counts opens, closes.
+ * ride_bit 0x2000: Back in the pause menu's question instead: Circle = "no". */
+static uint16_t ride_bit = 0x0010;
 static void ride(int frame_ms, int t0, int t1, int menu, int *opens, int *closes)
 {
     uint16_t ring[8] = { 0 }, prev = 0;
@@ -59,7 +61,9 @@ static void ride(int frame_ms, int t0, int t1, int menu, int *opens, int *closes
     *opens = *closes = 0;
     ot_touch_test_now += 2000;
     ot_touch_set_paused(0);
-    ot_touch_set_context(0, 0); ot_touch_set_context(1, 1);
+    ot_touch_set_context(0, 0);
+    if (ride_bit == 0x0010) ot_touch_set_context(1, 1);
+    else ot_touch_set_paused(1);
     (void)ot_touch_get_pad(&p);
     where(TC_START, &x, &y, &r);
     base = ot_touch_test_now;
@@ -70,12 +74,12 @@ static void ride(int frame_ms, int t0, int t1, int menu, int *opens, int *closes
         if (t % 17 == 0) { (void)ot_touch_get_pad(&p); ring[wr] = p.buttons; wr = (wr + 1) & 7; }
         if (t >= next && rd != wr) {
             for (; rd != wr; rd = (rd + 1) & 7) {
-                if ((ring[rd] & 0x10) && !(prev & 0x10)) { if (open) (*closes)++; else (*opens)++; open = !open; }
+                if ((ring[rd] & ride_bit) && !(prev & ride_bit)) { if (open) (*closes)++; else (*opens)++; open = !open; }
                 prev = ring[rd];
             }
             ot_touch_screen(W, H, 80, 0, 0, 30);
             next = t + frame_ms;
-            if (menu) ot_touch_set_paused(open);
+            if (menu && ride_bit == 0x0010) ot_touch_set_paused(open);
         }
     }
     ot_touch_set_paused(0);
@@ -215,20 +219,20 @@ int main(void)
             ot_touch_back();                    /* Back in a menu: Circle, also when that changes the screen */
             ot_touch_set_context(1, 1);
             p = pad(); CHECK(p.buttons == 0x2000, "menu's Back stays, got %04x", p.buttons);
-            ot_touch_test_now = 3750; (void)pad();
+            press_over(); ot_touch_test_now = 3830; (void)pad();
             ot_touch_set_paused(1);             /* the pause menu: Back is no, never Start (yes) */
             ot_touch_back();
             p = pad(); CHECK(p.buttons == 0x2000, "paused: Back is Circle, got %04x", p.buttons);
             ot_touch_set_hidden(1);
-            ot_touch_test_now = 3900; (void)ot_touch_get_pad(&p);
+            press_over(); ot_touch_test_now = 4030; (void)ot_touch_get_pad(&p);
             ot_touch_back(); (void)ot_touch_get_pad(&p);
             CHECK(p.buttons == 0x2000, "paused, controls hidden: Back is Circle, got %04x", p.buttons);
             ot_touch_set_hidden(0);
-            ot_touch_test_now = 4050; (void)pad();
+            press_over(); (void)pad();
             ot_touch_set_paused(0);
             ot_touch_back();
             p = pad(); CHECK(p.buttons == 0x0010, "racing: Back is Start, got %04x", p.buttons);
-            start_over(); ot_touch_test_now = 4250;
+            press_over(); ot_touch_test_now = 4450;
             /* a race, a menu and a race again before the next read: gone */
             down(2, lx, ly); up(2);
             ot_touch_set_context(0, 0); ot_touch_set_context(1, 1);
@@ -237,21 +241,21 @@ int main(void)
              * check for pads doesn't take a press away */
             ot_touch_set_hidden(1);
             down(4, W * 0.5f, H * 0.5f); up(4); (void)pad();
-            ot_touch_test_now = 4270;
+            ot_touch_test_now = 4470;
             down(2, lx, ly); up(2);
             ot_touch_set_hidden(1);
             p = pad(); CHECK(p.buttons == 0x0100, "pads checked again: the press stays, got %04x", p.buttons);
             ot_touch_set_hidden(0);
-            ot_touch_test_now = 4350; (void)pad();
+            ot_touch_test_now = 4570; (void)pad();
             /* the jump: where the thumb lifts decides whether it is cancelled */
             where(TC_CROSS, &rx, &ry, &rr);
             down(1, rx, ry); (void)pad(); move(1, rx - 2.1f * rr, ry); (void)pad(); up_at(1, rx - 2.5f * rr, ry);
             p = pad(); CHECK(p.buttons == 0x1040, "lifted outside: jump cancelled, got %04x", p.buttons);
-            ot_touch_test_now = 4600; (void)pad();
+            ot_touch_test_now = 4800; (void)pad();
             down(1, rx, ry); (void)pad(); move(1, rx - 2.5f * rr, ry); (void)pad(); up_at(1, rx, ry);
             p = pad(); CHECK(p.buttons == 0, "lifted back on it: a jump, got %04x", p.buttons);
             /* the app left the screen: what the port was pressing ends too */
-            ot_touch_test_now = 4900;
+            ot_touch_test_now = 5050;
             down(1, rx, ry); (void)pad(); move(1, rx - 2.5f * rr, ry); up(1);
             ot_touch_back();
             ot_touch_finger(0, 0, -1, 0, 0);
@@ -355,7 +359,7 @@ int main(void)
     /* Back in a race = pause */
     ot_touch_back();
     p = pad(); CHECK(p.buttons & 0x0010, "back = start in a race");
-    start_over();
+    press_over();
 
     /* menus: the D-pad and Circle; Back = Circle */
     ot_touch_set_context(0, 0);
@@ -366,7 +370,7 @@ int main(void)
     up(8);
     ot_touch_back();
     p = pad(); CHECK(p.buttons & 0x2000, "back = circle in menus");
-    ot_touch_test_now += 200;
+    press_over();
 
     /* a controller: hidden, the pad not merged; a touch brings it back */
     ot_touch_set_hidden(1);
@@ -382,13 +386,13 @@ int main(void)
     { OtTouchPad q; CHECK(ot_touch_get_pad(&q) && q.buttons == 0x2000 && !q.lx && !q.lt,
                           "hidden: back = circle in menus, got %04x", q.buttons); }
     CHECK(!ot_touch_active(), "hidden: back keeps the controls hidden");
-    ot_touch_test_now += 200;
+    press_over();
     { OtTouchPad q; CHECK(!ot_touch_get_pad(&q), "hidden: back over"); }
     ot_touch_set_context(1, 0);
     ot_touch_back();
     { OtTouchPad q; CHECK(ot_touch_get_pad(&q) && q.buttons == 0x0010, "hidden: back = start in a race, got %04x", q.buttons); }
     CHECK(!ot_touch_active(), "hidden: pause keeps the controls hidden");
-    start_over();
+    press_over();
     ot_touch_set_context(0, 0);
     ot_touch_set_hidden(0);
 
@@ -786,13 +790,12 @@ int main(void)
         ot_touch_back();                        /* Back in a menu: Circle */
         ot_touch_test_now += 300;               /* the next read comes 300 ms later */
         p = pad(); CHECK(p.buttons & 0x2000, "slow frames: back reaches the next read, got %04x", p.buttons);
-        ot_touch_test_now += 300;
-        p = pad(); CHECK(!(p.buttons & 0x2000), "slow frames: back once, got %04x", p.buttons);
+        press_over();
         ot_touch_set_context(1, 0);             /* Back in a race: Start */
         ot_touch_back();
         ot_touch_test_now += 250;
         p = pad(); CHECK(p.buttons & 0x0010, "slow frames: back = start reaches the next read, got %04x", p.buttons);
-        start_over();
+        press_over();
         ot_touch_set_context(0, 0);
         ot_touch_video_frame();                 /* a video: a quick tap skips it */
         down(40, 2000, 900); up(40);
@@ -805,6 +808,7 @@ int main(void)
         p = pad(); CHECK(!(p.buttons & 0x2000), "slow frames: an unread back is dropped, got %04x", p.buttons);
         ot_touch_back();                        /* 60 fps: about 120 ms, as before */
         for (i = n = 0; i < 20; i++) {
+            ot_touch_screen(W, H, 80, 0, 0, 30);
             p = pad();
             if (p.buttons & 0x2000) n++;
             ot_touch_test_now += 16;
@@ -957,6 +961,24 @@ int main(void)
                     }
                 }
         CHECK(!bad, "pause in a race: %d of %d presses wrong", bad, runs);
+        ride_bit = 0x2000;                      /* Back in a menu: one Circle, at any frame time */
+        for (bad = runs = i = 0; i < (int)(sizeof fr / sizeof fr[0]); i++)
+            for (t0 = 40; t0 < 40 + 1100; t0 += 53) {
+                ride(fr[i], t0, -1, 1, &o, &n);
+                runs++;
+                if ((o != 1 || n) && bad++ < 5) printf("  frames of %d ms, Back at %d: %d taken, %d more\n", fr[i], t0, o, n);
+            }
+        CHECK(!bad, "Back in a menu: %d of %d presses wrong", bad, runs);
+        ride_bit = 0x0010;
+        ot_touch_set_paused(1);                 /* Back closes the last menu: its Circle ends with the ride's first read */
+        ot_touch_back(); p = pad(); CHECK(p.buttons & 0x2000, "Back in a menu is Circle, got %04x", p.buttons);
+        ot_touch_set_paused(0);
+        ot_touch_set_context(1, 1);
+        p = pad(); CHECK(!(p.buttons & 0x2000), "riding again: no Circle left, got %04x", p.buttons);
+        ot_touch_set_context(0, 0);
+        ot_touch_back(); ot_touch_test_now += 5000;     /* never read; the next Back counts from its own time */
+        ot_touch_back(); p = pad(); CHECK(p.buttons & 0x2000, "a new Back after an unread one, got %04x", p.buttons);
+        press_over();
         ot_touch_test_now += 2000;
         ot_touch_set_context(1, 1); (void)pad();
         ot_touch_back();                        /* nobody reads for 4 s: no late pause */
