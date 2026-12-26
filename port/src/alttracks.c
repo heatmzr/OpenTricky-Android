@@ -1087,7 +1087,8 @@ void (*alttracks_lookup(unsigned int xbox_va, void (*next)(void)))(void)
  * A chair is the copied Snowdream chair model: record size 0x230, extents
  * 240.5 x 168.2 x 590.9 cm. XBOX_ALTTRACKS_CHAIRS_SPEED=<m/s> (default 2.5). */
 #define WORLD_DATA   0x001FAF90u    /* world 0x1FAF88 +8: the course .xbd at race time (ResolveInstances 0x13B320, 0x04EC8C) */
-#define GUEST_TOP    0x04000000u    /* 64 MB: every pointer read here must be below it */
+#define GUEST_TOP    0x04000000u    /* 64 MB: every pointer read here must be below it, */
+#define GUEST_LOW(p) ((p) & 0x7FFFFFFFu)    /* once the 0x80000000 of the same memory's other address is off */
 #define CHAIR_MAX    2048
 
 typedef struct { uint32_t inst; float p[3], v[3]; } Chair;
@@ -1107,6 +1108,7 @@ static void chairs_init(void)
 
 static int chair_model(uint32_t m)
 {
+    m = GUEST_LOW(m);
     return m >= 0x1000u && m < GUEST_TOP - 0x40u && MEM32(m) == 0x230u && fabsf(MEMF(m + 0x1Cu) - 240.5f) < 2.0f &&
            fabsf(MEMF(m + 0x24u) - 590.9f) < 2.0f;
 }
@@ -1123,7 +1125,7 @@ static int float_cmp(const void *a, const void *b)
  * line it hangs on: the chair's offset from the nearest chair of the other cable. */
 static void chairs_scan(uint32_t data)
 {
-    uint32_t n = MEM32(data + 0x14u), arr = MEM32(data + 0x5Cu), i;
+    uint32_t n = MEM32(data + 0x14u), arr = GUEST_LOW(MEM32(data + 0x5Cu)), i;
     static float s_side[CHAIR_MAX][2], s_dir[CHAIR_MAX][2], s_len[CHAIR_MAX];
     static signed char s_sgn[CHAIR_MAX];
     static short s_next[CHAIR_MAX];
@@ -1199,8 +1201,8 @@ static void chairs_tick(void)
     float ph;
     int i, k;
     if (s_builtin || MEM32(CUR_COURSE) != COURSE_UNTRACKED) { s_k1 = 1u; s_k3 = 0; return; }
-    d1 = MEM32(WORLD_DATA);
-    a1 = d1 >= 0x1000u && d1 < GUEST_TOP - 0x60u ? MEM32(d1 + 0x5Cu) : 0;
+    d1 = GUEST_LOW(MEM32(WORLD_DATA));
+    a1 = d1 >= 0x1000u && d1 < GUEST_TOP - 0x60u ? GUEST_LOW(MEM32(d1 + 0x5Cu)) : 0;
     if (d1 != s_k1 || a1 != s_k3) {   /* a new course: find the chairs again */
         s_k1 = d1; s_k3 = a1; s_nch = 0;
         printf("AltTracks: moving chairs: course data %08X, instances %08X\n", d1, a1);
