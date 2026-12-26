@@ -76,6 +76,8 @@ Alpha 1 and keeps your saves.
 - Touch: very quick touches are no longer lost, also a quick flick from a held grab; two quick grabs in a row
   arrive one after the other; Back and a tap that skips a video work when the game runs slowly; a thumb that
   steers beats tilt; a finger held while the screen changes no longer taps the next menu.
+- Phone and tablet: PAUSE and Back in a race stay pressed until the game has taken them. When a frame took longer than
+  about an eighth of a second, a press could get lost and the pause menu didn't open.
 - Phone and tablet: Back pauses, or goes back, also while a controller hides the touch controls. In the pause menu it
   now means "no": before, it could confirm Quit or Restart.
 - Touch: where the thumb lifts decides whether a jump is cancelled; nothing stays pressed when the app is left.
