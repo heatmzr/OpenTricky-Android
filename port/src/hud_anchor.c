@@ -7,7 +7,6 @@
 #include <string.h>
 #include <math.h>
 #include <windows.h>
-#include "knockdown.h"
 #include "recomp/recomp_types.h"
 #include "hud_anchor.h"
 #include "hud_anchor_rule.h"
@@ -459,7 +458,7 @@ static void hud_call(void (*body)(void), int has_view)
     }
 }
 
-void hook_hud_000C6730(void) { hud_call(knockdown_hud_body, 1); }   /* sub_000C6730, plus the KO count (knockdown.h) */
+void hook_hud_000C6730(void) { hud_call(sub_000C6730, 1); }
 void hook_hud_000C44E0(void)
 {
     hud_call(sub_000C44E0, 1);

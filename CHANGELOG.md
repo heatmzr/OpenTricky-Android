@@ -23,8 +23,8 @@
 - **A short controls guide** on phones and tablets, in Options → Extras (off by default).
 - **HD texture packs on phones:** a phone uses a pack by itself when you copy one into the `hd` folder
   ([guide](docs/android/TEXTURE-PACKS.md)); on a tablet it stays off until you turn it on. Not yet tried on a phone.
-- **Knockdown** (`XBOX_KNOCKDOWN=1`, off by default): KO and fall counts on screen. Not tested yet. The results screen
-  keeps the normal race order.
+- **Knockdown** (`XBOX_KNOCKDOWN=1`, off by default): an experiment. The screen shows no knockdown count, and the results
+  keep the normal race order.
 - Quest, off by default because they are not fully checked in a headset yet: a short controls guide (Options → Extras),
   pointing at the menus (`OT_VR_POINT=1`),
   also in the jukebox and on the name keyboards, and the controllers drawn with lettered buttons

@@ -20,6 +20,5 @@ extern int g_knockdown_on;
 void knockdown_init(void);                      /* reads XBOX_KNOCKDOWN */
 void (*knockdown_lookup(unsigned int xbox_va))(void);
 unsigned long long knockdown_calls(void);       /* rule calls run as knockdown */
-void knockdown_hud_body(void);                  /* hud_anchor: the race HUD body, plus the KO count */
 
 #endif
