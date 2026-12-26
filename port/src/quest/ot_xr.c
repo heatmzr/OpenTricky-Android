@@ -968,7 +968,10 @@ static int blit_slot(Sc *c, int slot, unsigned w, unsigned h, float vig, const O
 /* OT_XR_DUMP=N (diagnostic): every Nth pair shown, up to 6 of them, both
  * eyes' pictures as quarter-size PPM files beside the game (xrdump_<k>_L.ppm,
  * _R.ppm), with what each was tagged. To check the eyes without wearing the
- * headset: the two should show the same scene, a few pixels apart. */
+ * headset: the two should show the same scene, a few pixels apart.
+ * The slots' textures are shared with the game's context, their framebuffers
+ * are not: s_slot_fbo's numbers mean other framebuffers here (the swapchains'
+ * own, with older pictures), so the slots are read through one made here. */
 const char *ot_android_base(void);
 static void dump_pair(int e0, int e1, unsigned w, unsigned h, int world, const OtXrEyeView *v)
 {
@@ -977,15 +980,18 @@ static void dump_pair(int e0, int e1, unsigned w, unsigned h, int world, const O
     char dir[1024], path[1200];
     unsigned k, x, y, dw = w / 4u, dh = h / 4u;
     unsigned char *px, *row;
+    GLuint fb = 0;
     if (every < 0) every = (int)env_d("OT_XR_DUMP", 0.0);
     if (every <= 0 || done >= 6u || (++shown % (unsigned)every) != 0u) return;
     snprintf(dir, sizeof dir, "%s", ot_android_base());
     px = (unsigned char *)malloc((size_t)w * h * 4u);
     row = (unsigned char *)malloc((size_t)dw * 3u);
     if (!px || !row) { free(px); free(row); return; }
+    glGenFramebuffers(1, &fb);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
     for (k = 0; k < 2; k++) {
         FILE *f;
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, s_slot_fbo[k ? e1 : e0]);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_slot_tex[k ? e1 : e0], 0);
         glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_RGBA, GL_UNSIGNED_BYTE, px);
         snprintf(path, sizeof path, "%s/xrdump_%u_%c.ppm", dir, done, k ? 'R' : 'L');
         f = fopen(path, "wb");
@@ -999,6 +1005,7 @@ static void dump_pair(int e0, int e1, unsigned w, unsigned h, int world, const O
         fclose(f);
     }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fb);
     LOG("dump %u: pair shown %u, slots %d (eye %d) / %d (eye %d), %s, L pos %.3f %.3f %.3f fov %.2f %.2f %.2f %.2f,"
         " R pos %.3f %.3f %.3f fov %.2f %.2f %.2f %.2f", done, shown, e0, s_slot_eye[e0], e1, s_slot_eye[e1],
         world ? "in the scene" : "3D screen", v[0].pos[0], v[0].pos[1], v[0].pos[2],

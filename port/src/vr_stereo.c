@@ -41,9 +41,9 @@
  *                        the screen's width (0 = flat)
  *   OT_XR_SKY_FAR=1      3D screen: the sky dome drawn at infinity (behind
  *                        every hill) instead of at its model's size; 0 = off
- *   OT_XR_CINE_DEPTH=1   chase / pov: the race's staged shots and replays go on
- *                        the screen with the 3D screen's depth; 0 = the same
- *                        picture to both eyes (not checked in a headset yet)
+ *   OT_XR_CINE_DEPTH=0   chase / pov: the race's staged shots and replays go on
+ *                        the screen, the same picture to both eyes; 1 = with
+ *                        the 3D screen's depth
  *   OT_XR_HUD_SCALE=0.5  chase / pov: the race HUD's size, a part of the eye's view
  *   OT_XR_HUD_DIST=2     chase / pov: metres the HUD sits at
  *   OT_XR_HUD_SPREAD=0.6 chase / pov: the side HUD elements moved outward, a
@@ -161,7 +161,7 @@ static struct {
     float    vig_max, vig;              /* OT_XR_VIGNETTE; now */
     float    prev_up[3], prev_fwd[3];
     int      cine;                      /* this pair: a staged shot or a replay, shown flat */
-    int      flat, cine_depth;          /* chase / pov: no depth in it either (OT_XR_CINE_DEPTH=0) */
+    int      flat, cine_depth;          /* chase / pov: no depth in it either (OT_XR_CINE_DEPTH=1: with depth) */
     float    sky_h[2];                  /* 3D screen: each eye's sideways shift (game units), for the sky */
     int      sky_far;                   /* OT_XR_SKY_FAR (1): the sky dome at infinity on the 3D screen */
     unsigned sky_n;
@@ -352,7 +352,7 @@ static void read_settings(void)
     V.converge = env_f("OT_XR_CONVERGE", 3.0f);
     if (!(V.converge > 0.1f)) V.converge = 3.0f;
     V.depth = env_f("OT_XR_DEPTH", 0.03f);
-    V.cine_depth = env_f("OT_XR_CINE_DEPTH", 1.0f) >= 0.5f;
+    V.cine_depth = env_f("OT_XR_CINE_DEPTH", 0.0f) >= 0.5f;
     V.sky_far = env_f("OT_XR_SKY_FAR", 1.0f) >= 0.5f;
     V.log = env_f("OT_XR_LOG", 0.0f) != 0.0f;
     fprintf(stderr, "[VRSTEREO] %.1f units per metre, horizon %s, pov head %.2f m, 3D screen converged at %.1f m, depth %.3f\n",
