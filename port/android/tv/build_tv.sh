@@ -147,8 +147,8 @@ while IFS= read -r f; do printf '"%s"\n' "$(winpath "$f")"; done < "$PKG/java_so
     --output "$(winpath "$PKG/dex")" "$(winpath "$PKG/classes.jar")"
 
 if [ "${OT_RELEASE:-0}" = 1 ]; then
-    # any Windows folder (the game's own D:\default.xbe has none), this repository, the home folder
-    if LC_ALL=C grep -aohiE '\b[A-Z]:[/\][A-Z0-9_. -]{2,60}[/\]' "$PKG/lib/$ABI/"*.so | sort | uniq -c | grep . \
+    # any Windows folder but the game's own D:\data\ (the disc), this repository, the home folder
+    if LC_ALL=C grep -aohiE '\b[A-Z]:[/\][A-Z0-9_. -]{2,60}[/\]' "$PKG/lib/$ABI/"*.so | { grep -vxF 'D:\data\' || true; } | sort | uniq -c | grep . \
        || LC_ALL=C grep -aohF -e "$ROOT/" -e "$HOME/" "$PKG/lib/$ABI/"*.so | sort | uniq -c | grep .; then
         echo "OT_RELEASE=1: the libraries hold the folder names above: build in a fresh $BUILD"; exit 1
     fi
