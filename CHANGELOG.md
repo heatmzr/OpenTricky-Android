@@ -30,8 +30,9 @@
   pointing at the menus (`OT_VR_POINT=1`),
   also in the jukebox and on the name keyboards, and the controllers drawn with lettered buttons
   (`OT_VR_SHOW_PADS=1`).
-- Local multiplayer (off by default): a setting for a guest to ride its own rider (`XBOX_NET_OWN=1` on the guest). Not
-  tested yet: the guest has to start loading the race before the host, else it counts from the next race.
+- Local multiplayer (off by default): a setting for a guest to ride its own rider (`XBOX_NET_OWN=1` on the guest).
+  Tested in one race between two copies on one PC. The guest has to start loading the race before the host, else it
+  counts from the next race. A computer rider can be the same character as the guest.
 - Multiplayer doesn't check which custom mountain each device picked. Race the built-in courses together.
 - TV: the app also reads sound files packed smaller by hand with `otpack.py --lzma`. They are slower to unpack, and not
   yet tried on a TV; `trim_game.py` packs as before. The phone app says so if it is given a folder with packed sound.
