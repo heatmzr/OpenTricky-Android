@@ -79,6 +79,8 @@ Alpha 1 and keeps your saves.
 - Phone and tablet: Back pauses, or goes back, also while a controller hides the touch controls. In the pause menu it
   now means "no": before, it could confirm Quit or Restart.
 - Touch: where the thumb lifts decides whether a jump is cancelled; nothing stays pressed when the app is left.
+- Touch: the trick tutorial's own menu (Trick Book, tutorial) takes taps and swipes and shows the menu's buttons;
+  before, only the buttons worked there. New: tested on a PC only.
 - Touch: a tap on a menu's left or right arrow while the page still slides in no longer counts as "choose".
 - Touch: if the phone switches off while it saves your button layout, you keep the old layout or get the new one, never
   an empty file. Not yet tried on a device.

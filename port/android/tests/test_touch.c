@@ -847,6 +847,30 @@ int main(void)
         remove("touch_layout.txt");
     }
 
+    {   /* the trick tutorial: its menu comes up over the ride (menu layout), then the ride goes on */
+        extern int ot_touch_test_on_item, ot_touch_test_taps;
+        int taps;
+        ot_touch_screen(W, H, 80, 0, 0, 30);
+        ot_touch_set_context(1, 1);
+        ot_touch_test_now += 500;
+        ot_touch_test_on_item = 1;              /* a stale answer must not matter in the ride */
+        taps = ot_touch_test_taps;
+        down(60, W * 0.5f, H * 0.5f); ot_touch_test_now += 60; up(60);
+        CHECK(ot_touch_test_taps == taps, "tutorial, riding: a tap is no menu tap%s", "");
+        ot_touch_set_context(0, 0);
+        ot_touch_test_now += 500;
+        down(61, W * 0.5f, H * 0.5f); ot_touch_test_now += 60; up(61);
+        CHECK(ot_touch_test_taps == taps + 1, "tutorial menu: the tap goes to the menu%s", "");
+        ot_touch_set_context(1, 1);             /* "perform": riding again */
+        where(TC_CROSS, &x, &y, &r);
+        ot_touch_test_now += 16;
+        down(62, x, y);
+        p = pad(); CHECK(p.buttons & 0x1000, "tutorial, riding again: Cross at once, got %04x", p.buttons);
+        up(62);
+        CHECK(ot_touch_test_taps == taps + 1, "tutorial, riding again: Cross is no menu tap%s", "");
+        ot_touch_test_on_item = 0;
+    }
+
     printf("%s: %d failure(s)\n", fails ? "FAILED" : "ok", fails);
     return fails != 0;
 }

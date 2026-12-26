@@ -81,6 +81,7 @@ legend covers what its handler takes.
 | Pause menu | on | S26 and emulator, with every screen open | ✕ marker only. ○ does nothing on its first page: pick "continue" |
 | Pause menu's options | on (as above) | emulator: marking a row, "back"; values only in the PC simulation | ← / → on values |
 | Pause menu's trick book | ignored | not checked | ← / → turn the pages |
+| Trick tutorial's menu (Trick Book, "tutorial") | on | PC simulation only | a tap marks a picture or a row, a second tap chooses; "back", the arrows and the chapter's name work too. The ride keeps its race controls |
 | Yes / no boxes in a race | on in the pause menu (as above) | emulator, pause menu only | |
 | Record-name keyboard, points screen | ignored | never tapped | |
 | Results and its sub-page, unlocks, next venue / event | ignored | not checked | |
@@ -378,6 +379,18 @@ Untested, so it is live only where every screen is open.
 Still to do:
 - tapping a point on the bar to set the value;
 - checking on a device that a held ← / → counts as one point, not several.
+
+## The trick tutorial's menu (PC simulation only, on by default)
+
+Overlay panel 0xA (vtable 0x19C6A8), drawn by the lesson manager
+`M = [[[0x1E3C7C] + 0x72C] + 0x34]` (vtable 0x189E10). `M+0xC` is the lesson's
+step: 4 choose, 6 after "show me", 9 wrong, 0xA right. In the demo (5) and the
+rides (7, 8) the panel is hidden, so `ot_tapmenu_race_menu_up()` is 0 and the
+race controls are back; the change is seen on the next frame. Step 4 has three
+levels (`M+0x9C`): the chapter (`M+0x4F8`), the picture (`M+0xA0`, five a
+chapter) and the list (`M+0x58` of `M+0x5C`). "quit" there asks first; after a
+try it does not, so a tap only marks it. Where things are drawn is in the
+comment above `lesson_man()` in `ot_tapmenu.c`.
 
 ## The in-race pause menu (partly tested, on by default)
 

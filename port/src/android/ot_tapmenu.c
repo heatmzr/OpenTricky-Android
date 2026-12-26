@@ -229,7 +229,9 @@ static struct {
     uint32_t then_list, then_target;        /* after a J_STEP: a J_MOVE in this list (jukebox) */
     int race;                               /* 1: J_KEY on the after-race keyboard, 2: J_ROW on the
                                              * points panel (list = the panel), 3: the pause menu,
-                                             * 4: its Options page, 5: its question */
+                                             * 4: its Options page, 5: its question,
+                                             * 6: the trick tutorial's menu, 7: its question */
+    uint32_t sig, gen;                      /* 6, 7: lesson_sig and s_les_gen at the tap */
     uint32_t step_t, step_f;                /* when the last step was taken: ms, frame */
     int then_press;                         /* a click: J_MOVE, then Cross */
     int mark_only;                          /* a hover: J_KEY without typing */
@@ -418,11 +420,13 @@ static int tested(uint32_t page)
     return 0;
 }
 
+static int lesson_swipe(int dir, uint32_t now);
 static void resolve_swipe(int dir, uint32_t now)
 {
     uint32_t page = top_page();
     List L;
     uint16_t b = dir < 0 ? XINPUT_GAMEPAD_DPAD_RIGHT : XINPUT_GAMEPAD_DPAD_LEFT;
+    if (lesson_swipe(dir, now)) return;
     if (!page || !page_list(page, &L) || !L.across || !tested(page)) return;
     start(J_STEP, page, &L, 0, b, now);
     ot_phone_haptic(OT_HAPTIC_TICK);
@@ -681,6 +685,19 @@ static int resolve_pause_options(uint32_t V, uint32_t now)
     J.race = 4;
     return 1;
 }
+/* A confirm prompt (0x0D0390, the same for every panel), box centred on (320,240) */
+static void resolve_question(uint32_t V, const char *name, int race, uint32_t now)
+{
+    int yes = s_tx >= 190.0f && s_tx < 315.0f && s_ty >= 222.0f && s_ty < 262.0f;
+    int box = s_tx >= 150.0f && s_tx < 490.0f && s_ty >= 180.0f && s_ty < 300.0f;
+    printf("[tapmenu] %s prompt: tap (%.0f,%.0f) %s\n", name, s_tx, s_ty,
+           yes ? "yes" : box ? "no" : "outside: ignored");
+    if (!box) return;
+    ot_phone_haptic(OT_HAPTIC_TICK);
+    start(J_PRESS, 0, NULL, 0, yes ? XINPUT_GAMEPAD_A : XINPUT_GAMEPAD_B, now);
+    J.list = V;
+    J.race = race;                          /* let go once the question is answered */
+}
 static int resolve_pause(uint32_t now)
 {
     uint32_t V = pause_panel(), cur;
@@ -691,18 +708,7 @@ static int resolve_pause(uint32_t now)
         printf("[tapmenu] pause menu not tested: tap ignored\n");
         return 1;
     }
-    if (rd(V + 0x320u)) {                   /* a confirm prompt, box centred on (320,240) */
-        int yes = s_tx >= 190.0f && s_tx < 315.0f && s_ty >= 222.0f && s_ty < 262.0f;
-        int box = s_tx >= 150.0f && s_tx < 490.0f && s_ty >= 180.0f && s_ty < 300.0f;
-        printf("[tapmenu] pause prompt: tap (%.0f,%.0f) %s\n", s_tx, s_ty,
-               yes ? "yes" : box ? "no" : "outside: ignored");
-        if (!box) return 1;
-        ot_phone_haptic(OT_HAPTIC_TICK);
-        start(J_PRESS, 0, NULL, 0, yes ? XINPUT_GAMEPAD_A : XINPUT_GAMEPAD_B, now);
-        J.list = V;
-        J.race = 5;                         /* let go once the question is answered */
-        return 1;
-    }
+    if (rd(V + 0x320u)) { resolve_question(V, "pause", 5, now); return 1; }
     if (pause_page(V) == 1) return resolve_pause_options(V, now);
     if (pause_page(V) != 0) {
         printf("[tapmenu] pause menu: trick book or saving: tap ignored\n");
@@ -734,6 +740,157 @@ static int resolve_pause(uint32_t now)
     }
     J.list = V;
     J.race = 3;
+    return 1;
+}
+
+/* ── The trick tutorial's menu (Trick Book, "tutorial") ───────────────
+ * Overlay panel 0xA (vtable 0x19C6A8), drawn by the lesson manager
+ * M = [lvl+0x34] (vtable 0x189E10). M+0xC is the lesson's step: 4 choose a
+ * trick, 6 after "show me", 9 the trick was wrong, 0xA it was right; the panel
+ * is hidden in the others (5 the demo, 7 and 8 the ride), and only these four
+ * count here, so a ride keeps its race controls.
+ * Step 4 has three levels, M+0x9C: 0 the chapter (M+0x4F8, 0-5, ← / →), 1 the
+ * trick (picture M+0xA0, 0-4: five a chapter, ← / →), 2 the list. ✕ goes on,
+ * ○ back. The list: cursor M+0x58, count M+0x5C, ↑ / ↓ without wrapping,
+ * right-aligned at x 600, its bottom at (480 + M+0x528) / 2 - 40, rows
+ * 0.73 H + 4 apart, H the font's line height (0x0560C0, 0x0D06C0). The
+ * pictures: 90 x 70 at y 215, 106.9 apart from x 61 (0x056A60).
+ * As in the pause menu a tap marks, and a tap on the marked one chooses. */
+static volatile uint32_t s_les_gen;         /* counts the menu's closings */
+#define LES_STEP(sig)  (((sig) >> 8) & 0xFFu)
+#define LES_LEVEL(sig) ((sig) & 0xFFu)
+static uint32_t lesson_man(void)
+{
+    uint32_t app = ptr(0x001E3C7Cu), lvl = app ? ptr(app + 0x72Cu) : 0, M = lvl ? ptr(lvl + 0x34u) : 0;
+    return M && rd(M) == 0x189E10u ? M : 0;
+}
+static uint32_t lesson_panel(void)          /* the panel while one of its menus is up, else 0 */
+{
+    uint32_t P = otrm_panel(0xA, 0x19C6A8u), M = P ? lesson_man() : 0, st = M ? rd(M + 0xCu) : 0;
+    return (st == 4u || st == 6u || st == 9u || st == 0xAu) && rd(M + 0x9Cu) <= 2u ? P : 0;
+}
+static uint32_t lesson_sig(void)            /* which of its screens */
+{
+    uint32_t M = lesson_man();
+    return M ? 0x10000u | (rd(M + 0xCu) & 0xFFu) << 8 | (rd(M + 0x9Cu) & 0xFFu) : 0;
+}
+static uint32_t lesson_cur(uint32_t sig)
+{
+    uint32_t M = lesson_man();
+    if (!M) return 0xFFFFFFFFu;
+    return LES_STEP(sig) == 4u && LES_LEVEL(sig) == 1u ? rd(M + 0xA0u) : rd(M + 0x58u);
+}
+/* the list's rows: how many, the first one's top and their distance */
+static int lesson_rows(uint32_t P, float *top, float *p)
+{
+    uint32_t M = lesson_man(), f = ptr(P + 8u), h = f ? rd(f + 0xCu) : 0, n = M ? rd(M + 0x5Cu) : 0;
+    float H = M ? rdf(M + 0x528u) : 0.0f;
+    if (h < 6u || h > 80u || n < 1u || n > 7u || !(H > 100.0f && H <= 480.0f)) return 0;
+    *p = 0.73f * (float)h + 4.0f;
+    *top = (480.0f + H) * 0.5f - 40.0f - (float)n * *p;
+    return (int)n;
+}
+#define LES_LIST_X0 485.0f                  /* the list, and "select" in its place */
+#define LES_LIST_X1 630.0f
+#define LES_BACK_X1 135.0f                  /* "back", at the bottom left */
+#define LES_BACK_Y0 380.0f
+#define LES_BACK_Y1 425.0f
+#define LES_PIC_Y0  200.0f                  /* the pictures and the arrows beside them */
+#define LES_PIC_Y1  295.0f
+#define LES_CH_X0   110.0f                  /* "Chapter 1" between its arrows */
+#define LES_CH_X1   500.0f
+#define LES_CH_Y0    98.0f
+#define LES_CH_Y1   146.0f
+static void lesson_job(int kind, uint32_t P, uint32_t target, uint16_t bit, const char *what, uint32_t now)
+{
+    uint32_t sig = lesson_sig(), cur = lesson_cur(sig);
+    printf("[tapmenu] lesson step %u level %u: tap (%.0f,%.0f) %s, at %u\n", LES_STEP(sig), LES_LEVEL(sig),
+           s_tx, s_ty, what, cur);
+    ot_phone_haptic(OT_HAPTIC_TICK);
+    start(kind, 0, NULL, target, bit, now);
+    J.last_cur = cur;
+    J.list = P;
+    J.race = 6;
+    J.sig = sig;
+    J.gen = s_les_gen;
+}
+static int resolve_lesson(uint32_t now)
+{
+    uint32_t P = lesson_panel(), M, sig, step, level, cur;
+    float top = 0.0f, p = 0.0f;
+    int n, k;
+    if (!P) return 0;
+    if (!pause_open()) {
+        printf("[tapmenu] trick tutorial not tested: tap ignored\n");
+        return 1;
+    }
+    M = lesson_man();
+    sig = lesson_sig();
+    step = LES_STEP(sig); level = LES_LEVEL(sig);
+    if (rd(P + 0x320u)) {                   /* "quit": are you sure? */
+        resolve_question(P, "lesson", 7, now);
+        J.gen = s_les_gen;
+        return 1;
+    }
+    n = lesson_rows(P, &top, &p);
+    if (n && s_tx >= LES_LIST_X0 && s_tx <= LES_LIST_X1 && s_ty >= top - 10.0f && s_ty <= top + (float)n * p + 12.0f) {
+        if (step == 4u && level < 2u) {     /* the one word "select" */
+            lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_A, "select", now);
+            return 1;
+        }
+        k = s_ty <= top ? 0 : (int)((s_ty - top) / p);
+        if (k >= n) k = n - 1;
+        cur = rd(M + 0x58u);
+        if (cur >= (uint32_t)n) return 1;
+        if ((uint32_t)k == cur) lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_A, "list: run it", now);
+        else lesson_job(J_ROW, P, (uint32_t)k, 0, "list: move", now);
+        return 1;
+    }
+    if (step != 4u) return 1;
+    if (level && s_tx <= LES_BACK_X1 && s_ty >= LES_BACK_Y0 && s_ty <= LES_BACK_Y1) {
+        lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_B, "back", now);
+        return 1;
+    }
+    if (s_ty >= LES_PIC_Y0 && s_ty <= LES_PIC_Y1) {
+        if (level == 0u) lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_A, "pictures: this chapter", now);
+        else if (level == 2u) lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_B, "pictures: back to them", now);
+        else {
+            cur = rd(M + 0xA0u);
+            if (cur > 4u) return 1;
+            /* the arrows, left and right of the pictures: one step */
+            k = s_tx < 45.0f ? (int)cur - 1 : s_tx > 588.0f ? (int)cur + 1 : (int)((s_tx - 45.0f) / 106.9f);
+            if (k < 0 || (k > 4 && s_tx > 588.0f)) return 1;    /* no more that way */
+            if (k > 4) k = 4;
+            if ((uint32_t)k == cur) lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_A, "picture: choose", now);
+            else lesson_job(J_ROW, P, (uint32_t)k, 0, "picture: move", now);
+        }
+        return 1;
+    }
+    if (s_ty >= LES_CH_Y0 && s_ty <= LES_CH_Y1 && s_tx >= LES_CH_X0 && s_tx <= LES_CH_X1) {
+        cur = rd(M + 0x4F8u);
+        if (level) {
+            lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_B, "chapter: back to it", now);
+        } else if (s_tx < 212.0f) {
+            if (cur > 0u) lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_DPAD_LEFT, "chapter: previous", now);
+        } else if (s_tx > 425.0f) {
+            if (cur < 5u) lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_DPAD_RIGHT, "chapter: next", now);
+        } else lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_A, "chapter: choose", now);
+    }
+    return 1;
+}
+
+/* a swipe on the chapter or the pictures: the next or previous one */
+static int lesson_swipe(int dir, uint32_t now)
+{
+    uint32_t P = pause_panel() || !pause_open() ? 0 : lesson_panel(), sig, at, last;
+    if (!P) return 0;
+    sig = lesson_sig();
+    if (rd(P + 0x320u) || LES_STEP(sig) != 4u || LES_LEVEL(sig) > 1u) return 1;
+    at = rd(lesson_man() + (LES_LEVEL(sig) ? 0xA0u : 0x4F8u));
+    last = LES_LEVEL(sig) ? 4u : 5u;
+    if (dir < 0 ? at < last : at > 0u && at <= last)
+        lesson_job(J_PRESS, P, 0, dir < 0 ? XINPUT_GAMEPAD_DPAD_RIGHT : XINPUT_GAMEPAD_DPAD_LEFT,
+                   dir < 0 ? "swipe: next" : "swipe: previous", now);
     return 1;
 }
 
@@ -911,7 +1068,7 @@ static void resolve(uint32_t now)
     uint16_t b;
     int i, hit = -1;
     float best = 1e9f;
-    if (resolve_race(now) || resolve_points(now) || resolve_pause(now)) return;
+    if (resolve_race(now) || resolve_points(now) || resolve_pause(now) || resolve_lesson(now)) return;
     if (!page || !tested(page)) return;
     if ((b = legend_button(page, s_tx, s_ty)) != 0) {
         start(J_PRESS, page, NULL, 0, b, now);
@@ -1009,6 +1166,7 @@ static void resolve(uint32_t now)
 static uint32_t place(void)
 {
     uint32_t p = pause_panel();
+    if (!p) p = lesson_panel();
     return p ? p : top_page();
 }
 static void resolve_point(int kind, float x, float y, uint32_t now)
@@ -1075,11 +1233,16 @@ static void resolve_point(int kind, float x, float y, uint32_t now)
 #define RETRY_MS 500u
 #define RETRY_FRAMES 6u
 
+static uint32_t s_tap_gen;                  /* s_les_gen the last time the pad was asked */
+
 /* Is the job's own screen still up? */
 static int same_place(void)
 {
     if (J.race == 1) return race_keyboard() == J.list;
     if (J.race == 2) return points_panel() == J.list;
+    if (J.race >= 6 && (J.gen != s_les_gen || lesson_panel() != J.list || pause_panel())) return 0;
+    if (J.race == 6) return lesson_sig() == J.sig && !rd(J.list + 0x320u);
+    if (J.race == 7) return rd(J.list + 0x320u) != 0;
     if (J.race == 5) return pause_panel() == J.list && rd(J.list + 0x320u);
     if (J.race >= 3) return pause_panel() == J.list && !rd(J.list + 0x320u) &&
                             pause_page(J.list) == J.race - 3;
@@ -1125,7 +1288,7 @@ static int wait_still(float ty, uint32_t now)
 {
     uint32_t page;
     float y;
-    if (race_keyboard() || points_panel() || pause_panel()) return 0;
+    if (race_keyboard() || points_panel() || pause_panel() || lesson_panel()) return 0;
     page = top_page();
     if (s_wait && page != s_wait_page) {
         printf("[tapmenu] the page changed while a tap waited: dropped\n");
@@ -1202,8 +1365,18 @@ static void boxes_now(uint32_t page, int race_up)
     List L;
     if (race_up) {
         /* the pause menu, the points rows and their arrows, the record keyboard */
-        uint32_t V = pause_panel();
-        if (!phone() && race_keyboard()) {              /* the pointer's dot: keys only */
+        uint32_t V = pause_panel(), P = V || race_keyboard() || points_panel() ? 0 : lesson_panel();
+        if (P && !rd(P + 0x320u)) {                     /* the trick tutorial's menu */
+            uint32_t sig = lesson_sig();
+            float top = 0.0f, p = 0.0f;
+            int k = lesson_rows(P, &top, &p);
+            if (k) n = add_box(b, n, LES_LIST_X0, top - 10.0f, LES_LIST_X1, top + (float)k * p + 12.0f);
+            if (LES_STEP(sig) == 4u) {
+                n = add_box(b, n, 0.0f, LES_PIC_Y0, 640.0f, LES_PIC_Y1);
+                n = add_box(b, n, LES_CH_X0, LES_CH_Y0, LES_CH_X1, LES_CH_Y1);
+                if (LES_LEVEL(sig)) n = add_box(b, n, 0.0f, LES_BACK_Y0, LES_BACK_X1, LES_BACK_Y1);
+            }
+        } else if (!phone() && race_keyboard()) {              /* the pointer's dot: keys only */
             n = add_box(b, n, 143.0f, 309.4f, 488.0f, 360.0f);
             n = add_box(b, n, 143.0f, 360.0f, 511.0f, 386.4f);
         } else
@@ -1286,14 +1459,19 @@ int ot_tapmenu_on_item_at(float mx, float my)
 void ot_tapmenu_frame(void)
 {
     uint32_t f = __atomic_add_fetch(&s_frames, 1u, __ATOMIC_RELAXED);
+    static int les;
+    int les_now = enabled() && pause_open() && lesson_panel() != 0;
+    int turn = les_now != les;              /* the tutorial's menu opened or closed: at once, not every 8th frame */
+    if (les && !les_now) __atomic_add_fetch(&s_les_gen, 1u, __ATOMIC_RELAXED);
+    les = les_now;
     if (enabled()) still_frame(top_page());
-    if ((f & 7u) == 0u) {
+    if (turn || (f & 7u) == 0u) {
         uint32_t page = enabled() ? top_page() : 0u;
         s_ready = screen_ready_now();
         s_has_back = page ? legend_has(page, 8u) : 0;
         /* the pause menu; the record keyboard where more_open; the points
          * screen is untested: only where every screen is open (as its taps) */
-        s_race_up = enabled() && ((pause_open() && pause_panel() != 0) ||
+        s_race_up = enabled() && ((pause_open() && pause_panel() != 0) || les_now ||
                     (more_open() && race_keyboard() != 0) ||
                     ((s_on == 2 || s_probe_all) && points_panel() != 0));
         boxes_now(page, s_race_up);
@@ -1312,6 +1490,10 @@ uint16_t ot_tapmenu_pad(uint32_t now)
 {
     uint16_t out = 0;
     if (!enabled()) return 0;
+    if (s_tap_gen != s_les_gen) {           /* the tutorial's menu closed: a tap for it is not for the next one */
+        s_tap_gen = s_les_gen;
+        s_tap = s_swipe = s_click = s_soft = 0;
+    }
 #ifndef OT_PHONE
     if (s_ckn && !keyboard_up()) s_ckn = 0;     /* END closed it: the rest is not for what came up */
     if (s_ckn && (J.kind == J_NONE || J.mark_only)) {
@@ -1415,7 +1597,8 @@ uint16_t ot_tapmenu_pad(uint32_t now)
         return J.held ? J.dir : 0;
     }
     {
-        uint32_t cur = J.race == 4 ? rd(V_OPT_CUR(J.list)) :
+        uint32_t cur = J.race == 6 ? lesson_cur(J.sig) :
+                       J.race == 4 ? rd(V_OPT_CUR(J.list)) :
                        J.race == 3 ? rd(J.list - 0x12ECu + 0xE9Cu) :
                        J.race == 2 ? rd(J.list - 0x10u) :
                        J.race ? (uint32_t)race_key_cur(J.list) :
@@ -1455,6 +1638,13 @@ uint16_t ot_tapmenu_pad(uint32_t now)
                 frames() - J.phase_f >= RETRY_FRAMES) {
                 J.held = 0; J.polls = 0; J.phase_t = now; J.phase_f = frames();
                 return 0;
+            }
+            if (J.race == 6) {              /* no way round: a list, or a row of pictures */
+                int across = LES_STEP(J.sig) == 4u && LES_LEVEL(J.sig) == 1u;
+                if (cur > 6u) { J.kind = J_NONE; return 0; }
+                if (cur == J.target) return 0;
+                if (across) return J.target > cur ? XINPUT_GAMEPAD_DPAD_RIGHT : XINPUT_GAMEPAD_DPAD_LEFT;
+                return J.target > cur ? XINPUT_GAMEPAD_DPAD_DOWN : XINPUT_GAMEPAD_DPAD_UP;
             }
             if (J.kind == J_ROW) {         /* the short way round the rows */
                 int d, n = J.race == 4 ? (int)rd(J.list - 0x12ECu + 0x1000u) : J.race == 3 ? 5 : 4;
