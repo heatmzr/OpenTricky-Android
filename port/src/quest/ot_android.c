@@ -35,6 +35,7 @@
 
 #include "ot_posix.h"
 #include "ot_unpack.h"
+#include "ot_alpha1.h"
 
 static char s_base[1024];
 
@@ -117,29 +118,38 @@ static void log_start(void)
 
 /* ── APK assets -> the files folder ───────────────────────────────── */
 
+/* assets/<name>, whole (free() it), or NULL. */
+static char *read_asset(const char *name, size_t *size)
+{
+    SDL_RWops *in = SDL_RWFromFile(name, "rb");
+    Sint64 len;
+    size_t got = 0, n;
+    char *data;
+    if (!in) return NULL;
+    len = SDL_RWsize(in);
+    data = len < 0 ? NULL : (char *)malloc((size_t)len + 1);
+    while (data && got < (size_t)len && (n = SDL_RWread(in, data + got, 1, (size_t)len - got)) > 0) got += n;
+    SDL_RWclose(in);
+    if (!data || got != (size_t)len) {
+        printf("[android] %s: could not be read from the app\n", name);
+        free(data);
+        return NULL;
+    }
+    *size = got;
+    return data;
+}
+
 /* Copy assets/<name> to <base>/<name> when it is missing, or when `always`
  * and its content differs (the port's own files, which an update may change). */
 static int copy_asset(const char *name, int always)
 {
     char dst[1400], *data, *s;
-    SDL_RWops *in;
-    Sint64 size;
-    size_t got = 0, n;
+    size_t got;
     struct stat st;
     int r;
     snprintf(dst, sizeof dst, "%s/%s", ot_android_base(), name);
     if (!always && stat(dst, &st) == 0) return 1;
-    in = SDL_RWFromFile(name, "rb");
-    if (!in) return 0;
-    size = SDL_RWsize(in);
-    data = size < 0 ? NULL : (char *)malloc((size_t)size + 1);
-    while (data && got < (size_t)size && (n = SDL_RWread(in, data + got, 1, (size_t)size - got)) > 0) got += n;
-    SDL_RWclose(in);
-    if (!data || got != (size_t)size) {
-        printf("[android] %s: could not be read from the app\n", name);
-        free(data);
-        return 0;
-    }
+    if (!(data = read_asset(name, &got))) return 0;
     if ((s = strrchr(dst, '/')) != NULL) { *s = 0; mkdir(dst, 0775); *s = '/'; }     /* parent folder */
     r = ot_unpack_write(dst, data, got);
     if (r < 0) printf("[android] %s: not written (%s)%s\n", dst, strerror(errno),
@@ -172,12 +182,34 @@ static void unpack_resources(void)
     printf("[android] %d resource file(s) in %s/res\n", n, ot_android_base());
 }
 
+/* An update from Alpha 1: its settings files, if nobody changed them, give way
+ * to this version's (ot_alpha1.h). Saves and touch_layout.txt aren't touched. */
+static void alpha1_file(const char *name, const char *copy_name, int ini)
+{
+    char path[1400], copy[1400], asset[64], *old, *data;
+    size_t old_size, size;
+    int tablet, r;
+    snprintf(path, sizeof path, "%s/%s", ot_android_base(), name);
+    if (!(old = ot_alpha1_read(path, ini, &old_size, &tablet))) return;
+    snprintf(copy, sizeof copy, "%s/%s", ot_android_base(), copy_name);
+    snprintf(asset, sizeof asset, "%s%s", tablet ? "tablet/" : "", name);
+    if ((data = read_asset(asset, &size)) != NULL) {
+        r = ot_alpha1_replace(path, copy, old, old_size, data, size);
+        if (r > 0) printf("[android] %s: Alpha 1's, never changed: the new one written, the old one kept as %s\n", name, copy_name);
+        else printf("[android] %s: Alpha 1's stays (%s)\n", name, strerror(errno));
+        free(data);
+    }
+    free(old);
+}
+
 /* ── SSX Tricky env.txt: KEY=VALUE lines into the environment ──────── */
 static void env_load(void)
 {
     char path[1200], line[512];
     FILE *f;
     int n = 0;
+    alpha1_file("SSX Tricky env.txt", "SSX Tricky env (Alpha 1).txt", 0);
+    alpha1_file("settings.ini", "settings (Alpha 1).ini", 1);
     copy_asset("SSX Tricky env.txt", 0);           /* the default ones, first run only */
     copy_asset("settings.ini", 0);
     snprintf(path, sizeof path, "%s/SSX Tricky env.txt", ot_android_base());

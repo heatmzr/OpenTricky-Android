@@ -39,7 +39,8 @@
 
 A new install on a phone or tablet starts with the 3D scenes behind the menus filling the screen (the menus
 themselves stay in the centre), and with the menu buttons hidden where you can tap
-the items. If you update from Alpha 1, your own settings stay as they are.
+the items. If you update from Alpha 1 and never edited `settings.ini` or `SSX Tricky env.txt`, the app moves to
+these defaults by itself and keeps the old files as copies. A file you did edit stays as it is.
 
 ### Fixes and changes
 
