@@ -9,7 +9,7 @@
   more objects and races on the pack. Some take effect at the next start. Only what works on your device is listed. Your
   choice is kept in `settings.ini`; a line in `SSX Tricky env.txt` still wins.
 - **Menus by tap, nearly everywhere (phone, tablet):** Options with its sliders, the Trick Book, name entry, outfit,
-  board and Rider Profile screens, and the pause menu. In a race the pause menu shows the menu buttons instead of
+  board and Rider Profile screens, the pause menu and "continue" on the boxes before a race. In a race the pause menu shows the menu buttons instead of
   the race buttons. A step the game misses is made again.
 - **Santa hats** on every rider in December, by the device's own date. In Options → Extras: *In December*,
   *Always* or *Never*. Looks only. Off on a TV unless you add `XBOX_XMAS_HATS=auto` to `SSX Tricky env.txt`.

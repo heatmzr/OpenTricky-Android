@@ -230,7 +230,8 @@ static struct {
     int race;                               /* 1: J_KEY on the after-race keyboard, 2: J_ROW on the
                                              * points panel (list = the panel), 3: the pause menu,
                                              * 4: its Options page, 5: its question,
-                                             * 6: the trick tutorial's menu, 7: its question */
+                                             * 6: the trick tutorial's menu, 7: its question,
+                                             * 8: a card before the race */
     uint32_t sig, gen;                      /* 6, 7: lesson_sig and s_les_gen at the tap */
     uint32_t step_t, step_f;                /* when the last step was taken: ms, frame */
     int then_press;                         /* a click: J_MOVE, then Cross */
@@ -756,7 +757,7 @@ static int resolve_pause(uint32_t now)
  * 0.73 H + 4 apart, H the font's line height (0x0560C0, 0x0D06C0). The
  * pictures: 90 x 70 at y 215, 106.9 apart from x 61 (0x056A60).
  * As in the pause menu a tap marks, and a tap on the marked one chooses. */
-static volatile uint32_t s_les_gen;         /* counts the menu's closings */
+static volatile uint32_t s_les_gen;         /* counts its and the cards' openings and closings */
 #define LES_STEP(sig)  (((sig) >> 8) & 0xFFu)
 #define LES_LEVEL(sig) ((sig) & 0xFFu)
 static uint32_t lesson_man(void)
@@ -876,6 +877,50 @@ static int resolve_lesson(uint32_t now)
             if (cur < 5u) lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_DPAD_RIGHT, "chapter: next", now);
         } else lesson_job(J_PRESS, P, 0, XINPUT_GAMEPAD_A, "chapter: choose", now);
     }
+    return 1;
+}
+
+/* ── The cards before a race ("To Pull Off an UBER TRICK", the riders) ──
+ * Overlay panels 0x12 (vtable 0x19C538) and 3 (vtable 0x19C388), shown while
+ * the race is still in its first state ([race+0x1C] == 1). The game waits for
+ * a new press of ✕ or Start (0x02EDF0), marks it as used and clears the
+ * panel's +0x10 at once. Both draw "continue" as a list of one row (0x0DC420,
+ * 0x0D120A): right-aligned at x 600, its bottom at (480 + P+0x24) / 2 - 40, one
+ * row 0.73 H + 4 high; P+0x24 is the box's height. Only that row takes a tap:
+ * the rest of the card is there to be read. */
+static volatile uint32_t s_card;            /* the card the last shown frame had (ot_tapmenu_frame) */
+static uint32_t card_panel(void)            /* the card on screen, else 0 */
+{
+    uint32_t app = ptr(0x001E3C7Cu), lvl = app ? ptr(app + 0x72Cu) : 0, race = lvl ? ptr(lvl + 0x1Cu) : 0, P;
+    if (!race || rd(race + 0x1Cu) != 1u || !pause_open() || pause_panel()) return 0;
+    P = otrm_panel(0x3, 0x19C388u);         /* comes after the other one */
+    return P ? P : otrm_panel(0x12, 0x19C538u);
+}
+static int card_box(uint32_t P, float *x0, float *y0, float *x1, float *y1)
+{
+    uint32_t f = ptr(P + 8u), h = f ? rd(f + 0xCu) : 0;
+    float H = rdf(P + 0x24u), bottom = (480.0f + H) * 0.5f - 40.0f;
+    if (h < 6u || h > 80u || !(H > 100.0f && H <= 480.0f)) return 0;
+    if (rd(P) == 0x19C388u && rd(P - 0x21Cu) != 1u) return 0;   /* not drawn while the course loads */
+    *x0 = 470.0f; *x1 = 630.0f;
+    *y0 = bottom - 0.73f * (float)h - 4.0f - 12.0f;
+    *y1 = bottom + 14.0f;
+    return 1;
+}
+static int resolve_card(uint32_t now)
+{
+    uint32_t P = card_panel();
+    float x0, y0, x1, y1;
+    int hit;
+    if (!P) return 0;
+    if (P != s_card) return 1;              /* only just up: the tap is older than the card */
+    hit = card_box(P, &x0, &y0, &x1, &y1) && s_tx >= x0 && s_tx <= x1 && s_ty >= y0 && s_ty <= y1;
+    printf("[tapmenu] card before the race: tap (%.0f,%.0f) %s\n", s_tx, s_ty, hit ? "continue" : "not on continue: ignored");
+    if (!hit) return 1;
+    ot_phone_haptic(OT_HAPTIC_TICK);
+    start(J_PRESS, 0, NULL, 0, XINPUT_GAMEPAD_A, now);
+    J.list = P;
+    J.race = 8;                             /* let go once the card is gone */
     return 1;
 }
 
@@ -1068,7 +1113,8 @@ static void resolve(uint32_t now)
     uint16_t b;
     int i, hit = -1;
     float best = 1e9f;
-    if (resolve_race(now) || resolve_points(now) || resolve_pause(now) || resolve_lesson(now)) return;
+    if (resolve_race(now) || resolve_points(now) || resolve_pause(now) || resolve_lesson(now) ||
+        resolve_card(now)) return;
     if (!page || !tested(page)) return;
     if ((b = legend_button(page, s_tx, s_ty)) != 0) {
         start(J_PRESS, page, NULL, 0, b, now);
@@ -1167,6 +1213,7 @@ static uint32_t place(void)
 {
     uint32_t p = pause_panel();
     if (!p) p = lesson_panel();
+    if (!p) p = card_panel();
     return p ? p : top_page();
 }
 static void resolve_point(int kind, float x, float y, uint32_t now)
@@ -1240,6 +1287,7 @@ static int same_place(void)
 {
     if (J.race == 1) return race_keyboard() == J.list;
     if (J.race == 2) return points_panel() == J.list;
+    if (J.race == 8) return card_panel() == J.list;
     if (J.race >= 6 && (J.gen != s_les_gen || lesson_panel() != J.list || pause_panel())) return 0;
     if (J.race == 6) return lesson_sig() == J.sig && !rd(J.list + 0x320u);
     if (J.race == 7) return rd(J.list + 0x320u) != 0;
@@ -1288,7 +1336,7 @@ static int wait_still(float ty, uint32_t now)
 {
     uint32_t page;
     float y;
-    if (race_keyboard() || points_panel() || pause_panel() || lesson_panel()) return 0;
+    if (race_keyboard() || points_panel() || pause_panel() || lesson_panel() || card_panel()) return 0;
     page = top_page();
     if (s_wait && page != s_wait_page) {
         printf("[tapmenu] the page changed while a tap waited: dropped\n");
@@ -1358,7 +1406,7 @@ static int add_box(Box *b, int n, float x0, float y0, float x1, float y1)
     return n + 1;
 }
 
-static void boxes_now(uint32_t page, int race_up)
+static void boxes_now(uint32_t page, int race_up, uint32_t card)
 {
     int w = !s_box_cur, n = 0, i;
     Box *b = s_box[w];
@@ -1384,6 +1432,9 @@ static void boxes_now(uint32_t page, int race_up)
         /* the Options page's "back", right of that: on a tablet with a
          * navigation bar a tap there was dropped as too near Square */
         if (V && pause_page(V) == 1) n = add_box(b, n, 515.0f, 300.0f, 640.0f, 345.0f);
+    } else if (card) {                                  /* a card before the race: "continue" */
+        float x0, y0, x1, y1;
+        if (card_box(card, &x0, &y0, &x1, &y1)) n = add_box(b, n, x0, y0, x1, y1);
     } else if (page && tested_quiet(page)) {
         uint32_t o;
         for (o = 0x28u; o <= 0x44u; o += 4u) {          /* the legend's words and buttons */
@@ -1460,10 +1511,12 @@ void ot_tapmenu_frame(void)
 {
     uint32_t f = __atomic_add_fetch(&s_frames, 1u, __ATOMIC_RELAXED);
     static int les;
+    uint32_t card_now = enabled() ? card_panel() : 0u;
     int les_now = enabled() && pause_open() && lesson_panel() != 0;
-    int turn = les_now != les;              /* the tutorial's menu opened or closed: at once, not every 8th frame */
-    if (les && !les_now) __atomic_add_fetch(&s_les_gen, 1u, __ATOMIC_RELAXED);
+    int turn = les_now != les || card_now != s_card;  /* the tutorial's menu or a card came or went: at once */
+    if (turn) __atomic_add_fetch(&s_les_gen, 1u, __ATOMIC_RELAXED);
     les = les_now;
+    s_card = card_now;
     if (enabled()) still_frame(top_page());
     if (turn || (f & 7u) == 0u) {
         uint32_t page = enabled() ? top_page() : 0u;
@@ -1474,7 +1527,7 @@ void ot_tapmenu_frame(void)
         s_race_up = enabled() && ((pause_open() && pause_panel() != 0) || les_now ||
                     (more_open() && race_keyboard() != 0) ||
                     ((s_on == 2 || s_probe_all) && points_panel() != 0));
-        boxes_now(page, s_race_up);
+        boxes_now(page, s_race_up, card_now);
     }
 }
 int ot_tapmenu_screen_ready(void) { return s_ready; }
@@ -1490,7 +1543,7 @@ uint16_t ot_tapmenu_pad(uint32_t now)
 {
     uint16_t out = 0;
     if (!enabled()) return 0;
-    if (s_tap_gen != s_les_gen) {           /* the tutorial's menu closed: a tap for it is not for the next one */
+    if (s_tap_gen != s_les_gen) {           /* the tutorial's menu or a card came or went: an older tap was not for this */
         s_tap_gen = s_les_gen;
         s_tap = s_swipe = s_click = s_soft = 0;
     }

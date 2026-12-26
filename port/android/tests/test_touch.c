@@ -921,6 +921,26 @@ int main(void)
         ot_touch_test_on_item = 0;
     }
 
+    {   /* a card before the race ("continue"): the menu layout is on; then the countdown */
+        extern int ot_touch_test_on_item, ot_touch_test_taps;
+        int taps;
+        ot_touch_screen(W, H, 80, 0, 0, 30);
+        ot_touch_set_context(0, 0);
+        ot_touch_test_now += 500;
+        taps = ot_touch_test_taps;
+        /* "continue" lies between the middle and the buttons on the right, near Square */
+        ot_touch_test_on_item = 1;
+        down(63, W * 0.72f, H * 0.82f); ot_touch_test_now += 60; up(63);
+        CHECK(ot_touch_test_taps == taps + 1, "card: a tap on continue goes to the menu%s", "");
+        p = pad(); CHECK(p.buttons == 0, "card: the tap presses no button itself, got %04x", p.buttons);
+        down(64, W * 0.72f, H * 0.82f);         /* still down as the countdown starts */
+        ot_touch_set_context(1, 1);
+        ot_touch_test_now += 60; up(64);
+        CHECK(ot_touch_test_taps == taps + 1, "card gone: its finger is no menu tap%s", "");
+        p = pad(); CHECK(!(p.buttons & 0x1000), "card gone: no Cross in the ride, got %04x", p.buttons);
+        ot_touch_test_on_item = 0;
+    }
+
     {   /* a pause in a race opens the menu once, at any frame time, and never closes it again */
         static const int fr[] = { 8, 16, 33, 50, 133, 136, 250, 330, 600, 1000 };
         int i, o, n, t0, bad = 0, runs = 0, m;

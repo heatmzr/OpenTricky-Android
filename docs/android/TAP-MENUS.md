@@ -82,6 +82,7 @@ legend covers what its handler takes.
 | Pause menu's options | on (as above) | emulator: marking a row, "back"; values only in the PC simulation | ← / → on values |
 | Pause menu's trick book | ignored | not checked | ← / → turn the pages |
 | Trick tutorial's menu (Trick Book, "tutorial") | on | emulator: chapter, picture, list, back, quit; swipes and the menu after the demo only in the PC simulation | a tap marks a picture or a row, a second tap chooses; "back", the arrows and the chapter's name work too. The ride keeps its race controls |
+| Cards before a race ("To Pull Off an UBER TRICK", the riders) | on | PC simulation only | a tap on "continue" presses ✕; the rest of the card does nothing |
 | Yes / no boxes in a race | on in the pause menu (as above) | emulator, pause menu only | |
 | Record-name keyboard, points screen | ignored | never tapped | |
 | Results and its sub-page, unlocks, next venue / event | ignored | not checked | |
@@ -379,6 +380,15 @@ Untested, so it is live only where every screen is open.
 Still to do:
 - tapping a point on the bar to set the value;
 - checking on a device that a held ← / → counts as one point, not several.
+
+## The cards before a race (PC simulation only, on by default)
+
+Overlay panels 0x12 (Uber card, vtable 0x19C538) and 3 (riders, 0x19C388), while
+`[race+0x1C]` is 1. The game waits for a new press of ✕ or Start (0x02EDF0). The
+tap's ✕ is let go as soon as the panel's `+0x10` is cleared, so it does not reach
+the countdown. "continue" is one row, right-aligned at x 600; its bottom is at
+`(480 + P+0x24) / 2 - 40`. The riders' card shows it once the course has loaded
+(`P-0x21C` = 1), and takes the tap from then on.
 
 ## The trick tutorial's menu (partly tested, on by default)
 
