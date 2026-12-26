@@ -81,7 +81,7 @@ legend covers what its handler takes.
 | Pause menu | on | S26 and emulator, with every screen open | ✕ marker only. ○ does nothing on its first page: pick "continue" |
 | Pause menu's options | on (as above) | emulator: marking a row, "back"; values only in the PC simulation | ← / → on values |
 | Pause menu's trick book | ignored | not checked | ← / → turn the pages |
-| Trick tutorial's menu (Trick Book, "tutorial") | on | PC simulation only | a tap marks a picture or a row, a second tap chooses; "back", the arrows and the chapter's name work too. The ride keeps its race controls |
+| Trick tutorial's menu (Trick Book, "tutorial") | on | emulator: chapter, picture, list, back, quit; swipes and the menu after the demo only in the PC simulation | a tap marks a picture or a row, a second tap chooses; "back", the arrows and the chapter's name work too. The ride keeps its race controls |
 | Yes / no boxes in a race | on in the pause menu (as above) | emulator, pause menu only | |
 | Record-name keyboard, points screen | ignored | never tapped | |
 | Results and its sub-page, unlocks, next venue / event | ignored | not checked | |
@@ -380,7 +380,7 @@ Still to do:
 - tapping a point on the bar to set the value;
 - checking on a device that a held ← / → counts as one point, not several.
 
-## The trick tutorial's menu (PC simulation only, on by default)
+## The trick tutorial's menu (partly tested, on by default)
 
 Overlay panel 0xA (vtable 0x19C6A8), drawn by the lesson manager
 `M = [[[0x1E3C7C] + 0x72C] + 0x34]` (vtable 0x189E10). `M+0xC` is the lesson's
