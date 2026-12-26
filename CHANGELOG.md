@@ -2,6 +2,10 @@
 
 ## Alpha 2 (android-alpha.2)
 
+A test build of the phone app ran a full race, the menus and the pause menu on a real phone, driven by scripted
+touches. How steering feels, tilt, rumble, a real controller and your own music are not yet tried on a phone in this
+version. Tablet: emulator only. Quest and TV: not yet started on a device.
+
 ### New features
 
 - **Extras in the game's Options:** switch Santa hats and your own looks; on phones and tablets also the controls guide,

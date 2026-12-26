@@ -23,7 +23,8 @@
 ## Get it
 
 - **Download:** the APKs are on [Releases](https://github.com/heatmzr/Tricky-Unbound/releases). Each release
-  lists their checksums and the commit they were built from. Then follow the guide for your device:
+  lists their checksums and the commit they were built from. A release may not have an app for every device
+  yet: then take the newest one that does. Then follow the guide for your device:
   [phone or tablet](docs/android/INSTALL.md), [Meta Quest](docs/quest/INSTALL.md) or
   [Android TV / Chromecast](docs/android-tv/INSTALL.md).
 - **Or build it yourself** from the source here (guides below).
@@ -60,10 +61,10 @@ What this fork adds to OpenTricky. ✅ works · 🟡 works, still being tuned or
 |---|---|---|
 | **Touch controls** | 🟡 | On-screen pad made for SSX: slide across grab buttons, drag-off to cancel a jump, a layout editor, an easy mode. Ubers and flips still being tuned. [Guide](docs/android/TOUCH-CONTROLS.md) |
 | **Controllers on Android** | 🟡 | DualSense tested on a phone, with PS2 button pictures. Alpha 1 has no rumble from the game and sees only one pad; fixed in Alpha 2, not yet tried on a device. On Quest, Bluetooth controllers don't rumble yet. Other pads and two pads at once (each with its own rumble) not yet tested. |
-| **Tap-to-select menus** | 🟡 | Tap menu items and swipe the carousels, in nearly every menu: Options, the Trick Book and its tutorial, name entry, outfits, boards, the rider's profile and the pause menu. A few screens still need the buttons, which stay visible there: save and load, the jukebox, results, points and the keyboard after a record. Tested on the Android emulator. [Guide](docs/android/TAP-MENUS.md) |
+| **Tap-to-select menus** | 🟡 | Tap menu items and swipe the carousels, in nearly every menu: Options, the Trick Book and its tutorial, name entry, outfits, boards, the rider's profile and the pause menu. A few screens still need the buttons, which stay visible there: save and load, the jukebox, results, points and the keyboard after a record. Tested on the Android emulator, and in part on a real phone. [Guide](docs/android/TAP-MENUS.md) |
 | **Tablet layout** | 🟡 | The same app detects a tablet and uses a layout for holding it by its sides. Played on a Galaxy Tab S6 (60 fps in races); the latest control tweaks are not yet tried on it. [Guide](docs/android/TABLET.md) |
 | **Play your own music** | 🔧 | In races, your music app keeps playing over the game: the game's own music steps aside, and its effects and voices are raised over your music, with a dip at "It's Tricky". In the menus your music is paused, unless you choose otherwise (Options → Extras → Music in menus). Fixed but not yet tested in a race on a real phone. [Guide](docs/android/MUSIC-MIXING.md) |
-| **Extras in the game's Options** | 🟡 | A page in the game for this fork's switches: Santa hats, your own looks, the controls guide, tilt steering, a sharper picture, your music in the menus, the frame rate, and settings for mountain packs. It lists only what works on your device. Tested on Windows; the phone's own rows are new. |
+| **Extras in the game's Options** | 🟡 | A page in the game for this fork's switches: Santa hats, your own looks, the controls guide, tilt steering, a sharper picture, your music in the menus, the frame rate, and settings for mountain packs. It lists only what works on your device. Tested on Windows and the Android emulator; on a real phone only the sharper picture and the frame rate so far. |
 | **Santa hats** | 🟡 | Every rider wears one in December. Looks only; Options → Extras turns them off or on all year. Off on a TV. |
 | **Full-width menus** | 🟡 | The 3D scenes behind the menus fill wide screens; text and panels stay 4:3 in the centre. On by default on Quest, and on a new install on a phone or tablet (`Menus=Wide`). [Guide](docs/WIDE-MENUS.md) |
 | **Meta Quest VR** | 🟡 | On Quest 3 with Touch controllers or a pad: the game on a big flat screen in front of you. It also has 3D views (a 3D screen, a chase camera, first person in progress), but they are **not checked in this version**: please [leave them off](docs/quest/INSTALL.md#3-play). [Guide](docs/quest/INSTALL.md), [controls](docs/quest/CONTROLS.md) |
