@@ -81,6 +81,7 @@ Alpha 1 and keeps your saves.
 - Touch: where the thumb lifts decides whether a jump is cancelled; nothing stays pressed when the app is left.
 - Touch: the trick tutorial's own menu (Trick Book, tutorial) takes taps and swipes and shows the menu's buttons;
   before, only the buttons worked there. New: tested on a PC only.
+- Touch: on the name keyboard, a tap on the left half of a letter no longer types the letter before it.
 - Touch: a tap on a menu's left or right arrow while the page still slides in no longer counts as "choose".
 - Touch: if the phone switches off while it saves your button layout, you keep the old layout or get the new one, never
   an empty file. Not yet tried on a device.

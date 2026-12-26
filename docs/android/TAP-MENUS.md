@@ -312,7 +312,7 @@ pointer) drive the menus in ways that feel more direct than the D-pad:
   guest memory; they could move to a shared file used by both builds, behind
   their own defines, when the VR build needs it.
 
-## The name-entry keyboard (built, untested)
+## The name-entry keyboard (partly tested)
 
 From our research notes, not published here: the page `f3stusrname`
 (vtable `0x1984A8`) holds the widget `f3namEntry` (vtable `0x199630`) in one
@@ -327,9 +327,9 @@ the cursor (`kb+0xF0`) is on that key, then presses ✕. A tap on the key the
 cursor is already on types it at once. The keyboard is matched before the
 lists, because the page also has a one-item "User Name" list.
 
-To check on a device: where the keys are drawn relative to the origin (the
-hit box assumes the origin is the top-left of the first key), how wide END
-is, and that the overlay's pad is the one the keyboard listens to.
+Seen on the emulator: each letter is centred on its x, and its y is the top.
+The hit box took x for the left edge at first, so a tap a little left of a
+letter's middle typed the one before it.
 
 ## The after-race record-name keyboard (built, untested)
 

@@ -437,7 +437,7 @@ static void resolve_swipe(int dir, uint32_t now)
 /* ── The name-entry keyboard ('f3namEntry', docs/re/notes/keyboard.md)
  * 3 rows x 14 keys: A-Z 0-9, space, ! ( ), delete, END (index 41). The
  * cursor (0..41) is at kb+0xF0; the keys are drawn from the origin kb+0x70,
- * kb+0x74, 30 x 25 apart times the scale at kb+0xF8. The D-pad moves the
+ * kb+0x74 (a letter's middle, its top), 30 x 25 apart times the scale at kb+0xF8. The D-pad moves the
  * cursor one key, wrapping on every side; Cross types the key. */
 #define VT_KEYBOARD 0x199630u
 #define KB_COLS 14
@@ -456,7 +456,7 @@ static int key_at(uint32_t kb, float tx, float ty)
     float ox = rdf(kb + 0x70u), oy = rdf(kb + 0x74u), sc = rdf(kb + 0xF8u);
     float c, r;
     if (!(sc > 0.1f && sc < 10.0f)) sc = 1.0f;
-    c = (tx - ox) / (30.0f * sc);
+    c = (tx - ox) / (30.0f * sc) + 0.5f;    /* the letters are centred on their x, their y is the top */
     r = (ty - oy) / (25.0f * sc);
     /* a little slack round the grid; END (the last key) runs on to the right */
     if (r < -0.3f || r >= (float)KB_ROWS + 0.2f || c < -0.5f) return -1;

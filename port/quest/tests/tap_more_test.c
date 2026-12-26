@@ -153,7 +153,7 @@ static void frames_(int n) { while (n-- > 0) frame(); }
 static void key_place(char ch, float *x, float *y)
 {
     int k = (int)(strchr(k_keys, ch) - k_keys);
-    if (scene == NAME) { *x = 117.5f + 30.0f * (k % 14) + 9.0f; *y = 152.0f + 25.0f * (k / 14) + 10.0f; }
+    if (scene == NAME) { *x = 117.5f + 30.0f * (k % 14) + (k & 1 ? -11.0f : 9.0f); *y = 152.0f + 25.0f * (k / 14) + 10.0f; }
     else { *x = 166.0f + 23.0f * (k % 14); *y = 325.0f + 22.0f * (k / 14); }
 }
 static void write_word(const char *w, int gap, int hover)
