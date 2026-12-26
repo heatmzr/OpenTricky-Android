@@ -88,6 +88,8 @@ How it works (`port/src/vr_stereo.c`, `port/src/quest/ot_xr.c`):
 Known limits of this first version:
 
 - The HUD follows your head (head-locked at 2 m). Markers the game draws in 3D over riders are not moved.
+- Chase and first person: a full-screen flash shows as a light box in the middle of the view, because the HUD's size
+  applies to it too. Seen on the PC simulator in first person; not fixed yet.
 - The eye picture uses the game's render size (1920x1080), stretched to the eye's roughly square field of view: more pixels across than down.
 - The game culls for its own camera. Looking far to the side may show missing objects at the edges.
 - Other perspective projections with a screen-like aspect (if any: reflections, shadows) also get the eye's. Watch for misplaced shadows.
