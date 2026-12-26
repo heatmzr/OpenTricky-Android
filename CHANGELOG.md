@@ -43,8 +43,9 @@ the items. If you update from Alpha 1, your own settings stay as they are.
 
 - Touch: one finger owns the stick, so a palm on the glass no longer takes over the steering.
 - Music (phone, tablet): the game's music no longer comes up for a moment when your music app changes track; music you
-  stopped yourself stays stopped; a call or leaving the game no longer leaves your music turned down. If your music
-  does not start again when the race begins, the game asks your music app once more.
+  stopped yourself stays stopped; a call or leaving the game no longer leaves your music turned down. The game no
+  longer starts audio you paused yourself: in the menus it asks Android for the sound and gives it back when the ride
+  starts, so only the app that was playing goes on. If that app does not go on by itself, press play in it.
 - The menus' on-screen buttons: a quick press is now long enough for every menu screen, and Back presses when the finger
   lifts. In a race nothing changes. Not yet tried on a device.
 - The logs of the last five starts are kept (`SSX Tricky.log.1` to `.5`).

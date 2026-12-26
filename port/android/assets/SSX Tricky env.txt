@@ -70,7 +70,7 @@ OT_TOUCH_MENU_BUTTONS=auto
 #OT_TRICKY_DUCK_MAX=12
 # Your music in the menus (or Options, Extras, Music in menus) and while a
 # course loads: pause (the game's menu
-# music plays meanwhile; yours plays again when the ride starts) or play.
+# music plays meanwhile; yours may go on when the ride starts) or play.
 #OT_MUSIC_MENUS=pause
 # How far the game's effects, speech and announcer may be raised in a race
 # while your music plays (one phone volume for both), 0 .. 18 dB; 0 = never.

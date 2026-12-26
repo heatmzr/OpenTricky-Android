@@ -11,7 +11,12 @@
 //  - "game" mode only: takes audio focus while the game is in front, so a
 //    music app pauses (the game's own music then plays alone);
 //  - the Tricky moment: a short transient focus request that lets Android
-//    duck the music app ("duck"), or the media keys pause/play ("pause");
+//    duck the music app ("duck");
+//  - menus, and the Tricky moment with "pause": a held transient focus
+//    request. Android pauses the app that plays and, when it is given back,
+//    tells only that app it may go on. No media keys: a play key goes to
+//    whichever app last had a media session, which may be one the player
+//    paused themselves;
 //  - the output: speaker, wired or Bluetooth, and the latency Android
 //    reports for it (logged; see the doc's Bluetooth section).
 // The game's stream itself is SDL's (OpenSL ES, usage MEDIA): never touched.
@@ -36,7 +41,6 @@ import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
-import android.view.KeyEvent;
 
 import java.util.List;
 
@@ -60,6 +64,8 @@ public final class AudioMix {
     private static boolean sGameMode;             // OT_MUSIC_MODE=game: focus while in front
     private static AudioFocusRequest sGain, sDuck;
     private static boolean sGainHeld, sDuckHeld;
+    private static AudioFocusRequest sHold;       // menus / Tricky pause: GAIN_TRANSIENT
+    private static boolean sHoldHeld;
     private static final String[] OUT = { "speaker", "wired/USB", "Bluetooth" };
 
     private AudioMix() {}
@@ -79,6 +85,18 @@ public final class AudioMix {
                 .setAudioAttributes(game).setOnAudioFocusChangeListener(AudioMix::onFocus, sMain).build();
         sDuck = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(game).setOnAudioFocusChangeListener(AudioMix::onFocus, sMain).build();
+        // its own listener object: Android tells focus requests apart by their
+        // listener, so the hold never replaces or ends the duck or "game" request
+        sHold = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(game).setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener(new AudioManager.OnAudioFocusChangeListener() {
+                    @Override public void onAudioFocusChange(int change) {
+                        // music started by hand takes the focus for good: not held any more
+                        if (change == AudioManager.AUDIOFOCUS_LOSS) sHoldHeld = false;
+                        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                            Log.i(TAG, "mix: held focus lost (" + change + ")");
+                    }
+                }, sMain).build();
         sMain.post(() -> {
             sAm.registerAudioPlaybackCallback(new AudioManager.AudioPlaybackCallback() {
                 @Override
@@ -126,16 +144,23 @@ public final class AudioMix {
         });
     }
 
-    // OT_TRICKY_MUSIC=pause: the media keys, as a headset's button would send
-    // them, to the app that plays (its media session). 1 pause, 0 play.
-    public static void mediaKey(final int pause) {
+    // Menus, and OT_TRICKY_MUSIC=pause: 1 = hold a transient focus request, so
+    // Android pauses the app that holds the focus (the one playing); 0 = give
+    // it back, and Android tells only that app it may go on. An app the
+    // player paused themselves, or one that lost the focus for good earlier,
+    // is not told anything. Giving back a request not held does nothing.
+    public static void hold(final int on) {
         if (sMain == null) return;
         sMain.post(() -> {
-            int code = pause != 0 ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY;
-            long t = SystemClock.uptimeMillis();
-            sAm.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0));
-            sAm.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0));
-            Log.i(TAG, "mix: media key " + (pause != 0 ? "pause" : "play"));
+            if (on != 0 && !sHoldHeld && sFront) {
+                int r = sAm.requestAudioFocus(sHold);
+                sHoldHeld = r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+                Log.i(TAG, "mix: focus held, the music app pauses (" + (sHoldHeld ? "granted" : "refused " + r) + ")");
+            } else if (on == 0 && sHoldHeld) {
+                sAm.abandonAudioFocusRequest(sHold);
+                sHoldHeld = false;
+                Log.i(TAG, "mix: focus given back, the music app may go on");
+            }
         });
     }
 
@@ -259,6 +284,9 @@ public final class AudioMix {
         @Override public void onActivityPaused(Activity a) {
             sFront = false;
             if (sDuckHeld) { sAm.abandonAudioFocusRequest(sDuck); sDuckHeld = false; }
+            // leaving the game gives the held focus back too: the music app the
+            // game paused may go on (the game's thread stops in the background)
+            if (sHoldHeld) { sAm.abandonAudioFocusRequest(sHold); sHoldHeld = false; }
             gain(false);
         }
         @Override public void onActivityCreated(Activity a, Bundle b) {}

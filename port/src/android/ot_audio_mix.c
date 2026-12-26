@@ -41,13 +41,17 @@
  *   OT_TRICKY_MUSIC    duck (default): when you go Tricky, Android turns your
  *                      music down and the game's Tricky music plays, until
  *                      the Tricky run ends (at most OT_TRICKY_DUCK_MAX s).
- *                      pause: your music app pauses for the Tricky run and
- *                      plays again after. off: nothing happens.
+ *                      pause: the game holds the audio focus for the Tricky
+ *                      run, so Android pauses your music app, and gives it
+ *                      back after (Android tells that app it may go on; no
+ *                      media keys are sent). off: nothing happens.
  *   OT_TRICKY_DUCK_MAX seconds, default 12.
- *   OT_MUSIC_MENUS     pause (default, auto mode): your music app is paused
- *                      in the menus and while a course loads, where the
- *                      game's menu music plays, and plays again when the ride
- *                      starts. play: never paused.
+ *   OT_MUSIC_MENUS     pause (default, auto mode): the game holds the audio
+ *                      focus in the menus and while a course loads, so
+ *                      Android pauses your music app and the game's menu
+ *                      music plays; it is given back when the ride starts.
+ *                      An app that doesn't go on by itself stays paused (the
+ *                      log says so). play: never paused.
  *   OT_MUSIC_BOOST_DB  how far the game's own sound (effects, speech,
  *                      announcer) may be raised in a race while your music
  *                      plays: the phone has one volume for both. 0 .. 18,
@@ -109,7 +113,7 @@ static Uint32 s_test_at;                 /* OT_MIX_TEST_TRICKY, ms; 0 = off */
 
 /* ── Java: com.opentricky.phone.AudioMix ───────────────────────────── */
 static jclass    s_cls;
-static jmethodID s_m_state, s_m_duck, s_m_key;
+static jmethodID s_m_state, s_m_duck, s_m_hold;
 
 static void java_init(void)
 {
@@ -135,14 +139,14 @@ static void java_init(void)
         init      = (*env)->GetStaticMethodID(env, s_cls, "init", "(Landroid/app/Activity;I)V");
         s_m_state = (*env)->GetStaticMethodID(env, s_cls, "state", "()I");
         s_m_duck  = (*env)->GetStaticMethodID(env, s_cls, "duck", "(I)V");
-        s_m_key   = (*env)->GetStaticMethodID(env, s_cls, "mediaKey", "(I)V");
+        s_m_hold  = (*env)->GetStaticMethodID(env, s_cls, "hold", "(I)V");
         if (!(*env)->ExceptionCheck(env) && init)
             (*env)->CallStaticVoidMethod(env, s_cls, init, act, (jint)(s_mode | (s_own_newest ? 0x10 : 0)));
     }
-    if ((*env)->ExceptionCheck(env) || !s_m_state || !s_m_duck || !s_m_key) {
+    if ((*env)->ExceptionCheck(env) || !s_m_state || !s_m_duck || !s_m_hold) {
         (*env)->ExceptionClear(env);
         printf("[mix] AudioMix (Java) missing: game music only\n");
-        s_m_state = s_m_duck = s_m_key = NULL;
+        s_m_state = s_m_duck = s_m_hold = NULL;
     }
     if (c) (*env)->DeleteLocalRef(env, c);
     if (lcls) (*env)->DeleteLocalRef(env, lcls);
@@ -336,14 +340,15 @@ static void mix_output(int16_t *x, int frames, int ch)
 void ot_audio_mix_frame(void)
 {
     static int inited, others = -1, tricky, ducked, paused, last_letters = -1, last_mine = -1, out = -1;
-    static int last_race = -1, menu_paused, menu_done, boost_shown = -1;
+    static int boost_shown = -1;
+    static ot_menu_hold mh = OT_MENU_HOLD_INIT;      /* the menu pause (ot_audio_resume.h) */
     static int seen = -1;                           /* the last answer, not yet steady ("others" is) */
     static unsigned frame;
     static Uint32 tricky_t, hold_until;
-    static ot_resume resume;                        /* is the music back after our "play"? */
-    static int resume_race;                         /* race or menus when that "play" went out */
+    static ot_resume resume;                        /* is the music back after we gave the focus back? */
+    static int resume_race;                         /* race or menus when it was given back */
     uint32_t mgr;
-    int letters, mine, st, race, boost;
+    int letters, mine, st, race, boost, others_rose = 0;
     float want_music, want_uber;
 
     if (!inited) {
@@ -370,10 +375,10 @@ void ot_audio_mix_frame(void)
         if (seen != others && steady >= (seen || !race ? 1000u : 6000u)) {
             others = seen;
             printf("[mix] another app's music: %s\n", others ? "playing" : "not playing");
-            /* started again by hand after our menu pause: it is the player's
-             * again, and no "play" is owed at the next ride (they may have
-             * stopped it themselves by then) */
-            if (others) menu_paused = 0;
+            /* started again by hand after our menu pause: it took the focus
+             * from the game, so it is the player's again, and nothing is
+             * given back at the next ride */
+            if (others) others_rose = 1;
         }
         if (((st >> 1) & 3) != out && ((st >> 8) & 0xFFFF)) {
             out = (st >> 1) & 3;
@@ -398,40 +403,30 @@ void ot_audio_mix_frame(void)
     }
     mine = s_mode == MODE_MINE || (s_mode == MODE_AUTO && others == 1);
 
-    /* Menus and races (auto, OT_MUSIC_MENUS=pause): your music app is paused
-     * once in each stretch of menus, and the game's menu music plays there;
-     * at the next race's countdown it plays again (only if we paused it).
-     * Started again by hand in a menu, it is left alone until the next race.
-     * "seen" too, not only "others": music the player stopped in the last
-     * seconds of a ride still counts as playing in "others", and pausing it
-     * here would start it again at the next ride. */
-    if (race != last_race) {
-        menu_done = 0;
-        if (race && menu_paused) {
-            java_void(s_m_key, 0);
-            menu_paused = 0;
-            hold_until = SDL_GetTicks() + 10000u;   /* "mine" while it starts again (a
-                                                     * streaming app can take seconds) */
-            ot_resume_sent(&resume, SDL_GetTicks());
-            resume_race = race;
-            printf("[mix] race: your music plays again\n");
-        }
-        last_race = race;
-    }
-    if (menu_paused && !s_menus_pause && !race) {   /* "play" chosen in the game's Options just now */
-        java_void(s_m_key, 0);
-        menu_paused = 0;
-        menu_done = 0;                              /* "pause" chosen again pauses it again */
-        hold_until = SDL_GetTicks() + 10000u;
+    /* Menus and races (auto, OT_MUSIC_MENUS=pause): the game holds the audio
+     * focus once in each stretch of menus, so Android pauses your music app
+     * and the game's menu music plays there; at the next race's countdown
+     * the focus is given back and Android tells that app it may go on. Only
+     * taken while your music really plays ("seen" too, not only "others":
+     * music stopped in the last seconds of a ride still counts in "others").
+     * Started again by hand in a menu, it is left alone. Rules and test:
+     * ot_audio_resume.h, port/tests/audio_resume_test.c. */
+    switch (ot_menu_hold_step(&mh, race, others == 1, seen == 1, others_rose, s_menus_pause,
+                              s_mode == MODE_AUTO && !paused)) {
+    case OT_HOLD_TAKE:
+        java_void(s_m_hold, 1);
+        printf("[mix] menus: your music paused, the game's menu music on (yours may go on at the next race)\n");
+        break;
+    case OT_HOLD_GIVE:
+        java_void(s_m_hold, 0);
+        hold_until = SDL_GetTicks() + 10000u;   /* "mine" while it starts again (a
+                                                 * streaming app can take seconds) */
         ot_resume_sent(&resume, SDL_GetTicks());
         resume_race = race;
-        printf("[mix] menus: your music plays again\n");
-    }
-    if (s_mode == MODE_AUTO && s_menus_pause && !race && !menu_done && others == 1 && seen == 1 && !paused) {
-        java_void(s_m_key, 1);
-        menu_paused = 1;
-        menu_done = 1;
-        printf("[mix] menus: your music paused, the game's menu music on (yours plays again at the next race)\n");
+        printf("[mix] %s: focus given back, your music app may go on\n", race ? "race" : "menus");
+        break;
+    default:
+        break;
     }
 
     /* the Tricky moment: letters going to 6 in a race, over when they drop */
@@ -446,12 +441,12 @@ void ot_audio_mix_frame(void)
         tricky_t = SDL_GetTicks();
         printf("[mix] It's Tricky\n");
         if (mine && s_cue == CUE_DUCK) { java_void(s_m_duck, 1); ducked = 1; }
-        if (mine && s_cue == CUE_PAUSE && others == 1 && seen == 1) { java_void(s_m_key, 1); paused = 1; }
+        if (mine && s_cue == CUE_PAUSE && others == 1 && seen == 1) { java_void(s_m_hold, 1); paused = 1; }
     } else if (tricky && (letters != 6 || SDL_GetTicks() - tricky_t > s_duck_max)) {
         tricky = 0;
         if (ducked) { java_void(s_m_duck, 0); ducked = 0; }
         if (paused) {
-            java_void(s_m_key, 0);
+            java_void(s_m_hold, 0);
             paused = 0;
             hold_until = SDL_GetTicks() + 10000u;
             ot_resume_sent(&resume, SDL_GetTicks());
@@ -460,29 +455,14 @@ void ot_audio_mix_frame(void)
     }
     last_letters = letters;
 
-    /* After our "play": did the music come back? (ot_audio_resume.h) "seen"
-     * is the latest answer, not yet steady, so music that starts at all, even
-     * for a moment, ends the watch: it is then the player's to stop. The
-     * watch lasts while the game stays where the "play" went out: the same
-     * race, or the menus with "plays on" still chosen (back to "pauses",
-     * a repeat would only be paused again). */
-    switch (ot_resume_step(&resume, SDL_GetTicks(), seen == 1,
-                           race == resume_race && (race || !s_menus_pause))) {
-    case OT_RESUME_BACK:
-        if (resume.repeated) printf("[mix] your music is playing again (after the second play)\n");
-        break;
-    case OT_RESUME_REPEAT:
-        java_void(s_m_key, 0);
-        hold_until = SDL_GetTicks() + 10000u;
-        printf("[mix] your music did not start again within %u s: play sent once more\n", OT_RESUME_WAIT_MS / 1000u);
-        break;
-    case OT_RESUME_GAVE_UP:
-        printf("[mix] your music still did not start: left alone (start it in your music app); "
-               "the game's music comes back up in a few seconds\n");
-        break;
-    default:
-        break;
-    }
+    /* After giving the focus back: did the music come back? Logged only;
+     * nothing is ever sent (ot_audio_resume.h). The watch lasts while the
+     * game stays where the focus was given back: the same race, or the menus
+     * with "plays on" still chosen. */
+    if (ot_resume_step(&resume, SDL_GetTicks(), seen == 1,
+                       race == resume_race && (race || !s_menus_pause)) == OT_RESUME_LATE)
+        printf("[mix] your music app did not go on by itself within %u s: left alone "
+               "(press play there); the game's music comes back up\n", OT_RESUME_WAIT_MS / 1000u);
 
     /* our own pause holds "mine" in place: the paused app is not playing, but
      * it is the player's music, coming back after the Tricky run */

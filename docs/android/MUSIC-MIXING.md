@@ -16,9 +16,9 @@ Code: `port/src/android/ot_audio_mix.c` (native, reads and sets the game's mixer
 |---|---|---|
 | `OT_MUSIC_MODE` | `auto` | `auto`: the game's music plays while no other app plays music. Once one does, the game's music fades out over a third of a second, and fades back when your music stops. `mine`: the game's music is always down. `game`: the game's music always, and a music app is paused when the game starts (the game takes audio focus). |
 | `OT_MUSIC_GAME_LEVEL` | `0` | How much of the game's soundtrack stays under your music, from 0 to 1 (`30` also means 0.3). |
-| `OT_TRICKY_MUSIC` | `duck` | Going Tricky while your music plays. `duck`: Android turns your music down, and the game's Tricky music plays, until the Tricky run ends. `pause`: your music app is paused for the Tricky run, then plays again. `off`: nothing happens. |
+| `OT_TRICKY_MUSIC` | `duck` | Going Tricky while your music plays. `duck`: Android turns your music down, and the game's Tricky music plays, until the Tricky run ends. `pause`: the game holds the audio focus for the Tricky run, so Android pauses your music app, and gives it back afterwards; Android then tells that app it may go on. `off`: nothing happens. |
 | `OT_TRICKY_DUCK_MAX` | `12` | The longest duck or pause, in seconds. |
-| `OT_MUSIC_MENUS` | `pause` | In `auto` mode, your music app is paused once in each stretch of menus and course loading, and the game's menu music plays there. It plays again when the ride starts, but only if the game paused it. If you start it again by hand in a menu, it is left alone until the next ride. `play`: never paused. Without a line in the file, Options → Extras → Music in menus chooses: Pauses or Plays on. |
+| `OT_MUSIC_MENUS` | `pause` | In `auto` mode, the game holds the audio focus once in each stretch of menus and course loading, so Android pauses your music app and the game's menu music plays there. The focus is given back when the ride starts, and Android tells that app, and only that app, it may go on. Nothing is taken if no music plays. If you start your music again by hand in a menu, it is left alone. `play`: never paused. Without a line in the file, Options → Extras → Music in menus chooses: Pauses or Plays on. |
 | `OT_MUSIC_BOOST_DB` | `12` | The phone has one volume for both your music and the game. So in a race, while your music plays, the game's own sound (effects, speech, announcer) is raised toward a steady loudness, up to this many dB. It rises slowly and falls quickly, with a limiter so nothing clips. It goes back to exactly the game's sound between races or when your music stops. `0` turns it off. |
 | `OT_MUSIC_MODE=off` | | Turns all of this off: no audio focus, nothing written to the game, the Java side not even called. The game is exactly as before this feature. |
 | `OT_MUSIC_OWN` | unset | How the game tells its own player apart in Android's list of what is playing. Android hides which app each player belongs to, the game's own included. Unset: one listed player is taken to be the game's while it is in front. `newest`: the newest player at the start is taken to be the game's, which still notices your music if Android leaves the game's own player out of the list. Try `newest` only if the log shows `[mix] players: 1 media playing` while your music plays. |
@@ -42,7 +42,7 @@ What was chosen, and why:
 
 - **No focus by default.** That keeps today's "both play" behaviour, which is what someone who starts Spotify on purpose wants. Taking `AUDIOFOCUS_GAIN` would pause their music every time the game opens.
 - **`USAGE_GAME` only on our own requests** (the focus requests and the latency probe). SDL's stream can't be relabelled without changing SDL, which the Quest build shares, and it's not worth it: usage GAME mainly affects routing and volume keys, and keeping both on media volume is right for mixing.
-- **Losing focus.** Since the game holds focus only in `game` mode or during a duck, losing it changes nothing in the game. The game's sound is never paused for it. When the app goes to the background, SDL already pauses the audio, and `AudioMix` gives back any focus it holds.
+- **Losing focus.** The game holds focus only in `game` mode, during a duck, or while it pauses your music (menus, Tricky `pause`). Losing it changes nothing in the game; the game's sound is never paused for it. When the app goes to the background, SDL already pauses the audio, and `AudioMix` gives back any focus it holds, so a music app the game paused may go on.
 - **Hooks.** `SDLActivity` has no audio-focus hooks. `AudioMix` registers its own activity-lifecycle callbacks, so `PhoneActivity.java` stays unchanged.
 
 ### 2. The game's mixer ("my music" mode)
@@ -86,7 +86,7 @@ This all comes from reading the translated code, not from running it. See "Not t
 - **Read-only state.** Player 1's rider is `[[[0x1E3C7C]+0x72C]+0xA4]`, the same path `hud_anchor.c` uses. Its Tricky letters are at `rider+0x56A8`, 0 to 6; 6 means "TRICKY". The game's own sound code compares this with 6 (`0x115870`, `0x125640`).
 - **When it fires.** "It's Tricky" is a change from under 6 to 6 while riding. Riding is the race object's state (`[[[0x1E3C7C]+0x72C]+0x1C]+0x1C`, set by `RaceState_SetState` 0x2CE10): 2 StartRace, 3 Countdown, 4 Race, or 6 to 10 (the lessons). That covers races, Freeride and lift rides. 1 PreRace (intro shots), 5 EndRace, 11 the replay, and no level at all (the front-end menus) count as menus. The race boost and the menu pause use the same test, and the log shows each change once: `[mix] game state N: riding` or `not riding (menus)`. The moment ends when the letters drop, or after `OT_TRICKY_DUCK_MAX`.
 - **`duck` (default).** A transient focus request, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` with usage GAME. Since Android 8 the system ducks the music app itself to a low level and restores it when the focus is given back; the app doesn't have to cooperate. Meanwhile the Uber channel, which the music stream follows in the Tricky run, comes back up to the game's level, so the Tricky cue plays over your quieter music. The effects and the announcer's call play throughout. Ducking is chosen over pausing because it's smooth, it doesn't lose your place in a track, and it needs nothing from the music app. An app that marks its content as speech (podcasts) may pause instead of ducking: that is Android's rule.
-- **`pause`.** For people who want the whole Tricky song. The media keys go to the app that plays (`AudioManager.dispatchMediaKeyEvent`, PAUSE then later PLAY), as a headset button would send them. The game's music comes up for the run, and PLAY is sent only if `AudioMix` itself paused the app.
+- **`pause`.** For people who want the whole Tricky song. The game holds a transient audio focus request for the run (`AUDIOFOCUS_GAIN_TRANSIENT`), so Android pauses the app that plays, and gives it back afterwards. No media keys are sent: a play key goes to whichever app last had a media session, which can be an app you paused yourself.
 - **Not chosen.** Duck depth and timing can't be set by an app: Android fixes the duck level (about −14 dB on current versions).
 
 ### 4. Balance
@@ -104,7 +104,7 @@ This all comes from reading the translated code, not from running it. See "Not t
   - **Limiter:** a peak limiter with a ceiling of −1 dBFS and about 150 ms release.
   - **When it runs:** only in a race, while your music plays, outside a Tricky duck or pause.
   - **Holding steady:** your music counts as playing after 1 s. While riding, it counts as stopped only after 6 s (1 s in the menus), so a track change or buffering in your music app doesn't bring the game's music up for a moment. After the game starts your music again (at the ride's start, or after a Tricky pause), the game's music stays down for 10 s while your app gets going.
-- Your music app is paused in the menus and while a course loads (`OT_MUSIC_MENUS`), and plays again when the ride starts, so menus get the game's own music. **Options → Extras → Music in menus: Plays on** (or `OT_MUSIC_MENUS=play`) keeps it playing there.
+- Your music app is paused in the menus and while a course loads (`OT_MUSIC_MENUS`): the game holds the audio focus there and gives it back when the ride starts, so menus get the game's own music. **Options → Extras → Music in menus: Plays on** (or `OT_MUSIC_MENUS=play`) keeps it playing there.
 
 ### 5. Bluetooth headphones
 
@@ -139,10 +139,10 @@ Is a fixed delay offset worth adding?
 - **Stopped by hand in the last seconds of a ride:** the menus don't pause it, so the next ride doesn't start it either.
 - **A phone call during a Tricky duck:** the game still gives its focus request back when the Tricky run ends, so your music isn't left turned down after the call.
 - **Leaving the game during a duck:** the focus is given back at once, and none is taken while the game is in the background.
-- **Leaving or quitting the game from a menu:** music the game paused stays paused. Press play in your music app.
+- **Leaving or quitting the game from a menu:** the game gives the focus back, so a music app it paused may go on by itself.
 - **Headphones pulled out:** Android tells music apps to pause. In a ride, the game's own music comes back about 6 s later.
 - **No music app running:** nothing is paused or started.
-- **Your music doesn't start again after the game's "play"** (at the ride start, or after a Tricky pause): about 5 s later the game logs `[mix] your music did not start again within 5 s: play sent once more` and sends play once more. If it still doesn't start, the game logs `[mix] your music still did not start: left alone` and sends nothing more; press play in your music app. If your music shows up at all in that time, even for a moment, the game sends nothing more, so music you stop yourself stays stopped.
+- **Your music app doesn't go on after the game gives the focus back:** some apps don't go on by themselves after a long pause. About 5 s later the game logs `[mix] your music app did not go on by itself within 5 s: left alone`, and the game's music comes back up. The game never sends play: press play in your music app. Music you paused yourself, in any app, is never started by the game.
 
 ## Tested / not tested
 
@@ -164,8 +164,8 @@ Tested:
 
 Not tested (each needs the game running):
 
-- The menu pause and race resume with YouTube Music, and how the race boost sounds. The log lines are `[mix] menus: your music paused`, `[mix] race: your music plays again` and `[mix] the game's sound raised next to your music`.
-- The check after the game's "play" (one repeat at most) on a real phone. Its rule has a PC test (`port/tests/audio_resume_test.c`); the phone part has not run.
+- The menu pause and race start with YouTube Music, and how the race boost sounds. The log lines are `[mix] menus: your music paused`, `[mix] race: focus given back, your music app may go on` and `[mix] the game's sound raised next to your music`.
+- The focus hold (menus, Tricky `pause`) on a real phone, with YouTube Music, a podcast app paused beforehand, a call in the menus, and leaving the game. Its rules have a PC test with a model of Android's focus stack (`port/tests/audio_resume_test.c`); the phone part has not run. Known limit, from the model: an app that keeps the focus while you have paused it, and goes on whenever it gets the focus back, could start when the game gives the focus back, but only while another app plays without asking for the focus.
 
 - That channel 1 / 5 / 6 are the soundtrack, menu music and Tricky music as read from the code. Check by ear: `OT_MUSIC_MODE=mine` should silence the race and menu music and keep the effects and announcer.
 - That the Tricky letters reach 6 at "It's Tricky" and drop when the run ends. Watch for `[mix] It's Tricky` in the log.
