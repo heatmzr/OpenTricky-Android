@@ -87,6 +87,7 @@ static char s_lift_set[64];         /* XBOX_ALTTRACKS_LIFT as set, for Freeride 
 static int s_routes;                /* a route pack: <root>/<route>/data/..., no <root>/data (see routes_load) */
 static int s_ride, s_test_at;       /* lift to lift (end of the file) */
 static int s_chairs;                /* moving lift chairs (end of the file) */
+static int s_ch_load;               /* the course was read again: find the chairs again */
 static int s_race;                  /* XBOX_ALTTRACKS_RACE=1: race the pack (venue section) */
 static void chairs_init(void);
 /* The mountain picker (end of the file; only with s_ride): 1 the pack, 0 the
@@ -192,6 +193,7 @@ static void *rewrite(const char *xbox_path, const void *data, uint32_t size, uin
     fclose(f);
     if (buf) {
         *out_size = (uint32_t)n;
+        if (strstr(p, "untrack.big")) s_ch_load = 1;
         printf("AltTracks: %s served from %s (%ld bytes)\n", xbox_path, p, n);
     }
     return buf;
@@ -1085,13 +1087,15 @@ void (*alttracks_lookup(unsigned int xbox_va, void (*next)(void)))(void)
  * run in opposite directions. Only the position is written; the bbox stays
  * (collision only uses it for instances with +0x68 bit 0x20, logged at the scan).
  * A chair is the copied Snowdream chair model: record size 0x230, extents
- * 240.5 x 168.2 x 590.9 cm. XBOX_ALTTRACKS_CHAIRS_SPEED=<m/s> (default 2.5). */
+ * 240.5 x 168.2 x 590.9 cm. XBOX_ALTTRACKS_CHAIRS_SPEED=<m/s> (default 2.5).
+ * A chair the pack moves by itself (a script object of its own runs it: +0x64 set)
+ * is left alone, also when that only starts during the ride. */
 #define WORLD_DATA   0x001FAF90u    /* world 0x1FAF88 +8: the course .xbd at race time (ResolveInstances 0x13B320, 0x04EC8C) */
 #define GUEST_TOP    0x04000000u    /* 64 MB: every pointer read here must be below it, */
 #define GUEST_LOW(p) ((p) & 0x7FFFFFFFu)    /* once the 0x80000000 of the same memory's other address is off */
 #define CHAIR_MAX    2048
 
-typedef struct { uint32_t inst; float p[3], v[3]; } Chair;
+typedef struct { uint32_t inst; float p[3], v[3]; int own; } Chair;
 static Chair *s_ch;
 static int s_nch;
 static float s_ch_speed = 2.5f, s_ch_gap = 10000.0f, s_ch_t;
@@ -1129,7 +1133,7 @@ static void chairs_scan(uint32_t data)
     static float s_side[CHAIR_MAX][2], s_dir[CHAIR_MAX][2], s_len[CHAIR_MAX];
     static signed char s_sgn[CHAIR_MAX];
     static short s_next[CHAIR_MAX];
-    int a, b, nlen = 0, flagged = 0, linked = 0;
+    int a, b, nlen = 0, flagged = 0, linked = 0, own = 0;
     s_nch = 0; s_ch_t = 0.0f;
     if (arr < 0x1000u || n > 200000u || arr >= GUEST_TOP || 0x90u * n > GUEST_TOP - arr) {
         printf("AltTracks: moving chairs: no instance table at %08X (+0x14 = %u, +0x5C = %08X)\n", data, n, arr);
@@ -1141,8 +1145,9 @@ static void chairs_scan(uint32_t data)
         float sx, sy, dx, dy, l;
         Chair *c;
         if (!chair_model(MEM32(in + 0x40u))) continue;
+        if (MEM32(in + 0x64u)) { own++; continue; }
         c = &s_ch[s_nch];
-        c->inst = in;
+        c->inst = in; c->own = 0;
         c->p[0] = MEMF(in + 0x30u); c->p[1] = MEMF(in + 0x34u); c->p[2] = MEMF(in + 0x38u);
         sx = MEMF(in + 0x00u); sy = MEMF(in + 0x04u); l = sqrtf(sx * sx + sy * sy);
         dx = -MEMF(in + 0x10u); dy = -MEMF(in + 0x14u);
@@ -1189,8 +1194,8 @@ static void chairs_scan(uint32_t data)
         for (k = 0; k < 3; k++) s_ch[a].v[k] = prev >= 0 ? s_ch[a].p[k] - s_ch[prev].p[k] : 0.0f;
         if (prev < 0) { s_ch[a].v[0] = s_sgn[a] * s_dir[a][0] * s_ch_gap; s_ch[a].v[1] = s_sgn[a] * s_dir[a][1] * s_ch_gap; }
     }
-    printf("AltTracks: moving chairs: %d chairs of %u instances, %d linked, gap %.0f m, %d with the collision flag\n",
-           s_nch, n, linked, s_ch_gap / 100.0f, flagged);
+    printf("AltTracks: moving chairs: %d chairs of %u instances, %d linked, gap %.0f m, %d with the collision flag, %d moved by the pack\n",
+           s_nch, n, linked, s_ch_gap / 100.0f, flagged, own);
     fflush(stdout);
 }
 
@@ -1203,8 +1208,8 @@ static void chairs_tick(void)
     if (s_builtin || MEM32(CUR_COURSE) != COURSE_UNTRACKED) { s_k1 = 1u; s_k3 = 0; return; }
     d1 = GUEST_LOW(MEM32(WORLD_DATA));
     a1 = d1 >= 0x1000u && d1 < GUEST_TOP - 0x60u ? GUEST_LOW(MEM32(d1 + 0x5Cu)) : 0;
-    if (d1 != s_k1 || a1 != s_k3) {   /* a new course: find the chairs again */
-        s_k1 = d1; s_k3 = a1; s_nch = 0;
+    if (d1 != s_k1 || a1 != s_k3 || s_ch_load) {   /* a new course, or the same place in memory filled again */
+        s_k1 = d1; s_k3 = a1; s_nch = 0; s_ch_load = 0;
         printf("AltTracks: moving chairs: course data %08X, instances %08X\n", d1, a1);
         fflush(stdout);
         if (d1 >= 0x1000u && d1 < GUEST_TOP - 0x60u) chairs_scan(d1);
@@ -1213,7 +1218,12 @@ static void chairs_tick(void)
     s_ch_t += 1.0f / 60.0f;
     ph = fmodf(s_ch_t * s_ch_speed * 100.0f / s_ch_gap, 1.0f);
     for (i = 0; i < s_nch; i++) {
-        const Chair *c = &s_ch[i];
-        for (k = 0; k < 3; k++) MEMF(c->inst + 0x30u + 4u * (uint32_t)k) = c->p[k] + c->v[k] * ph;
+        Chair *c = &s_ch[i];
+        if (c->own) continue;
+        if (MEM32(c->inst + 0x64u)) {         /* the pack's own mover started: back to its place, then hands off */
+            c->own = 1;
+            printf("AltTracks: moving chairs: chair %d is moved by the pack\n", i);
+        }
+        for (k = 0; k < 3; k++) MEMF(c->inst + 0x30u + 4u * (uint32_t)k) = c->p[k] + (c->own ? 0.0f : c->v[k] * ph);
     }
 }
