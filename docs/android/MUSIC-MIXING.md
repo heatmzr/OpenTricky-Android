@@ -103,7 +103,7 @@ This all comes from reading the translated code, not from running it. See "Not t
   - **Loudness:** it measures the game's output (1.5 s average) and steers a gain toward −18 dBFS RMS, between 1 and `OT_MUSIC_BOOST_DB`. The gain rises over about 2 s and falls over about 0.2 s, and is held during silence so noise isn't pumped up.
   - **Limiter:** a peak limiter with a ceiling of −1 dBFS and about 150 ms release.
   - **When it runs:** only in a race, while your music plays, outside a Tricky duck or pause.
-  - **Holding steady:** your music counts as playing after 1 s. While riding, it counts as stopped only after 6 s (1 s in the menus), so a track change or buffering in your music app doesn't bring the game's music up for a moment. After the game starts your music again (at the ride's start, or after a Tricky pause), the game's music stays down for 10 s while your app gets going.
+  - **Holding steady:** your music counts as playing after 1 s. While riding, it counts as stopped only after 6 s (1 s in the menus), so a track change or buffering in your music app doesn't bring the game's music up for a moment. After the game gives the focus back (at the ride's start, or after a Tricky pause), the game's music stays down for 10 s while your app gets going.
 - Your music app is paused in the menus and while a course loads (`OT_MUSIC_MENUS`): the game holds the audio focus there and gives it back when the ride starts, so menus get the game's own music. **Options → Extras → Music in menus: Plays on** (or `OT_MUSIC_MENUS=play`) keeps it playing there.
 
 ### 5. Bluetooth headphones
