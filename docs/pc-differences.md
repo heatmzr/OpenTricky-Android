@@ -34,7 +34,7 @@ The log also has a few more lines, mostly about disc files that can't be read.
 | **Distance fog** ([notes](perf/README.md)) | `XBOX_DIST_FOG=1` | `distfog.c` |
 | **Your own tracks** ([guide](custom-tracks.md)) | `AltTracks` in `settings.ini` | `alttracks.c` |
 | **Your own rider models** ([guide](custom-riders.md)) | `XBOX_RIDER_FILES=<folder>` | `riderfiles.c` |
-| **Extras**, a sixth item in the game's Options: Santa hats, your own looks, phone and tablet switches, and a second page for track packs (far mountains, more objects, races, moving chairs) | Always there (`XBOX_EXTRAS=0`: the original Options) | `extras.c` |
+| **Extras**, a sixth item in the game's Options: Santa hats, your own looks, phone and tablet switches, and a second page for track packs (far mountains, more objects, races) | Always there (`XBOX_EXTRAS=0`: the original Options) | `extras.c` |
 | **Custom Look**: a list of your own looks ([guide](custom-riders.md#custom-look-pick-a-look-in-the-game)) | Options → Extras, with a look in the `looks` folder | `customlook.c` |
 | **Local multiplayer** ([plan](netplay/PLAN.md)) | `XBOX_NET=host` or `XBOX_NET=join`; or `XBOX_NET_MENU=1` for a Multiplayer item on the title screen | `netplay/np_net.c`, `netplay/np_menu.c` |
 | **Knockdown races**: the game's own unused knockdown rules in a Single Event race | `XBOX_KNOCKDOWN=1` | `knockdown.c` |

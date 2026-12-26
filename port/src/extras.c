@@ -14,7 +14,7 @@
  *     Music in menus   phone, tablet: Pauses, Plays on (your music app)
  *     Frame rate on screen   phone, tablet, TV: Off, On
  *     Mountain packs   while a track pack is on: opens a second page with
- *                      Far mountains, More objects, Races on the pack, Moving lift chairs
+ *                      Far mountains, More objects, Races on the pack
  *
  * Only what works on the device is listed; with nothing to list (a TV without
  * looks or a pack) there is no Extras item. Select changes a row's value, back
@@ -69,7 +69,7 @@ void sub_000BE480(void);            /* text block: append UTF-16 text, thiscall 
 
 /* ── what can be changed ── */
 enum { X_GUIDE, X_HATS, X_LOOK, X_TILT, X_SHARP, X_MUSIC, X_FPS, X_PACKS,        /* the page */
-       X_FAR, X_POOL, X_RACES, X_CHAIRS, X_COUNT };                             /* the second, "Mountain packs" */
+       X_FAR, X_POOL, X_RACES, X_COUNT };                                       /* the second, "Mountain packs" */
 #define X_SECOND X_FAR
 
 typedef struct {
@@ -90,7 +90,6 @@ typedef struct {
 #define FPS_HELP "Shows the frames per second on screen."
 #define PACKS_HELP "Settings for the mountain pack you added."
 #define RACES_HELP "Race and Showoff on the pack as well as Freeride."
-#define CHAIRS_HELP "Lift chairs move on packs that have lifts."
 #define LOOK_HELP "Rider looks you made from your own disc."
 #define RESTART_HELP "Takes effect the next time you start the game."
 #define FIXED_HELP   "Set in SSX Tricky env.txt. Change it there."
@@ -127,8 +126,6 @@ static const Extra k_extra[X_COUNT] = {
     [X_PACKS] = { "Mountain packs", -1, "", 0, 0, { { 0, 0, 0, 0 } } },
     [X_RACES] = { "Races on the pack", S_PACK_RACES, "XBOX_ALTTRACKS_RACE", 1, 2, {
         { "Off", "0", "0", RACES_HELP }, { "On", "1", "1", RACES_HELP } } },
-    [X_CHAIRS] = { "Moving lift chairs", S_PACK_CHAIRS, "XBOX_ALTTRACKS_CHAIRS", 1, 2, {
-        { "Off", "0", "0", CHAIRS_HELP }, { "On", "1", "1", CHAIRS_HELP } } },
     [X_FAR] = { "Far mountains", S_FAR_LAND, "XBOX_FAR_LAND", 1, 2, {
         { "Off", "0", "0", FAR_HELP }, { "On", "1", "1", FAR_HELP } } },
     [X_POOL] = { "More objects", S_DRAW_POOL, "XBOX_DRAW_POOL", 1, 2, {
@@ -201,8 +198,7 @@ static int applies(int i)
     case X_PACKS:
     case X_FAR:
     case X_POOL:
-    case X_RACES:
-    case X_CHAIRS: return pack && pack[0] && strcmp(pack, "0") && strcmp(pack, "off") && strcmp(pack, "OFF");
+    case X_RACES: return pack && pack[0] && strcmp(pack, "0") && strcmp(pack, "off") && strcmp(pack, "OFF");
     default:      return 0;
     }
 }

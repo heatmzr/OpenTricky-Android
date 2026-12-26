@@ -6,7 +6,7 @@
 
 - **Extras in the game's Options:** switch Santa hats and your own looks; on phones and tablets also the controls guide,
   tilt steering, a sharper picture, your music in the menus and the frame rate; and with a mountain pack far mountains,
-  more objects, races on the pack and moving chairs. Some take effect at the next start. Only what works on your device is listed. Your
+  more objects and races on the pack. Some take effect at the next start. Only what works on your device is listed. Your
   choice is kept in `settings.ini`; a line in `SSX Tricky env.txt` still wins.
 - **Menus by tap, nearly everywhere (phone, tablet):** Options with its sliders, the Trick Book, name entry, outfit,
   board and Rider Profile screens, and the pause menu. In a race the pause menu shows the menu buttons instead of
@@ -15,8 +15,8 @@
   *Always* or *Never*. Looks only. Off on a TV unless you add `XBOX_XMAS_HATS=auto` to `SSX Tricky env.txt`.
 - **Custom looks:** pick one of your own looks in Options → Extras. You make the
   looks yourself, from your own disc ([custom riders](docs/custom-riders.md)); none come with the app.
-- **Custom mountains:** more than one pack in the picker, packs made of several routes, races on a pack
-  and moving lift chairs (both off until you turn them on in Options → Extras → Mountain packs). None come with the app.
+- **Custom mountains:** more than one pack in the picker, packs made of several routes, and races on a pack
+  (off until you turn them on in Options → Extras → Mountain packs). None come with the app.
 - **Far mountains** for packs that carry them, courses with more than 10,000 pieces of terrain, and room for twice
   as many objects. Far mountains and more objects are off by default: Options → Extras, or `XBOX_FAR_LAND=1` and
   `XBOX_DRAW_POOL=1`.
